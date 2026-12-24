@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.superpowers/
+tests/visual/out/
+__pycache__/
+*.blend
+*.blend1
+*.log
+.DS_Store
