@@ -21,9 +21,11 @@ const SLOWEST_MOVE = 0.3;
 const FASTEST_MOVE = 0.12;
 const REACH_TIME = 0.17;
 const RETURN_TIME = 0.34;
-/** The wheel must be this straight for this long before the hands go back to their usual places. */
-const STRAIGHT = 14 * DEGREE;
+/** Once the wheel has been held still for this long, the hands go back to their usual places on it if they can. */
 const SETTLED = 0.35;
+const STILL = 0.8;
+const EASY_LOW = -48 * DEGREE;
+const EASY_HIGH = 62 * DEGREE;
 
 class Hand {
   /** On this hand's own side: 0 is level with the hub, up is positive. */
@@ -76,10 +78,6 @@ class Hand {
     if (this.angle < LOWEST) return FRESH_HIGH;
     return null;
   }
-
-  isAwayFromHome(): boolean {
-    return Math.abs(this.angle - this.home) > 5 * DEGREE;
-  }
 }
 
 /** Two hands that turn a wheel the way people do: they follow it as far as is comfortable, then take turns re-gripping. */
@@ -88,7 +86,7 @@ export class SteeringHands {
   readonly left: HandPlace = { angle: 0, lift: 0, away: 0 };
   private readonly hands: { right: Hand; left: Hand };
   private wheel = 0;
-  private straightFor = 0;
+  private stillFor = 0;
   private first = true;
 
   constructor(private readonly home: number) {
@@ -116,12 +114,11 @@ export class SteeringHands {
       if (place !== null && hand.holding && other.holding) hand.regrip(place, length);
     }
 
-    this.straightFor = Math.abs(wheel) < STRAIGHT && speed < 0.8 ? this.straightFor + dt : 0;
-    if (this.straightFor > SETTLED) {
+    this.stillFor = speed < STILL ? this.stillFor + dt : 0;
+    if (this.stillFor > SETTLED) {
       for (const [hand, sign] of [[right, 1], [left, -1]] as const) {
-        const { holding } = hand;
-        const comfortable = Math.abs(hand.angle - (this.home + sign * wheel)) < 5 * DEGREE;
-        if (holding && !comfortable && right.holding && left.holding) hand.regrip(this.home + sign * wheel, SLOWEST_MOVE);
+        const usual = Math.min(Math.max(this.home + sign * wheel, EASY_LOW), EASY_HIGH);
+        if (Math.abs(hand.angle - usual) > 5 * DEGREE && right.holding && left.holding) hand.regrip(usual, SLOWEST_MOVE);
       }
     }
     this.publish();

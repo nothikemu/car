@@ -1,5 +1,5 @@
 import type { Node } from 'three/webgpu';
-import { Fn, clamp, dot, log2, mat3, max, mix, pow, sRGBTransferOETF, vec3, vec4 } from 'three/tsl';
+import { Fn, clamp, dot, hash, log2, mat3, max, mix, pow, sRGBTransferOETF, screenCoordinate, screenUV, smoothstep, time, vec3, vec4 } from 'three/tsl';
 
 /**
  * How scene light becomes a picture: the AgX film curve, which rolls bright light off gently instead of clipping it,
@@ -10,6 +10,11 @@ import { Fn, clamp, dot, log2, mat3, max, mix, pow, sRGBTransferOETF, vec3, vec4
 const EXPOSURE = 0.42;
 const CONTRAST = 1.22;
 const SATURATION = 1.28;
+
+/** A lens passes less light toward the corners of the picture. This is the share left there. */
+const CORNER_LIGHT = 0.66;
+/** Strength of the film's grain, strongest in the darker half of the picture. */
+const GRAIN = 0.026;
 
 /** Range of light the curve covers, in stops around middle gray. */
 const DARKEST = -12.47393;
@@ -35,10 +40,17 @@ const curve = (x: Node<'vec3'>) => {
 };
 
 export const develop = /*@__PURE__*/ Fn(([light]: [Node<'vec4'>]) => {
-  const exposed = INTO_FILM.mul(max(light.rgb.mul(EXPOSURE), vec3(1e-10)));
+  const fromMiddle = screenUV.sub(0.5).length();
+  const falloff = mix(1, CORNER_LIGHT, smoothstep(0.32, 0.74, fromMiddle));
+  const exposed = INTO_FILM.mul(max(light.rgb.mul(falloff).mul(EXPOSURE), vec3(1e-10)));
   const toned = curve(clamp(log2(exposed).sub(DARKEST).div(BRIGHTEST - DARKEST), 0, 1));
 
-  const contrasted = pow(max(toned, vec3(0)), vec3(CONTRAST));
+  // A new pattern every frame, as each frame of film has its own.
+  const pixel = screenCoordinate.x.floor().add(screenCoordinate.y.floor().mul(4099));
+  const speck = hash(pixel.add(time.mul(60).floor().mod(251).mul(7919))).sub(0.5);
+  const grain = speck.mul(GRAIN).mul(toned.g.mul(toned.g.oneMinus()).mul(3).add(0.12));
+
+  const contrasted = pow(max(toned.add(grain), vec3(0)), vec3(CONTRAST));
   const brightness: Node<'float'> = dot(contrasted, vec3(0.2126, 0.7152, 0.0722));
   const graded = OUT_OF_FILM.mul(mix(vec3(brightness), contrasted, SATURATION));
 

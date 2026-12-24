@@ -36,6 +36,7 @@ import {
   mix,
   normalView,
   normalViewGeometry,
+  output,
   pmremTexture,
   positionLocal,
   positionViewDirection,
@@ -77,6 +78,8 @@ const SHADOW_TAPS = 12;
 
 /** Share of light that gets through the car's glass. */
 const GLASS = 0.8;
+/** Glints are cut to this, like those outside, see world/sky.ts. */
+const BRIGHTEST = 9;
 /** Direct sun needs less help than the shade around it, or black leather turns gray in it. */
 const SUN_GAIN = 0.62;
 
@@ -172,6 +175,8 @@ export class CabinLight {
     material.lightsNode = this.lightsNode;
     material.cabinLight = new CabinLightNode(this, moving, held);
     material.fog = false;
+    // A mirrored sun is thousands of times brighter than anything around it and would flood the picture with glare.
+    material.outputNode = vec4(min(output.rgb, vec3(BRIGHTEST)), output.a);
     material.shadowSide = FrontSide;
   }
 

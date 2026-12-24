@@ -1,4 +1,5 @@
 import { Group, Mesh, PlaneGeometry, type Object3D } from 'three/webgpu';
+import { headingOf } from '../core/math';
 import type { VehicleState } from '../sim/vehicle-state';
 import type { Assets } from './assets';
 import { SHADE_LAYER } from './cockpit/light';
@@ -14,6 +15,8 @@ const OCCLUSION_LENGTH = 8;
 /** The car on screen. Reads the vehicle state and nothing else. */
 export class CarView {
   readonly root = new Group();
+  /** Lies flat on the road under the car, whichever way the body leans. */
+  readonly shade: Mesh;
   private readonly glass: Mesh[] = [];
   private readonly materials = createCarMaterials();
   private readonly wheels: { spinning: Object3D; fixed: Object3D; height: number }[];
@@ -44,11 +47,11 @@ export class CarView {
       new PlaneGeometry(OCCLUSION_WIDTH, OCCLUSION_LENGTH).rotateX(-Math.PI / 2),
       createOcclusionMaterial(assets.undercarOcclusion),
     );
-    occlusion.position.y = 0.006;
     occlusion.renderOrder = 1;
+    this.shade = occlusion;
 
     this.root.name = 'car';
-    this.root.add(model, occlusion);
+    this.root.add(model);
   }
 
   /** From outside the windows are dark glass. From inside the cockpit brings its own. */
@@ -60,6 +63,8 @@ export class CarView {
     const { position: p, orientation: q } = state;
     this.root.position.set(p.x - origin.x, p.y, p.z - origin.z);
     this.root.quaternion.set(q.x, q.y, q.z, q.w);
+    this.shade.position.set(this.root.position.x, 0.006, this.root.position.z);
+    this.shade.rotation.y = headingOf(q);
     this.materials.setBrake(state.brake);
 
     this.wheels.forEach(({ spinning, fixed, height }, i) => {

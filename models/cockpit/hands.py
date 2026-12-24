@@ -161,11 +161,11 @@ def sleeve(length, start, end, rows, columns, seed, folds):
     tall = np.interp(tt, [0, 0.12, 0.6, 1], [start[1], start[1] * 1.02, (start[1] + end[1]) * 0.53, end[1]])
     bump = np.zeros_like(tt)
     for _ in range(folds):
-        center, slant = rng.uniform(0, 1), rng.normal(0, 0.055)
-        side, reach = rng.uniform(0, 2 * np.pi), rng.uniform(0.7, 1.9)
-        width = rng.uniform(0.012, 0.030)
+        center, slant = rng.uniform(0, 1), rng.normal(0, 0.12)
+        side, reach = rng.uniform(0, 2 * np.pi), rng.uniform(0.5, 1.25)
+        width = rng.uniform(0.016, 0.050)
         near = np.exp(-(((aa - side + np.pi) % (2 * np.pi) - np.pi) / reach) ** 2)
-        strength = rng.uniform(0.0012, 0.0042) * (0.45 + 1.1 * abs(2 * center - 1) ** 1.5)
+        strength = rng.uniform(0.0010, 0.0044) * (0.35 + 1.1 * abs(2 * center - 1) ** 1.5)
         d = (tt - center - slant * np.sin(aa - side)) / width
         bump += strength * near * (np.exp(-d * d) - 0.55 * np.exp(-((d - 1.6) ** 2)))
     hem = -0.004 * np.exp(-((tt / 0.012) ** 2)) + 0.0016 * np.exp(-(((tt - 0.05) / 0.02) ** 2))

@@ -64,6 +64,18 @@ export function quatFromHeading(out: Quat, heading: number): Quat {
   return out;
 }
 
+/** Turned to a heading, then nose up by `pitch`, then right side up by `roll`. All in radians. */
+export function quatFromAngles(out: Quat, heading: number, pitch: number, roll: number): Quat {
+  const [cx, sx] = [Math.cos(pitch / 2), Math.sin(pitch / 2)];
+  const [cy, sy] = [Math.cos(heading / 2), Math.sin(heading / 2)];
+  const [cz, sz] = [Math.cos(roll / 2), Math.sin(roll / 2)];
+  out.x = sx * cy * cz + cx * sy * sz;
+  out.y = cx * sy * cz - sx * cy * sz;
+  out.z = cx * cy * sz - sx * sy * cz;
+  out.w = cx * cy * cz + sx * sy * sz;
+  return out;
+}
+
 /** Heading of the -Z axis after the rotation, in (-pi, pi]. */
 export function headingOf(q: Quat): number {
   return Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.x * q.x + q.y * q.y));

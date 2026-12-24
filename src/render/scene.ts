@@ -1,5 +1,6 @@
 import { Color, Group, PerspectiveCamera, RenderPipeline, Scene, Vector3, type Mesh, type RenderTarget } from 'three/webgpu';
-import { pass } from 'three/tsl';
+import { pass, vec4 } from 'three/tsl';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { VehicleState } from '../sim/vehicle-state';
 import { createGround, createHills } from '../world/ground-scene';
 import { createRoadScene } from '../world/road-scene';
@@ -14,6 +15,11 @@ import { DriverCamera } from './driver-camera';
 import { develop } from './film';
 import { resizePicture, type Graphics } from './renderer';
 import { WorldOrigin } from './world-origin';
+
+/** Share of light that spills, how far, and the brightness it starts from. White paint in the sun is about 3. */
+const GLARE = 0.11;
+const GLARE_SPREAD = 0.62;
+const GLARE_FROM = 3.6;
 
 /** Everything that is drawn. Takes the car's state and a camera pose, both in world meters. */
 export class GameScene {
@@ -45,13 +51,16 @@ export class GameScene {
     const middle = centerOf(highway);
     this.world.add(createRoadScene(highway, assets), createHills(middle.x, middle.z));
     this.ground = createGround(assets);
-    this.scene.add(this.world, this.ground, this.car.root, this.sky.mesh, this.sky.sun, this.sky.sun.target);
+    this.scene.add(this.world, this.ground, this.car.root, this.car.shade, this.sky.mesh, this.sky.sun, this.sky.sun.target);
     this.scene.environment = this.sky.environment;
     this.scene.fogNode = this.sky.haze;
 
     this.pipeline = new RenderPipeline(renderer);
     this.pipeline.outputColorTransform = false;
-    this.pipeline.outputNode = develop(pass(this.scene, this.camera, { samples: 4 }));
+    // Bright things spill light over the picture inside any lens, and inside an eye.
+    const seen = pass(this.scene, this.camera, { samples: 4 }).getTextureNode('output');
+    const spill = bloom(seen, GLARE, GLARE_SPREAD, GLARE_FROM);
+    this.pipeline.outputNode = develop(vec4(seen.rgb.add(spill.rgb), 1));
   }
 
   /** Where the driver's eyes rest, in the car's frame. */

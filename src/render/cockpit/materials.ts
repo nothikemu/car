@@ -195,7 +195,7 @@ export function createCockpitMaterials(light: CabinLight, textures: CockpitTextu
     },
     snap: () => make({ color: rgb(0.62, 0.61, 0.59), rough: 0.18, metal: 1, dust: 0 }),
     sleeve: () => {
-      const material = make({ color: rgb(0.047, 0.051, 0.06), grain: 'weave', bump: 0.9, dust: 0 });
+      const material = make({ color: rgb(0.044, 0.049, 0.06), grain: 'suede', bump: 1.6, dust: 0 });
       material.sheen = 1;
       material.sheenRoughness = 0.6;
       material.sheenColor = rgb(0.05, 0.055, 0.065);

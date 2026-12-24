@@ -78,6 +78,14 @@ describe('hands on the wheel', () => {
     expect(hands.left.angle).toBeCloseTo(165 * DEGREE, 2);
   });
 
+  test('settle back on the wheel in a long bend, instead of hanging on where a sharp turn left them', () => {
+    const hands = new SteeringHands(15 * DEGREE);
+    const wheel = (t: number) => DEGREE * (t < 0.4 ? 300 * t : Math.max(30, 120 - 300 * (t - 0.4)));
+    run(hands, 3, wheel);
+    expect(hands.right.angle).toBeCloseTo(45 * DEGREE, 1);
+    expect(hands.left.angle).toBeCloseTo(195 * DEGREE, 1);
+  });
+
   test('the right hand reaches for the shifter quickly and comes back, while the left holds on', () => {
     const hands = new SteeringHands(15 * DEGREE);
     run(hands, 0.24, () => 0, true, () => expect(hands.left.lift).toBe(0));

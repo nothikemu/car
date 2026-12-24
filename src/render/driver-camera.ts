@@ -34,6 +34,8 @@ const SIDE_GIVE = 0.0027;
 const REST_PITCH = -0.128;
 const SIDE_LOOK = 1.02;
 const GLANCE_RATE = 9;
+/** Share of the car's lean that the eyes make up for by themselves. */
+const STEADY = 0.55;
 
 export interface Look {
   left: boolean;
@@ -113,8 +115,8 @@ export class DriverCamera {
     position.y = eye.y + seat.height + this.up.value + idle * buzz(83, 61) + road * buzz(39, 67);
     position.z = eye.z + seat.reach - this.ahead.value;
     this.yaw = this.lean + this.glance + this.drag.yaw;
-    this.pitch = REST_PITCH - seat.height * 0.5 + this.ahead.value * -0.35 + road * 1.1 * buzz(33, 57) - Math.abs(this.glance) * 0.03 + this.drag.pitch;
-    this.roll = -this.side.value * 0.55 + this.lean * 0.12;
+    this.pitch = REST_PITCH - seat.height * 0.5 + this.ahead.value * -0.35 + road * 1.1 * buzz(33, 57) - Math.abs(this.glance) * 0.03 + this.drag.pitch - state.pitch * STEADY * Math.cos(this.glance);
+    this.roll = -this.side.value * 0.55 + this.lean * 0.12 - state.roll * STEADY * Math.cos(this.glance);
     this.fov = Math.min(lerp(58, 65, smoothstep(12, 88, Math.abs(speed))) + seat.fov, DriverCamera.WIDEST);
   }
 

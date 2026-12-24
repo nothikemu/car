@@ -1,4 +1,5 @@
-import { clamp, moveToward, quatFromHeading } from '../core/math';
+import { clamp, moveToward, quatFromAngles } from '../core/math';
+import { Body } from './body';
 import type { CarSpec } from './car-spec';
 import type { DriverInputs } from './driver-inputs';
 import { Driveline } from './driveline';
@@ -37,6 +38,7 @@ export class Vehicle {
   readonly engine: Engine;
   readonly heat = new EngineHeat();
   readonly gearbox: Gearbox;
+  private readonly body: Body;
   private readonly driveline: Driveline;
 
   /** Ground position of the middle of the rear axle, which always moves straight along the car's heading. */
@@ -51,6 +53,7 @@ export class Vehicle {
   constructor(readonly car: CarSpec) {
     this.engine = new Engine(car.engine);
     this.gearbox = new Gearbox(car);
+    this.body = new Body(car);
     this.driveline = new Driveline(car.engine.inertia);
     this.engine.startRunning();
     this.reset(0, 0, 0);
@@ -70,6 +73,7 @@ export class Vehicle {
     const rolling = speed > 1;
     const idle = this.engine.running ? this.car.engine.idleRpm * RPM : 0;
     this.driveline.settle(rolling ? wheelSpeed * this.gearbox.ratio() : idle, wheelSpeed, rolling);
+    this.body.settle(0);
     this.place(x, z);
     this.report();
   }
@@ -136,6 +140,8 @@ export class Vehicle {
 
     this.changeSpeed(dt, clamp(wheelTorque / car.rollingRadius, -grip, grip), pedals.brake);
     this.turn(dt, clamp(inputs.steer, -1, 1));
+    state.trip += Math.abs(state.speed) * dt;
+    this.body.step(dt, state.trip, state.accelForward, state.accelRight);
     this.move(dt);
     this.heat.step(dt, {
       power: torque * driveline.engineSpeed,
@@ -145,7 +151,6 @@ export class Vehicle {
     });
 
     state.traction = !launching && driveline.locked && engine.held;
-    state.trip += Math.abs(state.speed) * dt;
     this.report();
   }
 
@@ -277,11 +282,22 @@ export class Vehicle {
     }
   }
 
+  /** Puts the body over a spot on the ground, leaning as its springs say, with the wheels kept on the road. */
   private place(x: number, z: number): void {
-    this.state.position.x = x;
-    this.state.position.y = 0;
-    this.state.position.z = z;
-    quatFromHeading(this.state.orientation, this.heading);
+    const { car, state, body } = this;
+    const { heave, pitch, roll } = body;
+    state.position.x = x;
+    state.position.y = heave;
+    state.position.z = z;
+    state.pitch = pitch;
+    state.roll = roll;
+    quatFromAngles(state.orientation, this.heading, pitch, roll);
+    for (let i = 0; i < 4; i++) {
+      const front = i < 2;
+      const right = ((i % 2 === 0 ? -1 : 1) * (front ? car.trackFront : car.trackRear)) / 2;
+      const ahead = (front ? 1 : -1) * (car.wheelbase / 2);
+      state.wheels[i]!.travel = body.roadUnder(front, right) - heave - right * Math.sin(roll) - ahead * Math.sin(pitch);
+    }
   }
 
   /** Copies what the powertrain is doing into the state everyone reads. */

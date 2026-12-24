@@ -25,6 +25,9 @@ export interface VehicleState {
   /** Accelerations in m/s², along the car's nose and to its right. */
   accelForward: number;
   accelRight: number;
+  /** Lean of the body against the road in radians: nose up, and right side up. Already part of `orientation`. */
+  pitch: number;
+  roll: number;
   /** Steering wheel rotation in radians, positive to the left. */
   steeringWheel: number;
   /** How hard the brakes are applied, 0 to 1. */
@@ -80,6 +83,8 @@ const SMOOTH = [
   'yawRate',
   'accelForward',
   'accelRight',
+  'pitch',
+  'roll',
   'steeringWheel',
   'brake',
   'rpm',
@@ -111,6 +116,8 @@ export function createVehicleState(): VehicleState {
     yawRate: 0,
     accelForward: 0,
     accelRight: 0,
+    pitch: 0,
+    roll: 0,
     steeringWheel: 0,
     brake: 0,
     wheels: [wheel(), wheel(), wheel(), wheel()],
