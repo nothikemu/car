@@ -7,7 +7,7 @@ export default defineConfig({
   build: {
     target: 'es2023',
     // The models travel as scripts, see src/render/assets.ts.
-    chunkSizeWarningLimit: 14000,
+    chunkSizeWarningLimit: 16000,
   },
   test: {
     include: ['tests/**/*.test.ts'],

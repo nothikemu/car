@@ -91,7 +91,7 @@ See the [README](../../README.md): `npm install`, then `npm run dev`. All keys a
 | Speeds at 7,500 rpm in gears 1 to 5 | 62, 89, 119, 151, 187 mph | Same, by gearing |
 | Automatic upshifts at full throttle | 7,200 to 7,500 rpm | 7,410 rpm |
 | Top speed | about 205 mph | 207 mph |
-| Automated tests | | 249, all passing |
+| Automated tests | | 271, all passing |
 | Physics, camera, needles and hands, per frame | | under 0.1 ms of the 16.7 ms available |
 | Drawn per frame from the driver's seat | | About 2.7 million triangles in 530 draw calls, shadows and mirror included |
 | Download | | About 22 MB, half of it the cockpit with its light |

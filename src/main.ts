@@ -42,6 +42,8 @@ async function start(): Promise<void> {
   const progress = byId('progress');
   const menuButton = byId('menu-button');
   const settings = defaultSettings();
+  /** The player's own settings while the benchmark uses the standard ones. */
+  let chosen = settings;
 
   const graphics = await createGraphics(canvas, options.has('webgl'));
   const { renderer, backend } = graphics;
@@ -145,7 +147,8 @@ async function start(): Promise<void> {
     menuButton.hidden = true;
     vehicle.repair();
     // Always the same view, by day and in automatic, so that results can be compared.
-    Object.assign(settings, { night: false, inside: true, gearbox: 'automatic', seat: defaultSettings().seat });
+    chosen = structuredClone(settings);
+    Object.assign(settings, defaultSettings());
     apply();
     drive.place(BENCHMARK_START, BENCHMARK_LANE, BENCHMARK_SPEED);
     drive.autopilot = { lane: BENCHMARK_LANE, speed: BENCHMARK_SPEED };
@@ -159,9 +162,16 @@ async function start(): Promise<void> {
   function stopBenchmark(): void {
     if (!benchmark.running) return;
     benchmark.cancel();
+    endBenchmark();
+    startSign.show();
+  }
+
+  /** Gives the player back what the measurement took. */
+  function endBenchmark(): void {
+    Object.assign(settings, chosen);
+    apply();
     fit();
     progress.hidden = true;
-    startSign.show();
   }
 
   // A page in the background gets no frames, which would ruin the measurement.
@@ -212,8 +222,7 @@ async function start(): Promise<void> {
     if (benchmark.running) {
       progress.textContent = `Benchmark ${Math.round(benchmark.progress * 100)}%, press Esc to stop`;
     } else if (result) {
-      progress.hidden = true;
-      fit();
+      endBenchmark();
       resultSign.show(result, { backend, ...size, graphicsCard: graphicsCardName() });
     }
   }
