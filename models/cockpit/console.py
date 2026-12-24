@@ -47,7 +47,7 @@ def gauges():
     hump = lambda y, z, k: [(x, y + 0.010 * x, z - k * ((x - 0.027) / 0.12) ** 4) for x in xs]
     s = Surface([hump(0.445, 0.9060, 0.001), hump(0.400, 0.9180, 0.010), hump(0.360, 0.9240, 0.017), hump(0.338, 0.9180, 0.014), hump(0.327, 0.9040, 0.006), hump(0.324, 0.8960, 0.001)])
     parts.append(panel("leather_black", s, roll=0.004, step=0.009, flange=0.004, open_edges="top bottom", seams_u=[0.30]))
-    parts.extend(seam(s, (0.30, 0), (0.30, 1), count=100, roll=0.004))
+    parts.extend(seam(s, (0.30, 0), (0.30, 1), count=100, roll=0.004, plain=True))
     return parts, needles
 
 
@@ -127,7 +127,7 @@ def tunnel():
     lid = Surface([crown(-0.1360, 0.5860), crown(-0.1450, 0.6020), crown(-0.1750, 0.6090), crown(-0.3000, 0.6100), crown(-0.4300, 0.6070), crown(-0.4550, 0.5900)])
     parts.append(panel("leather_black", lid, roll=0.007, step=0.012, seams_v=[0.10, 0.90]))
     for v in (0.10, 0.90):
-        parts.extend(seam(lid, (0, v), (1, v), count=150, roll=0.007))
+        parts.extend(seam(lid, (0, v), (1, v), count=150, roll=0.007, plain=True))
     return parts
 
 

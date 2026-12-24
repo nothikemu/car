@@ -44,6 +44,7 @@ export class Mirrors {
   private turn = 0;
 
   constructor(
+    private readonly renderer: WebGPURenderer,
     private readonly model: CockpitModel,
     light: CabinLight,
     wear: Node<'vec4'>,
@@ -56,7 +57,8 @@ export class Mirrors {
         camera.matrixAutoUpdate = false;
 
         const material = new MeshBasicNodeMaterial();
-        const seen = texture(target.texture, vec2(uv().x.oneMinus(), uv().y)).rgb;
+        // It is taken from behind the glass, so it reads backwards, and pictures drawn by the game start at the top.
+        const seen = texture(target.texture, vec2(uv().x, uv().y).oneMinus()).rgb;
         const slant = dot(normalView, positionViewDirection).clamp(0, 1).oneMinus();
         const film = wear.g.mul(0.05).add(wear.r.mul(0.03));
         // Silvered glass loses a little light. Its front face mirrors the cabin faintly on top, more at a slant.
@@ -73,7 +75,7 @@ export class Mirrors {
    * Draws the next picture. Call after the main view: the shadows are fitted to that and only borrowed here. `eye` is in
    * the car's frame.
    */
-  update(renderer: WebGPURenderer, scene: Scene, car: Object3D, eye: Vector3, main: Camera, shadows: Shadow[]): void {
+  update(scene: Scene, car: Object3D, eye: Vector3, main: Camera, shadows: Shadow[]): void {
     for (let tries = 0; tries < TURNS.length; tries++) {
       const name = TURNS[this.turn++ % TURNS.length]!;
       const pane = this.model.mirrors[name];
@@ -91,9 +93,9 @@ export class Mirrors {
 
       const kept = shadows.map((shadow) => shadow.autoUpdate);
       for (const shadow of shadows) shadow.autoUpdate = shadow.needsUpdate = false;
-      renderer.setRenderTarget(target);
-      renderer.render(scene, camera);
-      renderer.setRenderTarget(null);
+      this.renderer.setRenderTarget(target);
+      this.renderer.render(scene, camera);
+      this.renderer.setRenderTarget(null);
       shadows.forEach((shadow, i) => (shadow.autoUpdate = kept[i]!));
       return;
     }

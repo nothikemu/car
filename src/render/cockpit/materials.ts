@@ -189,7 +189,7 @@ export function createCockpitMaterials(light: CabinLight, textures: CockpitTextu
       return material;
     },
     suede: () => suede(rgb(0.03, 0.029, 0.031)),
-    suede_light: () => suede(rgb(0.15, 0.143, 0.138)),
+    suede_light: () => suede(rgb(0.155, 0.16, 0.166)),
     carpet: () => make({ color: rgb(0.035, 0.034, 0.034), grain: 'carpet', bump: 1.4 }),
     plastic: () => make({ color: rgb(0.038, 0.037, 0.0375), grain: 'plastic' }),
     plastic_black: () => make({ color: rgb(0.022, 0.022, 0.0225), grain: 'plastic', bump: 0.7 }),

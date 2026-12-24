@@ -44,8 +44,13 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
       const { renderer } = graphics;
       const { width, height } = renderer.getDrawingBufferSize(new Vector2());
       const target = new RenderTarget(width, height, { type: UnsignedByteType, depthBuffer: false });
-      // The mirrors take turns, so give each of them one.
-      for (let i = 0; inside && i < 4; i++) scene.render(drive.state, driver, target);
+      if (inside) {
+        // Shaders compile in the background and things stay invisible until theirs is ready.
+        scene.render(drive.state, driver, target);
+        scene.drawMirrors(driver);
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        scene.drawMirrors(driver);
+      }
       scene.render(drive.state, inside ? driver : view, target);
       const { drawCalls, triangles } = renderer.info.render;
       const data = (await renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height)) as Uint8Array;

@@ -98,7 +98,7 @@ def cowl():
     outer = Surface([arch(0.226, 0.9095, 0.840, 0.884, 0.430), arch(0.224, 0.9130, 0.822, 0.886, 0.365), arch(0.221, 0.9125, 0.800, 0.886, 0.300),
                      arch(0.218, 0.9080, 0.782, 0.882, 0.250), arch(0.2165, 0.9045, 0.770, 0.879, 0.2290)])
     parts.append(panel("leather_black", outer, roll=0.0055, step=0.010, flange=0.004, seams_u=[0.86], open_edges="top left right"))
-    parts.extend(seam(outer, (0.86, 0), (0.86, 1), count=320, roll=0.0001))
+    parts.extend(seam(outer, (0.86, 0), (0.86, 1), count=320, roll=0.0001, plain=True))
     # Underside of the cowl, back to the dial plate.
     ring = lambda scale, y, lower: np.array([(X + (x - X) * scale, y, z - lower) for x, _, z in arch(0.2165, 0.9045, 0.770, 0.879, 0)])
     inner = Surface([ring(0.965, 0.2330, 0.0075), ring(0.955, 0.262, 0.0095), ring(0.950, 0.345, 0.0125)])

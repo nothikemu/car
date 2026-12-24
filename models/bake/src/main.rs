@@ -13,11 +13,11 @@ use math::*;
 use std::time::Instant;
 
 /// Longest edge where the driver looks and elsewhere, in meters.
-const FINE: f32 = 0.018;
+const FINE: f32 = 0.022;
 const COARSE: f32 = 0.06;
 /// Where light changes this much along an edge longer than `TINY`, cut it.
-const STEP: f32 = 0.08;
-const TINY: f32 = 0.0065;
+const STEP: f32 = 0.11;
+const TINY: f32 = 0.0075;
 
 fn main() {
     let rays: usize = std::env::args().nth(1).and_then(|a| a.parse().ok()).unwrap_or(640);

@@ -24,7 +24,7 @@ def top_pad():
             row(0.345, 0.8990, 0.010), row(0.312, 0.8900, 0.009), row(0.299, 0.8785, 0.008), row(0.300, 0.8700, 0.007)]
     s = Surface(rows)
     main = panel("leather_black", s, roll=0.005, step=0.013, seams_u=[0.735], open_edges="top bottom", dip=0.0017)
-    parts = [main, *seam(s, (0.735, 0), (0.735, 1), count=420, dip=0.0017, roll=0.005)]
+    parts = [main, *seam(s, (0.735, 0), (0.735, 1), count=420, dip=0.0017, roll=0.005, plain=True)]
 
     # Defroster outlet along the glass: a black channel with thin slats.
     parts.append(slab_along(row(0.588, 0.9075, 0.016), 0.030, "plastic_black", lift=0.0012))
@@ -100,7 +100,7 @@ def lower_dash():
         s = Surface(rows)
         parts.append(panel("leather_tan", s, roll=0.0055, step=0.013, seams_u=[0.115] if sew else [], seams_v=seams_v))
         if sew:
-            parts.extend(seam(s, (0.115, 0), (0.115, 1), material="thread_dark", count=220))
+            parts.extend(seam(s, (0.115, 0), (0.115, 1), material="thread_dark", count=220, plain=True))
         for v in seams_v:
             parts.extend(seam(s, (0.13, v), (0.97, v), material="thread_dark", count=60))
         return s

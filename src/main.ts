@@ -167,6 +167,7 @@ async function start(): Promise<void> {
   scene.advance(1, drive.state);
   scene.render(drive.state, view);
   scene.render(drive.state, driver);
+  scene.drawMirrors(driver);
   overlay.toggle(true);
   startSign.ready(drive.highway.length);
   await renderer.setAnimationLoop(frame);

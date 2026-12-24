@@ -38,7 +38,7 @@ export class GameScene {
     const { renderer } = graphics;
     this.sky = createSky(renderer);
     this.car = new CarView(assets);
-    this.cockpit = new CockpitView(assets.cockpit, assets.cockpitTextures, this.sky.environment, highway, renderer.getMaxAnisotropy());
+    this.cockpit = new CockpitView(renderer, assets.cockpit, assets.cockpitTextures, this.sky.environment, highway);
     this.car.root.add(this.cockpit.root);
     this.camera.layers.enable(CABIN_LAYER);
 
@@ -110,11 +110,16 @@ export class GameScene {
     if (inside) this.drawMirror(view);
   }
 
+  /** Draws every mirror now instead of one per frame. For loading, and for pictures that must be complete. */
+  drawMirrors(view: DriverCamera): void {
+    for (let i = 0; i < 4; i++) this.drawMirror(view);
+  }
+
   /** Draws the next mirror's picture, for the coming frame. */
   private drawMirror(view: DriverCamera): void {
     const shadows = [this.sky.sun, this.cockpit.light.sun, ...this.sky.shadows.lights].flatMap(({ shadow }) => shadow ?? []);
     const { x, y, z } = view.position;
-    this.cockpit.mirrors.update(this.graphics.renderer, this.scene, this.car.root, new Vector3(x, y, z), this.camera, shadows);
+    this.cockpit.mirrors.update(this.scene, this.car.root, new Vector3(x, y, z), this.camera, shadows);
   }
 }
 

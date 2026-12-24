@@ -17,6 +17,7 @@ import {
   type Material,
   type Object3D,
   type Texture,
+  type WebGPURenderer,
 } from 'three/webgpu';
 import { texture, uv } from 'three/tsl';
 import type { VehicleState } from '../../sim/vehicle-state';
@@ -66,12 +67,13 @@ export class CockpitView {
   private time = 0;
 
   constructor(
+    renderer: WebGPURenderer,
     private readonly model: CockpitModel,
     textures: CockpitTextures,
     sky: Texture,
     highway: RoadPath,
-    anisotropy: number,
   ) {
+    const anisotropy = renderer.getMaxAnisotropy();
     this.root.name = 'cockpit';
     this.light = new CabinLight(model, sky);
     this.light.gain.value = 2.6;
@@ -89,7 +91,7 @@ export class CockpitView {
       labels: paintLabels(anisotropy),
     });
     const glass = createGlass(this.light, textures);
-    this.mirrors = new Mirrors(model, this.light, texture(textures.wear, uv().mul(0.6)));
+    this.mirrors = new Mirrors(renderer, model, this.light, texture(textures.wear, uv().mul(0.6)));
 
     const parts = new Map<string, Object3D>();
     for (const object of model.objects) {

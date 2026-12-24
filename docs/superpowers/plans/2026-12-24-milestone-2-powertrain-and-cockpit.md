@@ -86,9 +86,12 @@ The priority changed on the way: cockpit realism now comes before the night driv
 - [x] Powertrain, shift modes, keys, readout
 - [x] Material textures, cockpit model, light baker, cabin lighting, dials, icons, screens, needles, windshield
 - [x] Driver camera with head motion, view toggle on C, look left and right on Z and X
-- [ ] Mirrors: written and tested, not yet seen in the engine
-- [ ] Roof lining is blotchy, and the model is too heavy at 960,000 triangles
-- [ ] Gloved hands and forearms on the wheel and the shifter
+- [x] Three live mirrors, checked in the engine
+- [x] Clean roof lining, model down to 700,000 triangles
+- [x] Gloves and sleeves built and posed on the rim and the knob: `python models/cockpit/hands.py` writes `models/hands.bin`
+      and the glove texture, `--preview DIR` renders them
+- [ ] Hands in the game: read `hands.bin`, skin on the CPU, steer with re-gripping, reach for the shifter, two-bone arms
+- [ ] Hatched band on the left door's metal trim
 - [ ] The body moves on its springs and the road shakes the cabin
 - [ ] Glare, film look, exposure
 - [ ] Night: dial glow, street lamps, headlights

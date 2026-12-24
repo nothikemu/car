@@ -408,10 +408,12 @@ def seam(surface, start, end, material="thread", rows=(-0.0032, 0.0032), flip=Fa
     side = unit(np.cross(normal, ahead))
     parts = [stitches(material, points + side * d, normal, **how) for d in rows]
     if len(rows) == 2:
-        across = np.array([-10, -7, -4.6, -3.2, -1.8, -0.8, 0, 0.8, 1.8, 3.2, 4.6, 7, 10]) / 1000
+        across = np.array([-10, -7, -4, -2, -0.8, 0, 0.8, 2, 4, 7, 10]) / 1000
         lift = 0.00028 * np.clip((0.0100 - np.abs(across)) / 0.0015, -0.4, 1) - dip * np.exp(-((across / 0.0021) ** 2))
-        strip = points[:, None] + side[:, None] * across[None, :, None] + normal[:, None] * lift[None, :, None]
-        along = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(points, axis=0), axis=1))])
+        # The gathers are painted on, so the strip itself can be coarse, except where it rolls over an edge.
+        keep = np.unique(np.concatenate([[0, 1, 2, 3], np.arange(4, count - 4, max(1, int(0.011 / (run[-1] / count)))), [count - 4, count - 3, count - 2, count - 1]]))
+        strip = points[keep, None] + side[keep, None] * across[None, :, None] + normal[keep, None] * lift[None, :, None]
+        along = run[keep]
         uv = np.stack(np.broadcast_arrays(along[:, None], across[None, :]), -1)
         parts.append(grid("seam_black" if material == "thread" else "seam_tan", strip, uv, sharp=60))
     return parts
