@@ -7,6 +7,7 @@ import { Keyboard } from './input/keyboard';
 import { SHIFT_MODES } from './sim/gearbox';
 import { loadAssets } from './render/assets';
 import { ChaseCamera } from './render/chase-camera';
+import { DriverCamera } from './render/driver-camera';
 import { GraphicsUnavailableError, createGraphics, drawnSize, graphicsCardName, timeOnGpu } from './render/renderer';
 import { GameScene } from './render/scene';
 import { Benchmark } from './ui/benchmark';
@@ -49,6 +50,8 @@ async function start(): Promise<void> {
   const view = new ChaseCamera();
   view.snap(drive.state);
   const scene = new GameScene(graphics, assets, drive.highway);
+  const driver = new DriverCamera(scene.driverEye);
+  let inside = true;
   const gpuTimer = new GPUTimer(renderer);
 
   const fit = () => scene.resize(canvas.clientWidth, canvas.clientHeight);
@@ -63,7 +66,9 @@ async function start(): Promise<void> {
     if (benchmark.running) return;
     drive.backToRoad();
     view.snap(drive.state);
+    driver.snap();
   });
+  keyboard.onPress('KeyC', () => (inside = !inside));
 
   const { vehicle } = drive;
   keyboard.onPress('KeyE', () => vehicle.requestShift(1));
@@ -129,8 +134,10 @@ async function start(): Promise<void> {
     );
     drive.advance(seconds, inputs);
     view.update(seconds, drive.state);
+    driver.update(seconds, drive.state, { left: keyboard.isDown('KeyZ'), right: keyboard.isDown('KeyX') });
+    scene.advance(seconds, drive.state);
 
-    const draw = () => scene.render(drive.state, view);
+    const draw = () => scene.render(drive.state, inside ? driver : view);
     if (overlay.visible || benchmark.running) {
       timeOnGpu(gpuTimer, draw, (ms) => {
         overlay.addGpuTime(ms);
@@ -151,12 +158,15 @@ async function start(): Promise<void> {
 
   if (options.has('hold')) {
     startSign.hide();
-    Object.assign(window, { drivingSim: createTestHook(graphics, drive, view, scene) });
+    Object.assign(window, { drivingSim: createTestHook(graphics, drive, view, driver, scene) });
     return;
   }
 
-  // Draw once before offering to drive, so the first moments are not spent compiling shaders.
+  // Draw both views once before offering to drive, so the first moments are not spent compiling shaders.
+  driver.update(0, drive.state, { left: false, right: false });
+  scene.advance(1, drive.state);
   scene.render(drive.state, view);
+  scene.render(drive.state, driver);
   overlay.toggle(true);
   startSign.ready(drive.highway.length);
   await renderer.setAnimationLoop(frame);

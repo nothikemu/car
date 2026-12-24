@@ -74,3 +74,22 @@ dials that glow and dim. The done-when picture is the night cockpit.
 3. Very low frame rates and long stalls: needles and hands stay stable.
 4. Narrow windows and phones: the cockpit still frames the wheel and dials.
 5. WebGL2 fallback: every cockpit effect either works there or is absent without errors.
+
+## Where this stands
+
+Kept current so work can resume on a fresh machine. Rebuilding the cockpit needs `pip install bpy==5.3.1 numpy scipy pillow`
+and Rust, then `PYTHON=python3 models/cockpit/make.sh`. Look at it with `npm run build` and
+`node tests/visual/capture.mjs webgl cockpit right left`.
+
+The priority changed on the way: cockpit realism now comes before the night drive.
+
+- [x] Powertrain, shift modes, keys, readout
+- [x] Material textures, cockpit model, light baker, cabin lighting, dials, icons, screens, needles, windshield
+- [x] Driver camera with head motion, view toggle on C, look left and right on Z and X
+- [ ] Mirrors: written and tested, not yet seen in the engine
+- [ ] Roof lining is blotchy, and the model is too heavy at 960,000 triangles
+- [ ] Gloved hands and forearms on the wheel and the shifter
+- [ ] The body moves on its springs and the road shakes the cabin
+- [ ] Glare, film look, exposure
+- [ ] Night: dial glow, street lamps, headlights
+- [ ] Start sign, README, credits, milestone report, private page

@@ -1,0 +1,101 @@
+import { HalfFloatType, MeshBasicNodeMaterial, PerspectiveCamera, RenderTarget, Vector3, type Camera, type Node, type Object3D, type Scene, type WebGPURenderer } from 'three/webgpu';
+import { dot, normalView, positionViewDirection, pow, texture, uv, vec2, vec3 } from 'three/tsl';
+import type { CabinLight } from './light';
+import { mirrorView, type MirrorView } from './mirror-view';
+import type { CockpitModel, MirrorName } from './model';
+
+/** Things on this layer show in the mirrors: the back of the cabin. The outside world is on layer 0. */
+export const REAR_LAYER = 4;
+
+/** Picture size, and how much more than a flat mirror each one shows. The far door's mirror bulges the most. */
+const PANES: Record<MirrorName, { width: number; height: number; bulge: number }> = {
+  mirror_center: { width: 768, height: 208, bulge: 1 },
+  mirror_left: { width: 400, height: 212, bulge: 1.35 },
+  mirror_right: { width: 400, height: 212, bulge: 1.9 },
+};
+
+/** One picture is drawn per frame, in this order. The center mirror gets every other turn. */
+const TURNS: MirrorName[] = ['mirror_center', 'mirror_left', 'mirror_center', 'mirror_right'];
+
+/** Looks through a window that need not be straight ahead. */
+class PaneCamera extends PerspectiveCamera {
+  window: MirrorView['window'] | null = null;
+
+  override updateProjectionMatrix(): void {
+    // The parent class calls this before the fields above exist.
+    if (!this.window) return super.updateProjectionMatrix();
+    const { left, right, top, bottom, near } = this.window;
+    this.near = near;
+    this.projectionMatrix.makePerspective(left, right, top, bottom, near, this.far, this.coordinateSystem, this.reversedDepth);
+    this.projectionMatrixInverse.copy(this.projectionMatrix).invert();
+  }
+}
+
+interface Shadow {
+  autoUpdate: boolean;
+  needsUpdate: boolean;
+}
+
+/** Three live mirrors. Each is a small picture of the world taken from behind its glass. */
+export class Mirrors {
+  readonly materials = {} as Record<MirrorName, MeshBasicNodeMaterial>;
+  private readonly panes: Record<MirrorName, { camera: PaneCamera; target: RenderTarget }>;
+  private readonly center = new Vector3();
+  private turn = 0;
+
+  constructor(
+    private readonly model: CockpitModel,
+    light: CabinLight,
+    wear: Node<'vec4'>,
+  ) {
+    this.panes = Object.fromEntries(
+      Object.entries(PANES).map(([name, { width, height }]) => {
+        const target = new RenderTarget(width, height, { type: HalfFloatType, samples: 4 });
+        const camera = new PaneCamera(20, width / height, 0.5, 30000);
+        camera.layers.enable(REAR_LAYER);
+        camera.matrixAutoUpdate = false;
+
+        const material = new MeshBasicNodeMaterial();
+        const seen = texture(target.texture, vec2(uv().x.oneMinus(), uv().y)).rgb;
+        const slant = dot(normalView, positionViewDirection).clamp(0, 1).oneMinus();
+        const film = wear.g.mul(0.05).add(wear.r.mul(0.03));
+        // Silvered glass loses a little light. Its front face mirrors the cabin faintly on top, more at a slant.
+        const front = light.reflection(positionViewDirection.negate().reflect(normalView) as Node<'vec3'>, wear.r.mul(0.3).add(0.03) as Node<'float'>).div(light.gain);
+        material.colorNode = seen.mul(vec3(0.83, 0.86, 0.845)).mul(film.oneMinus()).add(front.mul(pow(slant, 5).mul(0.9).add(0.01))).add(light.sunOutside.mul(film).mul(0.02));
+        material.fog = false;
+        this.materials[name as MirrorName] = material;
+        return [name, { camera, target }];
+      }),
+    ) as Record<MirrorName, { camera: PaneCamera; target: RenderTarget }>;
+  }
+
+  /**
+   * Draws the next picture. Call after the main view: the shadows are fitted to that and only borrowed here. `eye` is in
+   * the car's frame.
+   */
+  update(renderer: WebGPURenderer, scene: Scene, car: Object3D, eye: Vector3, main: Camera, shadows: Shadow[]): void {
+    for (let tries = 0; tries < TURNS.length; tries++) {
+      const name = TURNS[this.turn++ % TURNS.length]!;
+      const pane = this.model.mirrors[name];
+      const at = this.center.set(...pane.center).applyMatrix4(car.matrixWorld).project(main);
+      const inSight = at.z > 0 && Math.abs(at.x) < 1.2 && Math.abs(at.y) < 1.2;
+      if (!inSight) continue;
+
+      const { camera, target } = this.panes[name];
+      const { place, window } = mirrorView(pane, eye, PANES[name].bulge);
+      camera.matrix.multiplyMatrices(car.matrixWorld, place);
+      camera.matrixWorldNeedsUpdate = true;
+      camera.updateMatrixWorld(true);
+      camera.window = window;
+      camera.updateProjectionMatrix();
+
+      const kept = shadows.map((shadow) => shadow.autoUpdate);
+      for (const shadow of shadows) shadow.autoUpdate = shadow.needsUpdate = false;
+      renderer.setRenderTarget(target);
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(null);
+      shadows.forEach((shadow, i) => (shadow.autoUpdate = kept[i]!));
+      return;
+    }
+  }
+}

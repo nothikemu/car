@@ -3,11 +3,11 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   // Relative URLs, so a build runs from any folder or host.
   base: './',
-  assetsInclude: ['**/*.glb'],
+  assetsInclude: ['**/*.glb', '**/*.bin'],
   build: {
     target: 'es2023',
-    // The car model travels as a script, see src/render/assets.ts.
-    chunkSizeWarningLimit: 5000,
+    // The models travel as scripts, see src/render/assets.ts.
+    chunkSizeWarningLimit: 14000,
   },
   test: {
     include: ['tests/**/*.test.ts'],

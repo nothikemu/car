@@ -1,13 +1,22 @@
 import { RenderTarget, UnsignedByteType, Vector2 } from 'three/webgpu';
 import type { ChaseCamera } from './render/chase-camera';
+import type { DriverCamera } from './render/driver-camera';
 import type { Graphics } from './render/renderer';
 import type { GameScene } from './render/scene';
 import type { DriverInputs } from './sim/driver-inputs';
 import type { Drive } from './core/drive';
 
 /** Lets automated checks put the car somewhere, run it, and take a picture. Used by tests/visual/capture.mjs. */
-export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCamera, scene: GameScene) {
+export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCamera, driver: DriverCamera, scene: GameScene) {
+  let inside = true;
+  const look = { left: false, right: false };
   return {
+    look,
+    driver,
+    /** Looks from the driver's seat, or from behind the car. */
+    sit(yes: boolean) {
+      inside = yes;
+    },
     backend: graphics.backend,
     renderer: graphics.renderer,
     scene,
@@ -17,6 +26,7 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
     place(s: number, lane: number, speed: number) {
       drive.place(s, lane, speed);
       view.snap(drive.state);
+      driver.snap();
     },
     /** Runs the car and camera without drawing. Pass inputs, or `auto` for the autopilot. */
     run(seconds: number, inputs: DriverInputs | 'auto') {
@@ -25,6 +35,8 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
       for (let t = 0; t < seconds; t += 1 / 60) {
         drive.advance(1 / 60, player);
         view.update(1 / 60, drive.state);
+        driver.update(1 / 60, drive.state, look);
+        scene.advance(1 / 60, drive.state);
       }
     },
     /** Draws the current moment off screen and returns it as raw pixels, top row first. */
@@ -32,7 +44,9 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
       const { renderer } = graphics;
       const { width, height } = renderer.getDrawingBufferSize(new Vector2());
       const target = new RenderTarget(width, height, { type: UnsignedByteType, depthBuffer: false });
-      scene.render(drive.state, view, target);
+      // The mirrors take turns, so give each of them one.
+      for (let i = 0; inside && i < 4; i++) scene.render(drive.state, driver, target);
+      scene.render(drive.state, inside ? driver : view, target);
       const { drawCalls, triangles } = renderer.info.render;
       const data = (await renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height)) as Uint8Array;
       target.dispose();

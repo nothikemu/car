@@ -1,4 +1,4 @@
-import { Group, PerspectiveCamera, RenderPipeline, Scene, type Mesh, type RenderTarget } from 'three/webgpu';
+import { Color, Group, PerspectiveCamera, RenderPipeline, Scene, Vector3, type Mesh, type RenderTarget } from 'three/webgpu';
 import { pass } from 'three/tsl';
 import type { VehicleState } from '../sim/vehicle-state';
 import { createGround, createHills } from '../world/ground-scene';
@@ -8,6 +8,9 @@ import { createSky, type Sky } from '../world/sky';
 import type { Assets } from './assets';
 import { CarView } from './car-view';
 import { fitFov, type ChaseCamera } from './chase-camera';
+import { CockpitView } from './cockpit/cockpit-view';
+import { CABIN_LAYER } from './cockpit/light';
+import { DriverCamera } from './driver-camera';
 import { develop } from './film';
 import { resizePicture, type Graphics } from './renderer';
 import { WorldOrigin } from './world-origin';
@@ -15,14 +18,17 @@ import { WorldOrigin } from './world-origin';
 /** Everything that is drawn. Takes the car's state and a camera pose, both in world meters. */
 export class GameScene {
   private readonly scene = new Scene();
-  private readonly camera = new PerspectiveCamera(50, 1, 0.1, 30000);
+  private readonly camera = new PerspectiveCamera(50, 1, 0.05, 30000);
   private readonly origin = new WorldOrigin();
   /** Holds everything that stands still in the world. Moves opposite to the origin. */
   private readonly world = new Group();
   private readonly ground: Mesh;
   private readonly sky: Sky;
   private readonly car: CarView;
+  private readonly cockpit: CockpitView;
   private readonly pipeline: RenderPipeline;
+  private readonly toSun = new Vector3();
+  private readonly sunlight = new Color();
 
   constructor(
     private readonly graphics: Graphics,
@@ -32,6 +38,9 @@ export class GameScene {
     const { renderer } = graphics;
     this.sky = createSky(renderer);
     this.car = new CarView(assets);
+    this.cockpit = new CockpitView(assets.cockpit, assets.cockpitTextures, this.sky.environment, highway, renderer.getMaxAnisotropy());
+    this.car.root.add(this.cockpit.root);
+    this.camera.layers.enable(CABIN_LAYER);
 
     const middle = centerOf(highway);
     this.world.add(createRoadScene(highway, assets), createHills(middle.x, middle.z));
@@ -45,6 +54,11 @@ export class GameScene {
     this.pipeline.outputNode = develop(pass(this.scene, this.camera, { samples: 4 }));
   }
 
+  /** Where the driver's eyes rest, in the car's frame. */
+  get driverEye() {
+    return this.cockpit.eye;
+  }
+
   resize(width: number, height: number): void {
     if (width === 0 || height === 0) return;
     resizePicture(this.graphics.renderer, width, height);
@@ -53,14 +67,33 @@ export class GameScene {
     this.sky.shadows.updateFrustums();
   }
 
-  render(state: VehicleState, view: ChaseCamera, target: RenderTarget | null = null): void {
+  /** Moves everything in the cockpit that has a life of its own on by `dt` seconds. */
+  advance(dt: number, state: VehicleState): void {
+    this.cockpit.advance(dt, state);
+  }
+
+  render(state: VehicleState, view: ChaseCamera | DriverCamera, target: RenderTarget | null = null): void {
     const { origin, camera } = this;
     origin.update(state.position.x, state.position.z);
     this.world.position.set(-origin.x, 0, -origin.z);
     this.car.update(state, origin);
 
-    camera.position.set(view.position.x - origin.x, view.position.y, view.position.z - origin.z);
-    camera.lookAt(view.target.x - origin.x, view.target.y, view.target.z - origin.z);
+    const inside = view instanceof DriverCamera;
+    this.cockpit.root.visible = inside;
+    this.car.setInside(inside);
+    if (inside) {
+      const { root } = this.car;
+      root.updateMatrixWorld();
+      this.toSun.copy(this.sky.sun.position).normalize();
+      this.sunlight.copy(this.sky.sun.color).multiplyScalar(this.sky.sun.intensity);
+      this.cockpit.update(state, root, this.toSun, this.sunlight);
+      camera.position.copy(view.position).applyMatrix4(root.matrixWorld);
+      camera.rotation.set(view.pitch, view.yaw, view.roll, 'YXZ');
+      camera.quaternion.premultiply(root.quaternion);
+    } else {
+      camera.position.set(view.position.x - origin.x, view.position.y, view.position.z - origin.z);
+      camera.lookAt(view.target.x - origin.x, view.target.y, view.target.z - origin.z);
+    }
     const fov = fitFov(view.fov, camera.aspect);
     if (camera.fov !== fov) {
       camera.fov = fov;
@@ -74,6 +107,14 @@ export class GameScene {
     renderer.setRenderTarget(target);
     this.pipeline.render();
     renderer.setRenderTarget(null);
+    if (inside) this.drawMirror(view);
+  }
+
+  /** Draws the next mirror's picture, for the coming frame. */
+  private drawMirror(view: DriverCamera): void {
+    const shadows = [this.sky.sun, this.cockpit.light.sun, ...this.sky.shadows.lights].flatMap(({ shadow }) => shadow ?? []);
+    const { x, y, z } = view.position;
+    this.cockpit.mirrors.update(this.graphics.renderer, this.scene, this.car.root, new Vector3(x, y, z), this.camera, shadows);
   }
 }
 

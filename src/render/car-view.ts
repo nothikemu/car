@@ -1,6 +1,7 @@
 import { Group, Mesh, PlaneGeometry, type Object3D } from 'three/webgpu';
 import type { VehicleState } from '../sim/vehicle-state';
 import type { Assets } from './assets';
+import { SHADE_LAYER } from './cockpit/light';
 import { createCarMaterials, createOcclusionMaterial } from './materials/car';
 import type { WorldOrigin } from './world-origin';
 
@@ -13,6 +14,7 @@ const OCCLUSION_LENGTH = 8;
 /** The car on screen. Reads the vehicle state and nothing else. */
 export class CarView {
   readonly root = new Group();
+  private readonly glass: Mesh[] = [];
   private readonly materials = createCarMaterials();
   private readonly wheels: { spinning: Object3D; fixed: Object3D; height: number }[];
 
@@ -25,6 +27,9 @@ export class CarView {
       if (!material) throw new Error(`The car model uses an unknown material "${name}"`);
       part.material = material;
       part.castShadow = part.receiveShadow = true;
+      if (name === 'glass') this.glass.push(part);
+      // The shell shades the cabin. Its glass lets the sun in, and the wheels are out of the way.
+      else if (part.parent?.name === 'body' || part.name.startsWith('body')) part.layers.enable(SHADE_LAYER);
     });
 
     this.wheels = CORNERS.map((corner) => {
@@ -44,6 +49,11 @@ export class CarView {
 
     this.root.name = 'car';
     this.root.add(model, occlusion);
+  }
+
+  /** From outside the windows are dark glass. From inside the cockpit brings its own. */
+  setInside(inside: boolean): void {
+    for (const pane of this.glass) pane.visible = !inside;
   }
 
   update(state: VehicleState, origin: WorldOrigin): void {
