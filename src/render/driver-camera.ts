@@ -1,4 +1,5 @@
 import { clamp, lerp, smoothstep, type Vec3 } from '../core/math';
+import { Spring } from '../core/spring';
 import type { VehicleState } from '../sim/vehicle-state';
 
 const STEP = 1 / 240;
@@ -33,8 +34,23 @@ const SIDE_GIVE = 0.0027;
 /** Radians below the horizon. The dials and the road both stay in the picture. */
 const REST_PITCH = -0.128;
 const SIDE_LOOK = 1.02;
-/** As far as neck and eyes turn together with a belt on, in radians. */
-const FARTHEST_LOOK = 1.9;
+/** The mouse turns the head as far as looking straight back, in radians. The keys alone stay well short of that. */
+const FARTHEST_LOOK = Math.PI;
+/** Looking back takes the whole upper body: it leans between the seats, or to the window, from here to here. */
+const LEAN_FROM = 1.3;
+const LEAN_TO = 2.7;
+const LEAN_INWARD = 0.17;
+const LEAN_OUTWARD = 0.05;
+/** How far the mouse nods the head down. */
+const LOWEST_NOD = -0.75;
+/** Straight back and down there is only the driver's own collar. */
+const LOWEST_BACK = -0.3;
+/** How eagerly the head follows the mouse, and how gently it goes back to the road, in 1/s. */
+const FOLLOW_MOUSE = 20;
+const BACK_TO_ROAD = 5.5;
+/** Seconds the eyes stay where the mouse left them, and the speed in m/s below which they stay for good. */
+const LINGER = 0.9;
+const STANDING = 1;
 /** The eyes sit this far above and ahead of the joint that the head turns on, in meters. */
 const NECK = { up: 0.05, ahead: 0.06 };
 const GLANCE_RATE = 9;
@@ -66,9 +82,13 @@ export class DriverCamera {
   roll = 0;
   /** Vertical field of view in degrees. */
   fov = 58;
-  /** Extra turn from dragging the mouse. */
+  /** Where the mouse has turned the head to. */
   readonly drag = { yaw: 0, pitch: 0 };
   private held = false;
+  private letGoFor = 0;
+  /** Where the head has got to on its way there. */
+  private readonly turned = new Spring(FOLLOW_MOUSE);
+  private readonly nodded = new Spring(FOLLOW_MOUSE);
 
   private readonly ahead = new Sway(1.9, 0.62, 0.05);
   private readonly side = new Sway(1.7, 0.6, 0.045);
@@ -83,16 +103,17 @@ export class DriverCamera {
     this.position = { ...eye };
   }
 
-  /** Turns the head by a mouse movement in pixels. It stays there until `letGo`. */
+  /** Turns the head by a mouse movement in pixels. */
   look(dx: number, dy: number): void {
     this.held = true;
     this.drag.yaw = clamp(this.drag.yaw - dx * 0.0032, -FARTHEST_LOOK, FARTHEST_LOOK);
-    this.drag.pitch = clamp(this.drag.pitch - dy * 0.0028, -0.75, 0.45);
+    this.drag.pitch = clamp(this.drag.pitch - dy * 0.0028, LOWEST_NOD, 0.45);
   }
 
-  /** Lets the eyes go back to the road. */
+  /** The mouse is done. The eyes go back to the road after a moment, or stay while the car stands still. */
   letGo(): void {
     this.held = false;
+    this.letGoFor = 0;
   }
 
   /** Moves the seat, within what the runners allow. */
@@ -121,11 +142,15 @@ export class DriverCamera {
     const wanted = (look.left ? SIDE_LOOK : 0) - (look.right ? SIDE_LOOK * 0.94 : 0);
     this.glance += (wanted - this.glance) * (1 - Math.exp(-GLANCE_RATE * dt));
 
-    if (!this.held) {
-      const back = Math.exp(-5 * dt);
-      this.drag.yaw *= back;
-      this.drag.pitch *= back;
+    if (!this.held && Math.abs(speed) > STANDING) {
+      this.letGoFor += dt;
+      if (this.letGoFor > LINGER) {
+        const back = Math.exp(-BACK_TO_ROAD * dt);
+        this.drag.yaw *= back;
+        this.drag.pitch *= back;
+      }
     }
+    const turned = this.turned.step(dt, this.drag.yaw);
 
     // The idle shake of a big V8 fades as the revs rise. Rough air and tarmac take over with speed.
     const t = this.time;
@@ -134,16 +159,17 @@ export class DriverCamera {
     const buzz = (a: number, b: number) => Math.sin(t * a) * 0.6 + Math.sin(t * b + 1.7) * 0.4;
 
     // Turning or nodding moves the eyes around the top of the neck, which shifts near things against far ones.
-    this.yaw = clamp(this.lean + this.glance + this.drag.yaw, -FARTHEST_LOOK, FARTHEST_LOOK);
-    const nod = this.drag.pitch;
+    this.yaw = clamp(this.lean + this.glance + turned, -FARTHEST_LOOK, FARTHEST_LOOK);
+    const twist = smoothstep(LEAN_FROM, LEAN_TO, Math.abs(this.yaw));
+    const nod = this.nodded.step(dt, Math.max(this.drag.pitch, lerp(LOWEST_NOD, LOWEST_BACK, twist)));
     const ahead = NECK.ahead * Math.cos(nod) - NECK.up * Math.sin(nod);
     const above = NECK.up * Math.cos(nod) + NECK.ahead * Math.sin(nod);
 
     const { eye, seat, position } = this;
-    position.x = eye.x - ahead * Math.sin(this.yaw) + this.side.value + idle * buzz(71, 53);
+    position.x = eye.x - ahead * Math.sin(this.yaw) + twist * (this.yaw < 0 ? LEAN_INWARD : -LEAN_OUTWARD) + this.side.value + idle * buzz(71, 53);
     position.y = eye.y + above - NECK.up + seat.height + this.up.value + idle * buzz(83, 61) + road * buzz(39, 67);
     position.z = eye.z + NECK.ahead - ahead * Math.cos(this.yaw) + seat.reach - this.ahead.value;
-    this.pitch = REST_PITCH - seat.height * 0.5 + this.ahead.value * -0.35 + road * 1.1 * buzz(33, 57) - Math.abs(this.glance) * 0.03 + this.drag.pitch - state.pitch * STEADY * Math.cos(this.glance);
+    this.pitch = REST_PITCH - seat.height * 0.5 + this.ahead.value * -0.35 + road * 1.1 * buzz(33, 57) - Math.abs(this.glance) * 0.03 + nod - state.pitch * STEADY * Math.cos(this.glance);
     this.roll = -this.side.value * 0.55 + this.lean * 0.12 - state.roll * STEADY * Math.cos(this.glance);
     this.fov = Math.min(lerp(58, 65, smoothstep(12, 88, Math.abs(speed))) + seat.fov, DriverCamera.WIDEST);
   }
@@ -152,5 +178,7 @@ export class DriverCamera {
   snap(): void {
     for (const sway of [this.ahead, this.side, this.up]) sway.value = 0;
     this.glance = this.lean = this.late = 0;
+    this.turned.set(this.drag.yaw);
+    this.nodded.set(this.drag.pitch);
   }
 }

@@ -74,33 +74,60 @@ describe('the driver camera', () => {
 });
 
 describe('looking around with the mouse', () => {
-  test('follows the drag within what a neck can do, then drifts back once let go', () => {
+  const driving = Object.assign(createVehicleState(), { speed: 20 });
+
+  test('turns all the way around, leaning between the seats to see out of the back', () => {
+    const camera = new DriverCamera(EYE);
+    camera.look(9000, 0);
+    run(camera, driving, 1);
+    expect(camera.yaw).toBeCloseTo(-Math.PI, 2);
+    expect(camera.position.x).toBeGreaterThan(EYE.x + 0.12);
+    camera.look(-18000, 0);
+    run(camera, driving, 1);
+    expect(camera.yaw).toBeCloseTo(Math.PI, 2);
+    // Keys on top do not turn it any further.
+    run(camera, driving, 1, { left: true, right: false });
+    expect(camera.yaw).toBeCloseTo(Math.PI, 2);
+  });
+
+  test('follows the hand quickly but never in one jump', () => {
     const camera = new DriverCamera(EYE);
     camera.look(-300, 0);
-    run(camera, createVehicleState(), 0.1);
-    expect(camera.yaw).toBeGreaterThan(0.4);
-    camera.look(-9000, 9000);
-    run(camera, createVehicleState(), 0.1);
-    expect(camera.yaw).toBeLessThan(2.3);
-    expect(camera.pitch).toBeGreaterThan(-1);
+    camera.update(1 / 60, driving, straight);
+    expect(camera.yaw).toBeLessThan(0.2);
+    run(camera, driving, 0.25);
+    expect(camera.yaw).toBeGreaterThan(0.85);
+  });
+
+  test('goes back to the road a moment after letting go, but only once the car moves', () => {
+    const camera = new DriverCamera(EYE);
+    camera.look(400, 0);
+    run(camera, createVehicleState(), 0.5);
     camera.letGo();
-    run(camera, createVehicleState(), 2);
+    run(camera, createVehicleState(), 5);
+    expect(camera.yaw).toBeLessThan(-1.2);
+    run(camera, driving, 0.5);
+    expect(camera.yaw).toBeLessThan(-1.2);
+    run(camera, driving, 2.5);
     expect(camera.yaw).toBeCloseTo(0, 1);
   });
 
-  test('swings the eyes around the neck, and stops where a neck does whatever is pressed', () => {
+  test('swings the eyes around the neck, and stays out of the collar when looking back', () => {
     const camera = new DriverCamera(EYE);
-    camera.look(5000, 0);
-    run(camera, createVehicleState(), 1, { left: false, right: true });
-    expect(camera.yaw).toBeCloseTo(-1.9, 2);
+    camera.look(500, 0);
+    run(camera, driving, 1);
     // Over the right shoulder the eyes end up farther right and farther back than they started.
     expect(camera.position.x).toBeGreaterThan(EYE.x + 0.04);
-    expect(camera.position.z).toBeGreaterThan(EYE.z + 0.05);
+    expect(camera.position.z).toBeGreaterThan(EYE.z + 0.04);
 
     const bowed = new DriverCamera(EYE);
     bowed.look(0, 5000);
-    run(bowed, createVehicleState(), 1);
+    run(bowed, driving, 1);
     expect(bowed.position.y).toBeLessThan(EYE.y - 0.03);
     expect(bowed.position.z).toBeLessThan(EYE.z);
+    const lowest = bowed.pitch;
+    bowed.look(9000, 0);
+    run(bowed, driving, 1);
+    expect(bowed.pitch).toBeGreaterThan(lowest + 0.3);
   });
 });

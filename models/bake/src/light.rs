@@ -90,7 +90,8 @@ pub fn bases(model: &Model) -> Vec<usize> {
 /// Marks the points the driver can see from where the head may move to.
 pub fn sight(model: &mut Model, world: &World) {
     let eye = model.eye;
-    let heads = [eye, add(eye, [0.07, 0.02, -0.05]), add(eye, [-0.07, -0.05, 0.03])];
+    // The last one leans between the seats to look back.
+    let heads = [eye, add(eye, [0.07, 0.02, -0.05]), add(eye, [-0.07, -0.05, 0.03]), add(eye, [0.17, 0.0, 0.12])];
     for part in &mut model.parts {
         let mut seen = vec![false; part.position.len()];
         parallel(&mut seen, 512, |i| {
