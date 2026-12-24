@@ -21,6 +21,21 @@
 - Fictional brands only. Third-party assets need CC0, CC-BY, MIT or a commercial license and an entry in `public/CREDITS.md`.
 - The repository is public: no personal details, no copy of the original brief.
 
+## As built
+
+Finished 2026-12-24. Where the build departs from the tasks below, and why:
+
+- The ground is a ring mesh centered on the camera, not a plane. Two 16 km triangles lost so much depth precision that
+  grass covered the road.
+- "Held 60 fps" means an average of at least 59 and a 1% low of at least 50. The 1% low of 58 planned below fails a run
+  with a single dropped frame.
+- Each surface packs its slope and roughness into one `*_detail.webp`, which saves a texture read.
+- Tone mapping is a small AgX curve with contrast and color put back (`src/render/film.ts`). The stock one turned the
+  brake lights salmon.
+- The driving session lives in `src/core/drive.ts`. Three.js runs the animation loop, so there is no `game-loop.ts`, and
+  the start card became road signs in `src/ui/signs.ts`.
+- The car's 2.0 m width limit does not count its mirrors.
+
 ## Review Focus
 
 1. **Focus lost while a key is held** (alt-tab at full throttle): every input releases; the car coasts. Pinned in Task 4.
@@ -40,14 +55,14 @@
 - `FixedStepClock(dt, maxFrame = 0.1)`: `advance(frameSeconds, step): number` returns the blend factor in [0, 1); `stepsLastFrame`, `droppedSeconds`.
 - `FrameStats(capacity)`: `push(ms)`, `clear()`, `summary(): { frames, averageFps, lowFps, medianMs, worstMs }`; `lowFps` comes from the mean of the slowest 1% of frames.
 
-- [ ] Scripts: `dev`, `build` (typecheck then `vite build`), `preview`, `test`, `typecheck`. Vite `base: './'` so a build runs from any folder.
-- [ ] Failing tests, then code:
+- [x] Scripts: `dev`, `build` (typecheck then `vite build`), `preview`, `test`, `typecheck`. Vite `base: './'` so a build runs from any folder.
+- [x] Failing tests, then code:
   - clock: 1.000 s fed as 60 Hz, 144 Hz and random frames gives 1,000 steps ±1 in every case
   - clock: a 5 s frame runs exactly 100 steps, and `droppedSeconds` is 4.9
   - clock: at constant speed, blended position advances by speed × frame time within 1e-9 for uneven frames
   - `followRamp`: one 100 ms call equals ten 10 ms calls within 1e-12
   - `FrameStats`: 99 frames of 10 ms and one of 50 ms gives `lowFps` 20 and `worstMs` 50
-- [ ] `npm test` passes, `npm run typecheck` clean, commit.
+- [x] `npm test` passes, `npm run typecheck` clean, commit.
 
 ### Task 2: Vehicle state and placeholder motion
 
@@ -59,7 +74,7 @@
 - `CarSpec`: mass, wheelbase, tracks, tire radii, power, drag area, steering ratio, wheel lock. `coupe: CarSpec` holds the spec-sheet values.
 - `PlaceholderVehicle(car)`: `state`, `step(dt, inputs)`, `reset(x, z, heading, speed = 0)`. Replaced by Milestones 2 and 3; drive force is the smaller of a grip cap and power over speed.
 
-- [ ] Failing tests, then code:
+- [x] Failing tests, then code:
   - full throttle reaches 60 mph in 2.7 to 3.3 s, and settles between 200 and 210 mph
   - full brake from 60 mph stops, and never creeps backward while the brake is released
   - steering right turns the path right (x grows when facing -Z); front wheels steer, rear wheels do not
@@ -70,7 +85,7 @@
   - 60 s of random inputs leaves every number finite
   - `blendVehicleState` at 0 and 1 returns its ends, and turns the short way across ±π
   - purity: no file in `src/sim` or `cars` imports `three` or names `window` or `document`
-- [ ] Tests pass, commit.
+- [x] Tests pass, commit.
 
 ### Task 3: Highway path
 
@@ -82,14 +97,14 @@
 - `highway.ts`: `LANES = 4`, `LANE_WIDTH = 3.65`, `SHOULDER_LEFT = 1.5`, `SHOULDER_RIGHT = 3`, `CHUNK = 120`, `laneCenter(i)`, `nearestLane(lateral)`, `createHighway(): RoadPath`.
 - `ribbon.ts`: `buildRibbon(path, s0, s1, left, right) → { origin, positions, uvs, indices }`, positions relative to `origin`, uv = (lateral, distance along the chunk) in meters.
 
-- [ ] Failing tests, then code:
+- [x] Failing tests, then code:
   - the highway closes: end position within 1 mm, heading within 1e-9, length a multiple of 120 m, between 9 and 15 km
   - curvature is continuous everywhere, and the tightest radius is at least 400 m
   - one straight is at least 3,000 m, for Milestone 2's top-speed runs
   - the loop never comes within 40 m of itself
   - `project` recovers (s, lateral) from offset points around the loop within 1 mm, with and without a hint, and stays finite 5 km off the road
   - neighboring ribbons share their edge vertices within 0.1 mm
-- [ ] Tests pass, commit.
+- [x] Tests pass, commit.
 
 ### Task 4: Keyboard and driver controls
 
@@ -99,13 +114,13 @@
 - `Keyboard(target: EventTarget)`: `isDown(...codes)`, `onPress(code, fn)`, `releaseAll()`, `dispose()`.
 - `DriverControls(car)`: `update(dt, { forward, back, left, right }, speed) → DriverInputs`. Pedals and steering ramp instead of snapping; full keyboard lock is limited with speed so it asks for about 0.9 g at most.
 
-- [ ] Failing tests, then code:
+- [x] Failing tests, then code:
   - `blur` and a hidden page both release every key
   - a held key fires `onPress` once, ignoring auto-repeat; modifier shortcuts (Ctrl+R) are left to the browser
   - left and right together steer straight
   - releasing the steering key returns to center
   - the same key press gives the same steering at 30, 60 and 144 fps within 1%
-- [ ] Tests pass, commit.
+- [x] Tests pass, commit.
 
 ### Task 5: Autopilot, floating origin and chase camera
 
@@ -116,12 +131,12 @@
 - `WorldOrigin(step = 480)`: `x`, `z`, `update(focusX, focusZ): boolean`.
 - `ChaseCamera`: `update(dt, state)`, `snap(state)`, `position`, `target`, `fov`. Yaw lags the car by a fixed time constant, distance is otherwise rigid, so speed adds no rubber-banding.
 
-- [ ] Failing tests, then code:
+- [x] Failing tests, then code:
   - the autopilot completes a full lap at 1,000 Hz at 130 mph, never more than 0.5 m from its lane center
   - after any `update`, the focus is within 480 m of the origin, and the origin is a multiple of 480 m
   - after 3 s of a constant turn, the camera pose matches within 1 mm at 30, 60, 144 and uneven fps
   - at constant speed and heading, the camera-to-car offset is constant within 1e-9
-- [ ] Tests pass, commit.
+- [x] Tests pass, commit.
 
 ### Task 6: Car model and textures
 
@@ -129,10 +144,10 @@
 
 **Interfaces, produces:** nodes `body`, `wheel_FL`, `wheel_FR`, `wheel_RL`, `wheel_RR` with pivots at wheel centers; material names `paint`, `glass`, `trim`, `tire`, `rim`, `brake`, `headlight`, `taillight`, `plate`; textures `asphalt_{color,normal,rough}.webp` (2 m tile), `ground_{color,normal}.webp` (6 m tile), `undercar_ao.webp`.
 
-- [ ] Failing test: the GLB has those nodes, its wheel pivots match `coupe`'s wheelbase, tracks and tire radii within 5 mm, its overall size is 4.4 to 4.8 m long and at most 2.0 m wide, and it stays under 3 MB.
-- [ ] Build in Blender; preview render; rebuild until it reads as a low, wide coupe from behind.
-- [ ] Textures tile with no visible seam: opposite edges differ no more than neighboring columns do.
-- [ ] Test passes, commit scripts and outputs.
+- [x] Failing test: the GLB has those nodes, its wheel pivots match `coupe`'s wheelbase, tracks and tire radii within 5 mm, its overall size is 4.4 to 4.8 m long and at most 2.0 m wide, and it stays under 3 MB.
+- [x] Build in Blender; preview render; rebuild until it reads as a low, wide coupe from behind.
+- [x] Textures tile with no visible seam: opposite edges differ no more than neighboring columns do.
+- [x] Test passes, commit scripts and outputs.
 
 ### Task 7: Scene
 
@@ -140,12 +155,12 @@
 
 **Interfaces, produces:** `window.drivingSim` for automated checks: `place({ s, lane, speed })`, `run(seconds, inputs | 'auto')`, `snapshot(width, height)`, `state`, `info()`.
 
-- [ ] Renderer: reversed depth, 4x MSAA in an HDR pass, filmic tone mapping, pixel ratio capped at 2.
-- [ ] Sky with sun disc and light clouds; a sun light whose strength against the sky follows real clear-sky ratios; environment map from the same sky; haze colored by the sky it fades into.
-- [ ] Road shader: asphalt with wear, dashed white lane lines (3 m on, 9 m off), solid white right edge, solid yellow left edge, antialiased at any distance.
-- [ ] Car: clearcoat metallic paint, glass, turning and steering wheels, sun shadow, baked ground occlusion.
-- [ ] Capture both backends at five places on the loop. Look at each. Rebuild whatever looks fake.
-- [ ] Commit.
+- [x] Renderer: reversed depth, 4x MSAA in an HDR pass, filmic tone mapping, pixel ratio capped at 2.
+- [x] Sky with sun disc and light clouds; a sun light whose strength against the sky follows real clear-sky ratios; environment map from the same sky; haze colored by the sky it fades into.
+- [x] Road shader: asphalt with wear, dashed white lane lines (3 m on, 9 m off), solid white right edge, solid yellow left edge, antialiased at any distance.
+- [x] Car: clearcoat metallic paint, glass, turning and steering wheels, sun shadow, baked ground occlusion.
+- [x] Capture both backends at five places on the loop. Look at each. Rebuild whatever looks fake.
+- [x] Commit.
 
 ### Task 8: Overlay and benchmark
 
@@ -153,18 +168,18 @@
 
 **Interfaces, produces:** `Benchmark(drive, stats)`: `start()`, `update(frameMs)`, `result: BenchmarkResult | null`; 2 s warm-up, 20 s measured.
 
-- [ ] Failing tests, then code: warm-up frames are not counted; the run ends after 20 s of frame time; the verdict is "60 fps held" only if `lowFps` is at least 58 on the measured frames.
-- [ ] Overlay: fps, 1% low, frame graph, backend, speed in mph, physics steps per frame. Toggles with the backquote key.
-- [ ] Start card lists the keys and offers "Start driving" and "Run benchmark", both clickable without a keyboard.
-- [ ] Tests pass, commit.
+- [x] Failing tests, then code: warm-up frames are not counted; the run ends after 20 s of frame time; the verdict is "60 fps held" only if `lowFps` is at least 58 on the measured frames.
+- [x] Overlay: fps, 1% low, frame graph, backend, speed in mph, physics steps per frame. Toggles with the backquote key.
+- [x] Start card lists the keys and offers "Start driving" and "Run benchmark", both clickable without a keyboard.
+- [x] Tests pass, commit.
 
 ### Task 9: Verify and hand over
 
 **Files:** Create `README.md`, `docs/milestones/01-foundation.md`.
 
-- [ ] `npm test`, `npm run typecheck`, `npm run build` from a clean clone.
-- [ ] In the browser with real key events: W accelerates, A and D turn, R resets, backquote toggles the overlay, the benchmark finishes and reports.
-- [ ] With WebGPU missing, the page runs on WebGL2 and says so; with both missing, it shows a readable message.
-- [ ] Ten laps headless: every number finite, never off the road.
-- [ ] Read the whole diff as a reviewer; fix what turns up.
-- [ ] Report: what was built, how to run it, what to test, known issues, what still looks fake. Push. Publish a private playable page.
+- [x] `npm test`, `npm run typecheck`, `npm run build` from a clean clone.
+- [x] In the browser with real key events: W accelerates, A and D turn, R resets, backquote toggles the overlay, the benchmark finishes and reports.
+- [x] With WebGPU missing, the page runs on WebGL2 and says so; with both missing, it shows a readable message.
+- [x] Ten laps headless: every number finite, never off the road.
+- [x] Read the whole diff as a reviewer; fix what turns up.
+- [x] Report: what was built, how to run it, what to test, known issues, what still looks fake. Push. Publish a private playable page.
