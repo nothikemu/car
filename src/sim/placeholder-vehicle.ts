@@ -11,8 +11,6 @@ const DRIVE_GRIP = 0.95;
 const BRAKE_GRIP = 1.1;
 const CORNER_GRIP = 1.0;
 
-/** Speed at which the car needs twice the steering angle it would need at a crawl. */
-const CHARACTERISTIC_SPEED = 32;
 /** How quickly the car takes up a new turning rate, in seconds. */
 const YAW_LAG = 0.1;
 
@@ -100,8 +98,7 @@ export class PlaceholderVehicle {
     state.steeringWheel = -steer * car.steeringLock;
     const angle = state.steeringWheel / car.steeringRatio;
 
-    const sharpness = 1 + (v / CHARACTERISTIC_SPEED) ** 2;
-    const wanted = (v * Math.tan(angle)) / (car.wheelbase * sharpness);
+    const wanted = (v * Math.tan(angle)) / (car.wheelbase + car.understeer * v * v);
     const most = (CORNER_GRIP * G) / Math.max(Math.abs(v), 0.1);
 
     state.yawRate += (wanted - state.yawRate) * (1 - Math.exp(-dt / YAW_LAG));

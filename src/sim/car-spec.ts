@@ -27,4 +27,6 @@ export interface CarSpec {
   steeringRatio: number;
   /** How far the steering wheel turns each way from center, in radians. */
   steeringLock: number;
+  /** Extra steering the front wheels need per m/s² of cornering, as the tangent of the angle. */
+  understeer: number;
 }

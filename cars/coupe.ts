@@ -27,4 +27,5 @@ export const coupe: CarSpec = {
   steeringRatio: 14,
   // 2.5 turns lock to lock.
   steeringLock: 1.25 * 2 * Math.PI,
+  understeer: 0.0026,
 };
