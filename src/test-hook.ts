@@ -6,11 +6,14 @@ import type { GameScene } from './render/scene';
 import type { DriverInputs } from './sim/driver-inputs';
 import type { Drive } from './core/drive';
 import { nextFrame } from './core/next-frame';
+import { DriverControls, type DriveKeys } from './input/driver-controls';
+import { coupe } from '../cars/coupe';
 
 /** Lets automated checks put the car somewhere, run it, and take a picture. Used by tests/visual/capture.mjs. */
 export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCamera, driver: DriverCamera, scene: GameScene) {
   let inside = true;
   const look = { left: false, right: false };
+  const controls = new DriverControls(coupe);
   return {
     look,
     driver,
@@ -39,6 +42,17 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
       const player = inputs === 'auto' ? { throttle: 0, brake: 0, steer: 0, clutch: 0 } : inputs;
       for (let t = 0; t < seconds; t += 1 / 60) {
         drive.advance(1 / 60, player);
+        view.update(1 / 60, drive.state);
+        driver.update(1 / 60, drive.state, look);
+        scene.advance(1 / 60, drive.state);
+      }
+    },
+    /** The same with keys held down, as a player would drive. */
+    play(seconds: number, keys: Partial<DriveKeys>) {
+      drive.autopilot = null;
+      const held = { forward: false, back: false, left: false, right: false, clutch: false, ...keys };
+      for (let t = 0; t < seconds - 1e-6; t += 1 / 60) {
+        drive.advance(1 / 60, controls.update(1 / 60, held, drive.state.speed));
         view.update(1 / 60, drive.state);
         driver.update(1 / 60, drive.state, look);
         scene.advance(1 / 60, drive.state);
