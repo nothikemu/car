@@ -21,7 +21,7 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
     /** Runs the car and camera without drawing. Pass inputs, or `auto` for the autopilot. */
     run(seconds: number, inputs: DriverInputs | 'auto') {
       drive.autopilot = inputs === 'auto' ? { lane: 2, speed: drive.state.speed } : null;
-      const player = inputs === 'auto' ? { throttle: 0, brake: 0, steer: 0 } : inputs;
+      const player = inputs === 'auto' ? { throttle: 0, brake: 0, steer: 0, clutch: 0 } : inputs;
       for (let t = 0; t < seconds; t += 1 / 60) {
         drive.advance(1 / 60, player);
         view.update(1 / 60, drive.state);

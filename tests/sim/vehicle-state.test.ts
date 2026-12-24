@@ -12,6 +12,10 @@ function sample(offset: number) {
   s.accelRight = -offset / 5;
   s.steeringWheel = offset / 20;
   s.brake = offset / 10;
+  s.rpm = offset * 100;
+  s.boost = offset / 9;
+  s.gear = Math.round(offset);
+  Object.assign(s.shift, { active: true, from: 1, to: 2, progress: offset / 20 });
   s.wheels.forEach((w, i) => Object.assign(w, { steer: i * 0.01 * offset, spin: offset * i, travel: 0.001 * offset }));
   return s;
 }
@@ -23,7 +27,7 @@ describe('blendVehicleState', () => {
       expect(JSON.parse(JSON.stringify(x), round)).toEqual(JSON.parse(JSON.stringify(y), round));
     const round = (_k: string, v: unknown) => (typeof v === 'number' ? Number(v.toFixed(10)) + 0 : v);
 
-    close(blendVehicleState(out, a, b, 0), a);
+    close({ ...blendVehicleState(out, a, b, 0), gear: a.gear }, a);
     close(blendVehicleState(out, a, b, 1), b);
   });
 

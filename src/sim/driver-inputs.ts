@@ -6,8 +6,10 @@ export interface DriverInputs {
   brake: number;
   /** -1 (full left) to 1 (full right). */
   steer: number;
+  /** Clutch pedal, 0 (up) to 1 (down). Only matters in the mode with a clutch pedal. */
+  clutch: number;
 }
 
 export function createDriverInputs(): DriverInputs {
-  return { throttle: 0, brake: 0, steer: 0 };
+  return { throttle: 0, brake: 0, steer: 0, clutch: 0 };
 }

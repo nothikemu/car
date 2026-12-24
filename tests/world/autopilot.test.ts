@@ -2,14 +2,14 @@ import { describe, expect, test } from 'vitest';
 import { coupe } from '../../cars/coupe';
 import { MPH } from '../../src/core/math';
 import { createDriverInputs } from '../../src/sim/driver-inputs';
-import { PlaceholderVehicle } from '../../src/sim/placeholder-vehicle';
+import { Vehicle } from '../../src/sim/vehicle';
 import { Autopilot } from '../../src/world/autopilot';
 import { createHighway, laneCenter } from '../../src/world/highway';
 
 const highway = createHighway();
 
 function lap(lane: number, mph: number) {
-  const car = new PlaceholderVehicle(coupe);
+  const car = new Vehicle(coupe);
   const pilot = new Autopilot(highway, coupe);
   const start = highway.offsetAt(0, laneCenter(lane));
   car.reset(start.x, start.z, start.heading, mph * MPH);
@@ -45,7 +45,7 @@ describe('Autopilot', () => {
   });
 
   test('settles into its lane from another one', () => {
-    const car = new PlaceholderVehicle(coupe);
+    const car = new Vehicle(coupe);
     const pilot = new Autopilot(highway, coupe);
     const start = highway.offsetAt(500, laneCenter(0));
     car.reset(start.x, start.z, start.heading, 30);

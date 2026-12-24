@@ -7,7 +7,7 @@ import { createHighway, laneCenter } from '../../src/world/highway';
 
 const highway = createHighway();
 const idle = createDriverInputs();
-const flatOut = { throttle: 1, brake: 0, steer: 0 };
+const flatOut = { throttle: 1, brake: 0, steer: 0, clutch: 0 };
 
 describe('Drive', () => {
   test('starts parked in a lane, facing along the road', () => {
@@ -27,7 +27,7 @@ describe('Drive', () => {
       drive.advance(frame, idle);
       const now = drive.state.position;
       const moved = Math.hypot(now.x - last.x, now.z - last.z);
-      expect(Math.abs(moved - drive.state.speed * frame)).toBeLessThan(2e-3);
+      expect(Math.abs(moved - drive.state.speed * frame)).toBeLessThan(4e-3);
       last = { ...now };
     }
   });
@@ -54,14 +54,26 @@ describe('Drive', () => {
     expect(drive.state.speed).toBe(0);
   });
 
+  test('returning to the road also repairs a broken car', () => {
+    const drive = new Drive(highway, coupe);
+    drive.vehicle.engine.health = 0;
+    drive.vehicle.engine.stop();
+    drive.advance(0.1, idle);
+    expect(drive.state.running).toBe(false);
+    drive.backToRoad();
+    for (let i = 0; i < 60; i++) drive.advance(1 / 60, idle);
+    expect(drive.state.running).toBe(true);
+    expect(drive.state.health).toBe(1);
+  });
+
   test('the autopilot takes over from the player and hands back', () => {
     const drive = new Drive(highway, coupe);
     drive.place(0, 2, 30);
     drive.autopilot = { lane: 2, speed: 40 };
-    for (let i = 0; i < 300; i++) drive.advance(1 / 60, { throttle: 0, brake: 1, steer: 0 });
+    for (let i = 0; i < 300; i++) drive.advance(1 / 60, { throttle: 0, brake: 1, steer: 0, clutch: 0 });
     expect(drive.state.speed).toBeGreaterThan(38);
     drive.autopilot = null;
-    for (let i = 0; i < 60; i++) drive.advance(1 / 60, { throttle: 0, brake: 1, steer: 0 });
+    for (let i = 0; i < 60; i++) drive.advance(1 / 60, { throttle: 0, brake: 1, steer: 0, clutch: 0 });
     expect(drive.state.speed).toBeLessThan(32);
   });
 

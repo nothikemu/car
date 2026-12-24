@@ -7,12 +7,16 @@ export interface DriveKeys {
   back: boolean;
   left: boolean;
   right: boolean;
+  clutch: boolean;
 }
 
 /** Pedal travel per second. */
 const THROTTLE_PRESS = 3.5;
 const BRAKE_PRESS = 4;
 const PEDAL_RELEASE = 9;
+const CLUTCH_PRESS = 9;
+/** Slow enough to feel the clutch bite when pulling away. */
+const CLUTCH_RELEASE = 1.6;
 
 /** Seconds from center to as far as the key asks for, and how much faster the wheel comes back. */
 const STEER_TIME = 0.5;
@@ -21,8 +25,8 @@ const RETURN_FACTOR = 1.6;
 /** Cornering a held key asks for, in m/s². Just under the grip limit, so keyboard drivers can hold a line. */
 const KEY_CORNERING = 0.9 * 9.80665;
 
-function pedal(position: number, pressed: boolean, pressRate: number, dt: number): number {
-  return pressed ? moveToward(position, 1, pressRate * dt) : moveToward(position, 0, PEDAL_RELEASE * dt);
+function pedal(position: number, pressed: boolean, pressRate: number, dt: number, releaseRate = PEDAL_RELEASE): number {
+  return pressed ? moveToward(position, 1, pressRate * dt) : moveToward(position, 0, releaseRate * dt);
 }
 
 /** Turns on/off keys into the smooth pedal and steering movements of a person. */
@@ -35,6 +39,7 @@ export class DriverControls {
     const { inputs } = this;
     inputs.throttle = pedal(inputs.throttle, keys.forward, THROTTLE_PRESS, dt);
     inputs.brake = pedal(inputs.brake, keys.back, BRAKE_PRESS, dt);
+    inputs.clutch = pedal(inputs.clutch, keys.clutch, CLUTCH_PRESS, dt, CLUTCH_RELEASE);
 
     const reach = this.steeringReach(speed);
     const wanted = (Number(keys.right) - Number(keys.left)) * reach;

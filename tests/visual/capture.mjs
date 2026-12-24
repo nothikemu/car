@@ -15,9 +15,9 @@ import { openGame, out } from './browser.mjs';
 const SHOTS = {
   start: [0, 2, 0, null, 0],
   straight: [1500, 2, 58, 'auto', 1],
-  braking: [2400, 1, 60, { throttle: 0, brake: 1, steer: 0 }, 0.8],
+  braking: [2400, 1, 60, { throttle: 0, brake: 1, steer: 0, clutch: 0 }, 0.8],
   bend: [3700, 1, 50, 'auto', 4],
-  turning: [1000, 1, 12, { throttle: 0.2, brake: 0, steer: 0.7 }, 1.2],
+  turning: [1000, 1, 12, { throttle: 0.2, brake: 0, steer: 0.7, clutch: 0 }, 1.2],
   backroad: [7000, 0, 55, 'auto', 2],
   far: [11000, 3, 55, 'auto', 2],
 };

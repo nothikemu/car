@@ -4,6 +4,7 @@ import { coupe } from '../cars/coupe';
 import { Drive } from './core/drive';
 import { DriverControls } from './input/driver-controls';
 import { Keyboard } from './input/keyboard';
+import { SHIFT_MODES } from './sim/gearbox';
 import { loadAssets } from './render/assets';
 import { ChaseCamera } from './render/chase-camera';
 import { GraphicsUnavailableError, createGraphics, drawnSize, graphicsCardName, timeOnGpu } from './render/renderer';
@@ -64,6 +65,17 @@ async function start(): Promise<void> {
     view.snap(drive.state);
   });
 
+  const { vehicle } = drive;
+  keyboard.onPress('KeyE', () => vehicle.requestShift(1));
+  keyboard.onPress('KeyQ', () => vehicle.requestShift(-1));
+  keyboard.onPress('KeyM', () => vehicle.setMode(SHIFT_MODES[(SHIFT_MODES.indexOf(drive.state.mode) + 1) % SHIFT_MODES.length]!));
+  keyboard.onPress('KeyI', () => vehicle.toggleIgnition());
+  for (let gear = 0; gear <= 6; gear++) {
+    keyboard.onPress(`Digit${gear}`, () => {
+      if (drive.state.mode !== 'automatic') vehicle.selectGear(gear);
+    });
+  }
+
   /** Hides the signs and gives the player the car. */
   function takeTheWheel(): void {
     startSign.hide();
@@ -111,6 +123,7 @@ async function start(): Promise<void> {
         back: keyboard.isDown('KeyS', 'ArrowDown'),
         left: keyboard.isDown('KeyA', 'ArrowLeft'),
         right: keyboard.isDown('KeyD', 'ArrowRight'),
+        clutch: keyboard.isDown('ShiftLeft', 'ShiftRight'),
       },
       drive.state.speed,
     );
@@ -126,7 +139,7 @@ async function start(): Promise<void> {
     } else draw();
 
     const size = drawnSize(renderer);
-    overlay.update(frameMs, { speed: drive.state.speed, stepsPerFrame: drive.clock.stepsLastFrame, backend, ...size });
+    overlay.update(frameMs, { car: drive.state, stepsPerFrame: drive.clock.stepsLastFrame, backend, ...size });
     const result = benchmark.update(frameMs);
     if (benchmark.running) {
       progress.textContent = `Benchmark ${Math.round(benchmark.progress * 100)}%, press Esc to stop`;

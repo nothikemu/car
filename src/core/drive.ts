@@ -1,6 +1,6 @@
 import type { CarSpec } from '../sim/car-spec';
 import { createDriverInputs, type DriverInputs } from '../sim/driver-inputs';
-import { PlaceholderVehicle } from '../sim/placeholder-vehicle';
+import { Vehicle } from '../sim/vehicle';
 import { blendVehicleState, copyVehicleState, createVehicleState } from '../sim/vehicle-state';
 import { Autopilot } from '../world/autopilot';
 import { laneCenter, poseOnRoad } from '../world/highway';
@@ -17,7 +17,7 @@ const START_LANE = 2;
 
 /** One car on one road: steps the physics and works out what to show each frame. Knows nothing about graphics. */
 export class Drive {
-  readonly vehicle: PlaceholderVehicle;
+  readonly vehicle: Vehicle;
   readonly clock = new FixedStepClock(1 / PHYSICS_RATE);
   /** The car as it should appear now, between the last two physics steps. */
   readonly state = createVehicleState();
@@ -33,7 +33,7 @@ export class Drive {
     readonly highway: RoadPath,
     car: CarSpec,
   ) {
-    this.vehicle = new PlaceholderVehicle(car);
+    this.vehicle = new Vehicle(car);
     this.pilot = new Autopilot(highway, car);
     this.place(0, START_LANE);
   }
@@ -45,8 +45,9 @@ export class Drive {
     this.jumped();
   }
 
-  /** Puts the car back in the nearest lane, stopped and facing along the road. */
+  /** Puts the car back in the nearest lane, stopped, facing along the road and in good repair. */
   backToRoad(): void {
+    this.vehicle.repair();
     const { x, z } = this.vehicle.state.position;
     const pose = poseOnRoad(this.highway, x, z);
     this.vehicle.reset(pose.x, pose.z, pose.heading);

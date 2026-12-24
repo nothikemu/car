@@ -1,4 +1,5 @@
 import { blendQuat, lerp, type Quat, type Vec3 } from '../core/math';
+import type { ShiftMode, ShiftProgress } from './gearbox';
 
 export interface WheelState {
   /** Road wheel angle in radians, positive to the left. */
@@ -30,7 +31,75 @@ export interface VehicleState {
   brake: number;
   /** Front left, front right, rear left, rear right. */
   wheels: [WheelState, WheelState, WheelState, WheelState];
+
+  /** Crankshaft speed. */
+  rpm: number;
+  /** Throttle plate opening, 0 to 1. Follows the pedal, the idle control and rev-matching blips. */
+  throttle: number;
+  /** Clutch pedal, 0 up to 1 down, whoever presses it. */
+  clutch: number;
+  /** Manifold pressure in bar above the air outside. Negative is vacuum. */
+  boost: number;
+  /** Turbo shaft speed, 0 to about 1. */
+  turboSpeed: number;
+  /** Crankshaft torque in newton meters. */
+  torque: number;
+  /** In degrees Celsius. */
+  coolant: number;
+  oil: number;
+  /** In bar. */
+  oilPressure: number;
+  /** Share of a full tank. */
+  fuel: number;
+  /** Meters driven since the last reset. */
+  trip: number;
+  /** How hard the blow-off valve is venting, 0 to 1. */
+  blowOff: number;
+  /** Strength of the last knock in the driveline, 0 to 1. */
+  clunk: number;
+  /** 1 is a sound engine, 0 a dead one. */
+  health: number;
+
+  /** Engaged gear: 1 to 6, 0 for neutral, -1 for reverse. */
+  gear: number;
+  shift: ShiftProgress;
+  mode: ShiftMode;
+  running: boolean;
+  cranking: boolean;
+  /** The rev limiter is cutting fuel. */
+  limiting: boolean;
+  /** Traction control is holding the engine back. */
+  traction: boolean;
+  /** A shift was just refused, or the gears ground. */
+  refused: boolean;
 }
+
+/** Values that change smoothly and can be blended between two physics steps. */
+const SMOOTH = [
+  'speed',
+  'yawRate',
+  'accelForward',
+  'accelRight',
+  'steeringWheel',
+  'brake',
+  'rpm',
+  'throttle',
+  'clutch',
+  'boost',
+  'turboSpeed',
+  'torque',
+  'coolant',
+  'oil',
+  'oilPressure',
+  'fuel',
+  'trip',
+  'blowOff',
+  'clunk',
+  'health',
+] as const satisfies readonly (keyof VehicleState)[];
+
+/** Values that jump. A blend takes them from the newer state. */
+const SUDDEN = ['gear', 'mode', 'running', 'cranking', 'limiting', 'traction', 'refused'] as const satisfies readonly (keyof VehicleState)[];
 
 const wheel = (): WheelState => ({ steer: 0, spin: 0, travel: 0 });
 
@@ -45,19 +114,38 @@ export function createVehicleState(): VehicleState {
     steeringWheel: 0,
     brake: 0,
     wheels: [wheel(), wheel(), wheel(), wheel()],
+    rpm: 0,
+    throttle: 0,
+    clutch: 0,
+    boost: 0,
+    turboSpeed: 0,
+    torque: 0,
+    coolant: 20,
+    oil: 20,
+    oilPressure: 0,
+    fuel: 0,
+    trip: 0,
+    blowOff: 0,
+    clunk: 0,
+    health: 1,
+    gear: 0,
+    shift: { active: false, from: 0, to: 0, progress: 0 },
+    mode: 'automatic',
+    running: false,
+    cranking: false,
+    limiting: false,
+    traction: false,
+    refused: false,
   };
 }
 
 export function copyVehicleState(out: VehicleState, from: VehicleState): VehicleState {
-  Object.assign(out.position, from.position);
-  Object.assign(out.orientation, from.orientation);
-  out.speed = from.speed;
-  out.yawRate = from.yawRate;
-  out.accelForward = from.accelForward;
-  out.accelRight = from.accelRight;
-  out.steeringWheel = from.steeringWheel;
-  out.brake = from.brake;
-  for (let i = 0; i < 4; i++) Object.assign(out.wheels[i]!, from.wheels[i]!);
+  const { position, orientation, wheels, shift } = out;
+  Object.assign(out, from, { position, orientation, wheels, shift });
+  Object.assign(position, from.position);
+  Object.assign(orientation, from.orientation);
+  Object.assign(shift, from.shift);
+  for (let i = 0; i < 4; i++) Object.assign(wheels[i]!, from.wheels[i]!);
   return out;
 }
 
@@ -67,12 +155,10 @@ export function blendVehicleState(out: VehicleState, a: VehicleState, b: Vehicle
   out.position.y = lerp(a.position.y, b.position.y, t);
   out.position.z = lerp(a.position.z, b.position.z, t);
   blendQuat(out.orientation, a.orientation, b.orientation, t);
-  out.speed = lerp(a.speed, b.speed, t);
-  out.yawRate = lerp(a.yawRate, b.yawRate, t);
-  out.accelForward = lerp(a.accelForward, b.accelForward, t);
-  out.accelRight = lerp(a.accelRight, b.accelRight, t);
-  out.steeringWheel = lerp(a.steeringWheel, b.steeringWheel, t);
-  out.brake = lerp(a.brake, b.brake, t);
+  for (const key of SMOOTH) out[key] = lerp(a[key], b[key], t);
+  for (const key of SUDDEN) out[key] = b[key] as never;
+  Object.assign(out.shift, b.shift);
+  if (a.shift.active && b.shift.active) out.shift.progress = lerp(a.shift.progress, b.shift.progress, t);
   for (let i = 0; i < 4; i++) {
     const [w, wa, wb] = [out.wheels[i]!, a.wheels[i]!, b.wheels[i]!];
     w.steer = lerp(wa.steer, wb.steer, t);
