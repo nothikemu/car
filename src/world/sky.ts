@@ -21,8 +21,6 @@ export interface Sky {
   mesh: SkyMesh;
   sun: DirectionalLight;
   shadows: SunShadows;
-  /** Unit vector toward the sun. */
-  sunDirection: Vector3;
   /** The sky as light and reflections for every surface. */
   environment: Texture;
   /** Blends distant surfaces into the sky behind them. */
@@ -53,6 +51,20 @@ const BRIGHTEST_SURFACE = 9;
 /** Average color of the land, reflected by the underside of the car. */
 const LAND = new Color().setRGB(0.12, 0.105, 0.07);
 
+/** The dials shared by the visible sky, the reflected one and the haze, so the three always agree. */
+type SkySettings = Pick<
+  SkyNode,
+  | 'sunPosition'
+  | 'rayleigh'
+  | 'mieCoefficient'
+  | 'mieDirectionalG'
+  | 'cloudCoverage'
+  | 'cloudDensity'
+  | 'cloudElevation'
+  | 'cloudScale'
+  | 'cloudSpeed'
+>;
+
 export function createSky(renderer: WebGPURenderer): Sky {
   const elevation = (SUN_ELEVATION * Math.PI) / 180;
   const azimuth = (SUN_AZIMUTH * Math.PI) / 180;
@@ -62,7 +74,7 @@ export function createSky(renderer: WebGPURenderer): Sky {
     -Math.cos(azimuth) * Math.cos(elevation),
   );
 
-  const configure = (node: Pick<SkyNode, 'sunPosition' | 'rayleigh' | 'mieCoefficient' | 'mieDirectionalG' | 'cloudCoverage' | 'cloudDensity' | 'cloudElevation' | 'cloudScale' | 'cloudSpeed'>) => {
+  const configure = (node: SkySettings) => {
     node.sunPosition.value.copy(sunDirection);
     node.rayleigh.value = 1.1;
     node.mieCoefficient.value = 0.0045;
@@ -83,7 +95,6 @@ export function createSky(renderer: WebGPURenderer): Sky {
 
   return {
     mesh,
-    sunDirection,
     ...createSun(sunDirection),
     environment: createEnvironment(renderer, configure, sunDirection),
     haze: createHaze(configure),

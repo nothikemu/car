@@ -63,7 +63,11 @@ export function drawnSize(renderer: WebGPURenderer): { width: number; height: nu
 export function timeOnGpu(timer: GPUTimer, draw: () => void, report: (ms: number) => void): void {
   timer.begin();
   draw();
-  void timer.end().then((time) => {
-    if (time && time.delta > 0) report(time.delta);
-  });
+  timer.end().then(
+    (time) => {
+      if (time && time.delta > 0) report(time.delta);
+    },
+    // Timing is a nicety. If it fails, the picture is still fine.
+    () => {},
+  );
 }

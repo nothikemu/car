@@ -11,6 +11,14 @@ function sources(dir: string): string[] {
     .map((e) => join(e.parentPath, e.name));
 }
 
+describe('driving logic and road geometry never import the renderer', () => {
+  const files = [...sources('src/core'), ...['road-path', 'highway', 'ribbon', 'autopilot'].map((f) => join(root, `src/world/${f}.ts`))];
+
+  test.each(files.map((f) => [relative(root, f), f]))('%s', (_name, file) => {
+    expect(readFileSync(file, 'utf8')).not.toMatch(/from\s+'(three|.*\/render\/|.*\/ui\/)/);
+  });
+});
+
 describe('the simulation stays free of graphics and browser code', () => {
   const files = [...sources('src/sim'), ...sources('cars')];
 

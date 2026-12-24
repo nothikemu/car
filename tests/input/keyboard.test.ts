@@ -59,6 +59,14 @@ describe('Keyboard', () => {
     expect(key('keydown', 'Tab').defaultPrevented).toBe(false);
   });
 
+  test('leaves Space to a focused button', () => {
+    const button = { closest: (selector: string) => (selector === 'button' ? {} : null) };
+    const event = Object.assign(new Event('keydown', { cancelable: true }), { code: 'Space', repeat: false });
+    Object.defineProperty(event, 'target', { value: button });
+    page.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+  });
+
   test('stops listening once disposed', () => {
     keyboard.dispose();
     key('keydown', 'KeyW');

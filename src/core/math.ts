@@ -2,6 +2,9 @@
 
 export const TAU = Math.PI * 2;
 
+/** Meters in one mile. */
+export const MILE = 1609.344;
+
 /** Meters per second in one mile per hour. */
 export const MPH = 0.44704;
 

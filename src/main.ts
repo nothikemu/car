@@ -2,7 +2,6 @@ import '@fontsource-variable/overpass';
 import { GPUTimer } from 'three/webgpu';
 import { coupe } from '../cars/coupe';
 import { Drive } from './core/drive';
-import { createTestHook } from './core/test-hook';
 import { DriverControls } from './input/driver-controls';
 import { Keyboard } from './input/keyboard';
 import { loadAssets } from './render/assets';
@@ -13,6 +12,7 @@ import { Benchmark } from './ui/benchmark';
 import { DebugOverlay } from './ui/debug-overlay';
 import { byId } from './ui/dom';
 import { ResultSign, StartSign, showTrouble } from './ui/signs';
+import { createTestHook } from './test-hook';
 import './ui/ui.css';
 import { createHighway } from './world/highway';
 
@@ -20,6 +20,9 @@ import { createHighway } from './world/highway';
 const BENCHMARK_START = 2800;
 const BENCHMARK_SPEED = 58;
 const BENCHMARK_LANE = 2;
+
+/** The longest frame the car, camera and controls react to. After a stall they carry on instead of catching up. */
+const LONGEST_FRAME = 0.1;
 
 const DRIVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'];
 
@@ -95,13 +98,14 @@ async function start(): Promise<void> {
   let last: number | undefined;
   function frame(now: number): void {
     const frameMs = last === undefined ? 0 : now - last;
+    const seconds = Math.min(frameMs / 1000, LONGEST_FRAME);
     last = now;
 
     const signUp = startSign.visible || resultSign.visible;
     if (signUp && keyboard.isDown(...DRIVE_KEYS)) takeTheWheel();
 
     const inputs = controls.update(
-      frameMs / 1000,
+      seconds,
       {
         forward: keyboard.isDown('KeyW', 'ArrowUp'),
         back: keyboard.isDown('KeyS', 'ArrowDown'),
@@ -110,8 +114,8 @@ async function start(): Promise<void> {
       },
       drive.state.speed,
     );
-    drive.advance(frameMs / 1000, inputs);
-    view.update(frameMs / 1000, drive.state);
+    drive.advance(seconds, inputs);
+    view.update(seconds, drive.state);
 
     const draw = () => scene.render(drive.state, view);
     if (overlay.visible || benchmark.running) {
@@ -141,7 +145,7 @@ async function start(): Promise<void> {
   // Draw once before offering to drive, so the first moments are not spent compiling shaders.
   scene.render(drive.state, view);
   overlay.toggle(true);
-  startSign.ready();
+  startSign.ready(drive.highway.length);
   await renderer.setAnimationLoop(frame);
   Object.assign(window, { drivingSim: { state: drive.state, benchmark } });
 }

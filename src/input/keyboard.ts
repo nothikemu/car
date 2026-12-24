@@ -36,7 +36,9 @@ export class Keyboard {
 
   private down(event: KeyboardEvent): void {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (SCROLL_KEYS.has(event.code)) event.preventDefault();
+    // A focused button needs its Space key.
+    const onButton = (event.target as Partial<Element> | null)?.closest?.('button') != null;
+    if (SCROLL_KEYS.has(event.code) && !onButton) event.preventDefault();
     if (event.repeat || this.held.has(event.code)) return;
     this.held.add(event.code);
     this.presses.get(event.code)?.();

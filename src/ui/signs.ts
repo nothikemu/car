@@ -1,3 +1,4 @@
+import { MILE } from '../core/math';
 import type { BenchmarkResult } from './benchmark';
 import { byId } from './dom';
 
@@ -20,7 +21,9 @@ export class StartSign {
     this.drive.textContent = `Loading ${Math.round(share * 100)}%`;
   }
 
-  ready(): void {
+  /** Everything has loaded. `roadLength` is in meters. */
+  ready(roadLength: number): void {
+    byId('distance').textContent = `${(roadLength / MILE).toFixed(1)} mi`;
     this.drive.textContent = 'Start driving';
     this.drive.disabled = this.measure.disabled = false;
     this.drive.focus({ preventScroll: true });

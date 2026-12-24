@@ -1,9 +1,9 @@
 import { RenderTarget, UnsignedByteType, Vector2 } from 'three/webgpu';
-import type { ChaseCamera } from '../render/chase-camera';
-import type { Graphics } from '../render/renderer';
-import type { GameScene } from '../render/scene';
-import type { DriverInputs } from '../sim/driver-inputs';
-import type { Drive } from './drive';
+import type { ChaseCamera } from './render/chase-camera';
+import type { Graphics } from './render/renderer';
+import type { GameScene } from './render/scene';
+import type { DriverInputs } from './sim/driver-inputs';
+import type { Drive } from './core/drive';
 
 /** Lets automated checks put the car somewhere, run it, and take a picture. Used by tests/visual/capture.mjs. */
 export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCamera, scene: GameScene) {
