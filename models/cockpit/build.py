@@ -43,6 +43,10 @@ def build():
         emit(name, meshes, origin, basis)
     emit("lever", console.lever(), console.LEVER_PIVOT, (console.GR, console.GU, console.GN))
     emit("handbrake", console.handbrake(), console.HANDBRAKE_O, ((1, 0, 0), (0, 1, 0), (0, 0, 1)))
+    for name, meshes, hinge in cabin.pedals():
+        emit(name, meshes, hinge)
+    for name, meshes in person.legs().items():
+        emit(name, meshes)
 
 
 # How each material looks in the quick preview: color, metallic, roughness.
@@ -193,7 +197,7 @@ def preview(folder, wanted):
     views = {
         "driver": (EYE, (-0.30, 0.42, 1.000), 60), "wheel": ((-0.37, -0.36, 1.02), (-0.37, 0.25, 0.76), 40), "stack": ((-0.20, -0.30, 0.98), (0.05, 0.22, 0.70), 46),
         "right": (EYE, (0.45, 0.25, 0.86), 60), "left": (EYE, (-0.95, 0.20, 0.86), 60), "shifter": ((-0.16, -0.16, 0.88), (0.04, 0.09, 0.67), 44), "cluster": ((-0.37, -0.16, 0.95), (-0.37, 0.28, 0.79), 34),
-        "shoulder_right": (EYE, (-0.10, -0.60, 0.86), 58), "shoulder_left": (EYE, (-0.64, -0.60, 0.86), 58), "lap": (EYE, (-0.18, -0.30, 0.70), 58), "outside": ((0.35, 0.10, 1.10), (-0.36, -0.52, 0.80), 40),
+        "shoulder_right": (EYE, (-0.10, -0.60, 0.86), 58), "shoulder_left": (EYE, (-0.64, -0.60, 0.86), 58), "lap": (EYE, (-0.18, -0.30, 0.70), 58), "feet": ((-0.36, 0.13, 0.66), (-0.41, 0.66, 0.33), 74), "outside": ((0.35, 0.10, 1.10), (-0.36, -0.52, 0.80), 40),
     }
     for name in wanted or ("driver",):
         eye, target, fov = views[name]

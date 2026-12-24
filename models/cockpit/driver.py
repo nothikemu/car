@@ -14,7 +14,7 @@ HEAD = np.array([-0.37, -0.555, 1.105]), np.array([0.080, 0.100, 0.118])
 NECKWARD = unit([0, 0.22, 1])
 
 
-def shoe(ankle, toe, lift):
+def shoe(ankle, toe):
     """A driving shoe from heel to toe: leather upper, rubber sole."""
     ankle, toe = np.asarray(ankle, float), np.asarray(toe, float)
     ahead = unit(toe - ankle)
@@ -65,13 +65,20 @@ def trousers(name, inner):
     return parts
 
 
-def build():
-    parts = trousers("leg_left", 3) + trousers("leg_right", 23)
-    # Left foot on the rest beside the clutch, right foot on the throttle.
+# Under the ankle and at the tip of each shoe, beside the middle of the seat: left foot on the rest beside the clutch, right
+# foot on the throttle. src/render/cockpit/feet.ts moves them from there.
+SHOES = {"leg_left": ((-0.190, 0.435, 0.290), (-0.200, 0.640, 0.362)), "leg_right": ((0.108, 0.435, 0.272), (0.108, 0.650, 0.365))}
+
+
+def legs():
+    """Both legs, each a part of its own that the game can move."""
     offset = np.array([SEAT_X, 0, 0])
-    for ankle, toe in (((-0.098, 0.435, 0.290), (-0.090, 0.640, 0.355)), ((0.108, 0.435, 0.272), (0.108, 0.650, 0.365))):
-        parts.extend(shoe(np.array(ankle) + offset, np.array(toe) + offset, 0))
-    return parts + belted()
+    seams = {"leg_left": 3, "leg_right": 23}
+    return {name: trousers(name, seams[name]) + shoe(np.array(ankle) + offset, np.array(toe) + offset) for name, (ankle, toe) in SHOES.items()}
+
+
+def build():
+    return belted()
 
 
 def mat():

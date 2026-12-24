@@ -12,7 +12,10 @@ import { join } from 'node:path';
 import { openGame, out } from './browser.mjs';
 
 const coast = { throttle: 0, brake: 0, steer: 0, clutch: 0 };
-/** Where the car starts (distance, lane, m/s), where the driver looks (yaw, pitch), and what happens, each step once. */
+/**
+ * Where the car starts (distance, lane, m/s), where the driver looks (yaw, pitch), and what happens. `eye` puts the camera
+ * somewhere else in the car, in meters right, up and back.
+ */
 const SCENES = {
   // A key held to full lock at walking pace, then let go.
   lock: { at: [1000, 1, 4], look: [0, -0.18], keys: (t) => ({ left: t < 1.6, forward: true }) },
@@ -21,7 +24,9 @@ const SCENES = {
   lever: { at: [1500, 2, 20], look: [-0.35, -0.35], mode: 'manual', keys: () => ({ forward: true }), shifts: [0.2, 1.2] },
   clutch: { at: [1500, 2, 20], look: [-0.35, -0.35], mode: 'clutch', keys: (t) => ({ forward: t < 0.2 || t > 0.9, clutch: t > 0.2 && t < 0.8 }), shifts: [0.45] },
   paddles: { at: [1500, 2, 25], look: [0, -0.2], mode: 'paddles', keys: () => ({ forward: true }), shifts: [0.2, 0.9] },
-  feet: { at: [1500, 2, 25], look: [0, -0.75], keys: (t) => ({ forward: t < 0.7, back: t > 0.8 && t < 1.6 }) },
+  // From under the dash: throttle, brake, and a shift with the clutch.
+  feet: { at: [1500, 2, 20], eye: [-0.36, 0.68, -0.1], look: [0.05, -0.45], mode: 'manual', keys: (t) => ({ forward: t < 0.35 || t > 0.95, back: t > 0.4 && t < 0.85 }), shifts: [1.05] },
+  knees: { at: [1500, 2, 25], look: [0, -0.75], keys: (t) => ({ forward: t < 0.5, back: t > 0.6 && t < 1.2 }) },
   around: { at: [1500, 2, 25], look: (t) => [-Math.PI * Math.min(t / 1.6, 1), -0.05], keys: () => ({}) },
 };
 
@@ -36,11 +41,12 @@ const { page, url, errors, close } = await openGame({ backend: 'webgl', width, h
 try {
   await page.goto(`${url}?hold&webgl`);
   await page.waitForFunction('window.drivingSim', null, { timeout: 90000 });
-  await page.evaluate(([[s, lane, speed], mode]) => {
+  await page.evaluate(([[s, lane, speed], mode, eye]) => {
+    if (eye) Object.assign(drivingSim.driver.eye, { x: eye[0], y: eye[1], z: eye[2] });
     drivingSim.place(s, lane, speed);
     drivingSim.vehicle.setMode(mode ?? 'automatic');
     drivingSim.play(0.5, {});
-  }, [scene.at, scene.mode]);
+  }, [scene.at, scene.mode, scene.eye]);
 
   const shots = [];
   for (let i = 0; i < frames; i++) {

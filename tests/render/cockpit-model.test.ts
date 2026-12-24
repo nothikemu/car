@@ -14,6 +14,7 @@ describe('the cockpit file', () => {
     expect(names).toEqual(
       expect.arrayContaining([
         'cabin', 'handbrake', 'lever', 'paddle_left', 'paddle_right', 'steering_wheel', 'windows', 'windshield',
+        'leg_left', 'leg_right', 'pedal_throttle', 'pedal_brake', 'pedal_clutch',
         'needle_boost', 'needle_fuel', 'needle_oil', 'needle_pressure', 'needle_speed', 'needle_tach', 'needle_water',
       ]),
     );

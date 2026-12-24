@@ -280,16 +280,37 @@ def floor():
         ys = np.array([0.60, 0.30, 0.0, -0.30, -0.60, -0.96])
         run = lambda x, z: [(s * x, y, z) for y in ys]
         parts.append(panel("leather_black", [run(0.775, 0.330), run(0.752, 0.322), run(0.730, 0.300), run(0.722, 0.262), run(0.718, 0.222)], roll=0.001, step=0.04, flange=0))
-    # Pedals.
-    for x, w, material in ((-0.262, 0.062, "aluminum"), (-0.360, 0.074, "aluminum"), (-0.462, 0.066, "aluminum")):
+    # A rest for the left foot, beside the clutch.
+    n = unit([0.05, -0.80, 0.60])
+    o = np.array([-0.572, 0.690, 0.350])
+    parts.append(face_on(slab("aluminum", rounded_rect(0.078, 0.180, 0.010, 6), 0.006, bevel=0.0014), o, n))
+    r, u, n = frame(n)
+    for k in range(5):
+        parts.append(slab("rubber", rounded_rect(0.058, 0.009, 0.0035, 4), 0.003, bevel=0.0009).moved(o + u * (k - 2) * 0.030 + n * 0.0026, r, u, n))
+    return parts
+
+
+# Where each pedal hangs from, under the dash. The pads are 0.18 m below.
+PEDALS = {"pedal_throttle": (-0.262, 0.062), "pedal_brake": (-0.360, 0.074), "pedal_clutch": (-0.462, 0.066)}
+PEDAL_HINGE = (0.742, 0.530)
+
+
+def pedals():
+    """Name, parts and hinge of each pedal: a studded pad on a bent arm."""
+    out = []
+    for name, (x, w) in PEDALS.items():
         n = unit([0, -0.80, 0.60])
         o = np.array([x, 0.700, 0.355])
-        parts.append(face_on(slab(material, rounded_rect(w, 0.098, 0.010, 6), 0.006, bevel=0.0014), o, n))
+        parts = [face_on(slab("aluminum", rounded_rect(w, 0.098, 0.010, 6), 0.006, bevel=0.0014), o, n)]
         r, u, n = frame(n)
         for a in (-1, 0, 1):
             for b in (-1.5, -0.5, 0.5, 1.5):
                 parts.append(lathe("rubber", [(0.0055, 0.0), (0.0055, 0.0018), (0.0045, 0.0026), (0.0, 0.0026)], 20).moved(o + r * a * w * 0.28 + u * b * 0.022, r, u, n))
-    return parts
+        hinge = np.array([x, *PEDAL_HINGE])
+        arm = smooth_path([o - n * 0.006, o - n * 0.030 + u * 0.020, hinge + [0, 0.010, -0.070], hinge], step=0.012)
+        parts.append(sweep("aluminum_dark", arm, rounded_rect(0.022, 0.009, 0.003, 4), side=(0, -1, 0.3)))
+        out.append((name, parts, hinge))
+    return out
 
 
 def windshield():

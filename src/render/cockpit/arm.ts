@@ -43,7 +43,7 @@ export function placeBones({ shoulder, elbow, wrist, thumb, pole }: ArmPose, bon
 const scratch = { hinge: new Vector3(), fore: new Vector3(), upper: new Vector3(), x: new Vector3(), z: new Vector3() };
 
 /** A frame at `origin` whose Y runs along the arm and whose Z is as close to `toward` as that allows. */
-function frame(out: Matrix4, origin: Vector3, along: Vector3, toward: Vector3): void {
+export function frame(out: Matrix4, origin: Vector3, along: Vector3, toward: Vector3): void {
   const z = scratch.z.copy(toward).addScaledVector(along, -toward.dot(along)).normalize();
   out.makeBasis(scratch.x.crossVectors(along, z), along, z).setPosition(origin);
 }

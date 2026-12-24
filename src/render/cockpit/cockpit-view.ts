@@ -27,9 +27,11 @@ import { HAND_STAYS } from '../../sim/gearbox';
 import type { VehicleState } from '../../sim/vehicle-state';
 import type { RoadPath } from '../../world/road-path';
 import { paintDials, paintIcons, paintLabels } from './faces';
+import { Feet, SWING, type PedalName } from './feet';
 import type { GaugeName } from './gauges';
 import type { HandsModel } from './hands-model';
 import { HandsView } from './hands-view';
+import { LegsView, type LegPart } from './legs-view';
 import { createGlass } from './glass';
 import { CABIN_LAYER, CabinLight, LIGHT_ATTRIBUTES, SHADE_LAYER } from './light';
 import { createCockpitMaterials, type CockpitMaterials, type CockpitTextures } from './materials';
@@ -95,6 +97,9 @@ export class CockpitView {
   private readonly lamps: DataTexture;
   private readonly steering: SteeringHands;
   private readonly hands: HandsView;
+  private readonly feet = new Feet();
+  private readonly legs: LegsView;
+  private readonly pads: Record<PedalName, Object3D>;
   private readonly wheelFrame = new Matrix4();
   private readonly leverFrame = new Matrix4();
   /** Seconds the right hand still stays on the gear knob. */
@@ -136,7 +141,15 @@ export class CockpitView {
     this.mirrors = new Mirrors(renderer, model, this.light, texture(textures.wear, uv().mul(0.6)));
 
     const parts = new Map<string, Object3D>();
+    const legs: Record<'right' | 'left', LegPart[]> = { right: [], left: [] };
     for (const object of model.objects) {
+      if (object.name.startsWith('leg_')) {
+        for (const part of object.parts) {
+          const geometry = geometryOf(part).applyMatrix4(frame(object));
+          legs[object.name === 'leg_left' ? 'left' : 'right'].push({ geometry, material: this.materials.get(part.material, false) });
+        }
+        continue;
+      }
       const holder = new Group();
       holder.name = object.name;
       place(holder, object);
@@ -187,7 +200,9 @@ export class CockpitView {
     this.steering = new SteeringHands(hands.gripAt);
     const worn = (name: string) => this.materials.get(name, true);
     this.hands = new HandsView(hands, { glove: worn('glove'), snap: worn('snap'), sleeve: worn('jacket'), sewing: worn('jacket_thread') });
-    this.root.add(this.hands.root, headShadow());
+    this.legs = new LegsView(legs);
+    this.pads = { throttle: find('pedal_throttle'), brake: find('pedal_brake'), clutch: find('pedal_clutch') };
+    this.root.add(this.hands.root, this.legs.root, headShadow());
     for (const name of ['speed', 'tach', 'boost', 'fuel', 'oil', 'pressure', 'water'] as const) this.pointers.push([name, find(`needle_${name}`)]);
   }
 
@@ -224,6 +239,7 @@ export class CockpitView {
       this.paddles[side].rotation.y = (side === 'left' ? 1 : -1) * PADDLE_PULL * thereAndBack(this.pulled[side], PULL);
     }
     this.moveHands(dt, state);
+    this.feet.update(dt, state);
     this.late += dt;
   }
 
@@ -268,6 +284,8 @@ export class CockpitView {
     this.lever.rotation.set(-Math.atan((y.value * THROW) / LEVER), Math.atan((x.value * PLANE) / LEVER), 0);
     this.lever.updateMatrix();
     const { right, left } = this.steering;
+    this.legs.update(this.feet);
+    for (const name of ['throttle', 'brake', 'clutch'] as const) this.pads[name].rotation.x = SWING[name] * this.feet.pedals[name];
     const { pulled } = this;
     const flick = { right: thereAndBack(pulled.right, FLICK), left: thereAndBack(pulled.left, FLICK) };
     this.hands.update(this.late, right, left, flick, angle, this.wheelFrame, scratch.multiplyMatrices(this.leverFrame, this.lever.matrix));
