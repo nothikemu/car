@@ -55,7 +55,38 @@ describe('steering', () => {
   test('returns to center when released', () => {
     const controls = new DriverControls(coupe);
     hold(controls, 1, 60, keys({ right: true }));
-    expect(hold(controls, 1, 60, keys()).steer).toBe(0);
+    expect(hold(controls, 1.5, 60, keys()).steer).toBe(0);
+  });
+
+  test('turns the wheel no faster than a person can, without jerks, and still gets to full lock', () => {
+    const controls = new DriverControls(coupe);
+    const lock = (coupe.steeringLock * 180) / Math.PI;
+    let [wheel, rate, fastestIn, fastestBack, worstJerk, reached] = [0, 0, 0, 0, 0, 0];
+    for (let i = 0; i < 480; i++) {
+      const left = i < 240;
+      const now = -controls.update(1 / 120, keys({ left }), 2).steer * lock;
+      const speed = (now - wheel) * 120;
+      worstJerk = Math.max(worstJerk, Math.abs(speed - rate));
+      if (left) fastestIn = Math.max(fastestIn, speed);
+      else fastestBack = Math.max(fastestBack, -speed);
+      if (!reached && now > lock * 0.98) reached = i / 120;
+      [wheel, rate] = [now, speed];
+    }
+    expect(fastestIn).toBeGreaterThan(320);
+    expect(fastestIn).toBeLessThan(400);
+    expect(fastestBack).toBeLessThan(560);
+    // From one 120th of a second to the next, in degrees per second. The old wheel jumped by 900.
+    expect(worstJerk).toBeLessThan(120);
+    expect(reached).toBeGreaterThan(1);
+    expect(reached).toBeLessThan(1.6);
+    expect(wheel).toBeCloseTo(0, 1);
+  });
+
+  test('is quick where little is needed: a lane change on the highway', () => {
+    const controls = new DriverControls(coupe);
+    const wanted = hold(new DriverControls(coupe), 3, 60, keys({ left: true }), 30).steer;
+    expect(hold(controls, 0.15, 60, keys({ left: true }), 30).steer / wanted).toBeGreaterThan(0.4);
+    expect(hold(controls, 0.2, 60, keys({ left: true }), 30).steer / wanted).toBeGreaterThan(0.88);
   });
 
   test('a tap gives the same steering at any frame rate', () => {

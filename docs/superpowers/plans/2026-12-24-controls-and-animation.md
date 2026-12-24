@@ -26,8 +26,8 @@ arms and feet move like a person's; and driving needs W A S D and nothing else.
 
 ## Where this stands
 
-- [ ] Wheel and hands
-- [ ] Arms, lever, paddles
+- [x] Wheel and hands
+- [x] Arms, lever, paddles, road kick (paddle fingers still to be looked at up close)
 - [ ] Feet
 - [ ] Head
 - [ ] Start sequence

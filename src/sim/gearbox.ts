@@ -17,6 +17,10 @@ export interface ShiftProgress {
   to: number;
   /** 0 when the shift starts, 1 when the clutch is home again. */
   progress: number;
+  /** Way of the lever: 0 while it is still in the old gear, 1 once it is in the new one. */
+  lever: number;
+  /** The driver asked for it, not the automatic. */
+  asked: boolean;
 }
 
 export interface GearboxSpec {
@@ -45,23 +49,32 @@ export interface GearboxDemand {
 const RPM = (2 * Math.PI) / 60;
 
 /** Seconds to open the clutch, move between gears, and close the clutch again. */
-const BY_PADDLE = [0.025, 0.045, 0.04] as const;
-const BY_HAND = [0.07, 0.14, 0.13] as const;
-/** With a clutch pedal only the lever takes time. */
-const LEVER = [0, 0.17, 0] as const;
+const TIMES: Record<ShiftMode, readonly [open: number, across: number, close: number]> = {
+  automatic: [0.07, 0.14, 0.13],
+  paddles: [0.025, 0.045, 0.04],
+  manual: [0.07, 0.17, 0.13],
+  // The driver's own foot does the rest.
+  clutch: [0, 0.18, 0],
+};
+/** Seconds a hand takes from the wheel to the lever, and how long it stays there after a shift in case of another. */
+const REACH = 0.17;
+export const HAND_STAYS = 1;
 
 /** A six-speed gearbox with synchronizers, and the shift logic for each mode. */
 export class Gearbox {
   /** Engaged gear: 1 to 6, 0 for neutral, -1 for reverse. */
   gear = 1;
   mode: ShiftMode = 'automatic';
-  readonly shift: ShiftProgress = { active: false, from: 1, to: 1, progress: 0 };
+  readonly shift: ShiftProgress = { active: false, from: 1, to: 1, progress: 0, lever: 1, asked: false };
   /** Set for a moment when a shift is refused or the gears grind. */
   refused = 0;
   /** Seconds the automatic still leaves the driver's own choice alone. */
   handsOff = 0;
 
   private elapsed = 0;
+  /** Seconds the running shift waits for the driver's hand, and how long that hand has had the clutch as a warning. */
+  private wait = 0;
+  private clutchDown = 0;
   private sinceShift = 10;
   private readonly spec: GearboxSpec;
 
@@ -96,13 +109,13 @@ export class Gearbox {
 
   put(gear: number): void {
     this.gear = gear;
-    Object.assign(this.shift, { active: false, from: gear, to: gear, progress: 0 });
+    Object.assign(this.shift, { active: false, from: gear, to: gear, progress: 0, lever: 1 });
     this.sinceShift = 10;
     this.refused = this.handsOff = 0;
   }
 
   /** Asks for a gear. Returns false when it is refused. */
-  select(gear: number, driving: Driving): boolean {
+  select(gear: number, driving: Driving, asked = true): boolean {
     const to = clamp(Math.round(gear), -1, 6);
     if (to === this.gear && !this.shift.active) return true;
     if (this.shift.active) {
@@ -118,14 +131,17 @@ export class Gearbox {
       return false;
     }
 
-    Object.assign(this.shift, { active: true, from: this.gear, to, progress: 0 });
+    Object.assign(this.shift, { active: true, from: this.gear, to, progress: 0, lever: 0, asked });
     this.elapsed = 0;
+    const ready = this.sinceShift < HAND_STAYS ? REACH : this.mode === 'clutch' ? this.clutchDown : 0;
+    this.wait = this.mode === 'manual' || this.mode === 'clutch' ? Math.max(REACH - TIMES[this.mode][0] - ready, 0) : 0;
     return true;
   }
 
   step(dt: number, driving: Driving): GearboxDemand {
     this.refused = Math.max(0, this.refused - dt);
     this.sinceShift += dt;
+    this.clutchDown = driving.clutch > 0.5 ? this.clutchDown + dt : 0;
     this.handsOff = Math.max(0, this.handsOff - dt);
     if (this.mode === 'automatic' && !this.shift.active) this.choose(driving);
     if (!this.shift.active) return { throttle: driving.throttle, clutch: driving.clutch };
@@ -134,11 +150,14 @@ export class Gearbox {
 
   private moveLever(dt: number, driving: Driving): GearboxDemand {
     const { shift } = this;
-    const [open, across, close] = this.mode === 'paddles' ? BY_PADDLE : this.mode === 'clutch' ? LEVER : BY_HAND;
+    const [open, across, close] = TIMES[this.mode];
     this.elapsed += dt;
-    const t = this.elapsed;
-    shift.progress = Math.min(t / (open + across + close), 1);
+    const t = this.elapsed - this.wait;
+    shift.progress = Math.min(this.elapsed / (this.wait + open + across + close), 1);
+    shift.lever = clamp((t - open) / across, 0, 1);
 
+    // The hand is still on its way. Until it arrives the car just drives on.
+    if (t < 0) return { throttle: driving.throttle, clutch: driving.clutch };
     if (t < open) return { throttle: 0, clutch: Math.max(t / open, driving.clutch) };
 
     if (t < open + across) {
@@ -187,7 +206,7 @@ export class Gearbox {
     const up = lerp(2200, this.redline - 90, smoothstep(0.05, 0.9, throttle) ** 1.15);
     if (this.handsOff > 0 && rpm < this.redline - 90 && rpm > 1100) return;
     if (this.gear < 6 && rpm > up && brake < 0.05) {
-      this.select(this.gear + 1, driving);
+      this.select(this.gear + 1, driving, false);
       return;
     }
 
@@ -197,13 +216,13 @@ export class Gearbox {
       // Floored: go straight to the lowest gear that still has room to pull.
       for (let g = 1; g < this.gear; g++) {
         if (this.rpmIn(g, speed) < this.redline - 1300) {
-          this.select(g, driving);
+          this.select(g, driving, false);
           return;
         }
       }
     }
     // First is for pulling away. Dropping into it while still rolling would jolt the car.
     if (this.gear === 2 && speed > 3.2 && throttle < 0.6) return;
-    if (rpm < down && this.rpmIn(this.gear - 1, speed) < up - 250) this.select(this.gear - 1, driving);
+    if (rpm < down && this.rpmIn(this.gear - 1, speed) < up - 250) this.select(this.gear - 1, driving, false);
   }
 }

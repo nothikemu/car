@@ -32,6 +32,8 @@ export interface VehicleState {
   steeringWheel: number;
   /** How hard the brakes are applied, 0 to 1. */
   brake: number;
+  /** How far down the driver's foot has the accelerator, 0 to 1. */
+  accelerator: number;
   /** Front left, front right, rear left, rear right. */
   wheels: [WheelState, WheelState, WheelState, WheelState];
 
@@ -87,6 +89,7 @@ const SMOOTH = [
   'roll',
   'steeringWheel',
   'brake',
+  'accelerator',
   'rpm',
   'throttle',
   'clutch',
@@ -120,6 +123,7 @@ export function createVehicleState(): VehicleState {
     roll: 0,
     steeringWheel: 0,
     brake: 0,
+    accelerator: 0,
     wheels: [wheel(), wheel(), wheel(), wheel()],
     rpm: 0,
     throttle: 0,
@@ -136,7 +140,7 @@ export function createVehicleState(): VehicleState {
     clunk: 0,
     health: 1,
     gear: 0,
-    shift: { active: false, from: 0, to: 0, progress: 0 },
+    shift: { active: false, from: 0, to: 0, progress: 0, lever: 1, asked: false },
     mode: 'automatic',
     running: false,
     cranking: false,
@@ -165,7 +169,10 @@ export function blendVehicleState(out: VehicleState, a: VehicleState, b: Vehicle
   for (const key of SMOOTH) out[key] = lerp(a[key], b[key], t);
   for (const key of SUDDEN) out[key] = b[key] as never;
   Object.assign(out.shift, b.shift);
-  if (a.shift.active && b.shift.active) out.shift.progress = lerp(a.shift.progress, b.shift.progress, t);
+  if (a.shift.active && b.shift.active) {
+    out.shift.progress = lerp(a.shift.progress, b.shift.progress, t);
+    out.shift.lever = lerp(a.shift.lever, b.shift.lever, t);
+  }
   for (let i = 0; i < 4; i++) {
     const [w, wa, wb] = [out.wheels[i]!, a.wheels[i]!, b.wheels[i]!];
     w.steer = lerp(wa.steer, wb.steer, t);

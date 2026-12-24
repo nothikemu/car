@@ -15,6 +15,8 @@ import {
   Vector3,
   type Material,
 } from 'three/webgpu';
+import { smoothstep } from '../../core/math';
+import { Spring } from '../../core/spring';
 import { bendArm, placeBones, type ArmPose } from './arm';
 import { rimCenter, type Cloth, type HandsModel, type PoseName, type Root } from './hands-model';
 import { CABIN_LAYER, SHADE_LAYER } from './light';
@@ -22,16 +24,30 @@ import type { HandPlace } from './steering-hands';
 
 const JOINTS = 26;
 const FOREARM = 25;
+/** Joints of the index and middle finger, which pull the paddles. */
+const PULLERS = new Set([6, 7, 8, 9, 11, 12, 13, 14]);
 
 /** The left arm mirrors the right one about the middle of the seat. */
 const SEAT_X = -0.37;
 
-/** How far a hand comes off the rim while it moves to a new grip: toward the driver and outward. */
-const LIFT_BACK = 0.05;
-const LIFT_OUT = 0.022;
+/** How far a hand comes off the rim while it moves to a new grip: toward the driver, more so in front of the hub, and outward. */
+const LIFT_BACK = 0.045;
+const LIFT_OVER_HUB = 0.05;
+const LIFT_OUT = 0.018;
 
-const ease = (t: number) => t * t * (3 - 2 * t);
-const between = (a: number, b: number, t: number) => ease(Math.min(Math.max((t - a) / (b - a), 0), 1));
+/** How far the elbow swings out as the hand goes up by a hand's length, and tucks in as it goes down. */
+const ELBOW_OUT = new Vector3(0.6, 0.4, 0);
+const ELBOW_IN = new Vector3(-0.12, 0, 0.2);
+const HAND_HEIGHT = 0.16;
+/** The shoulder gives by this share of the way the hand goes, up to this many meters. */
+const SHOULDER_GIVE = 0.1;
+const SHOULDER_MOST = 0.02;
+/** Elbow and shoulder follow the hand on a spring, in 1/s, and swing past a little. */
+const FOLLOW = 13;
+const FOLLOW_DAMPING = 0.72;
+
+/** Leaves and arrives without a jerk, like a reaching hand. */
+const reachOut = (t: number) => t * t * t * (t * (6 * t - 15) + 10);
 
 /** One gloved hand and the arm behind it. Always worked out as a right hand; the left one is drawn through a mirror. */
 class Hand {
@@ -40,12 +56,18 @@ class Hand {
   /** What the sleeve hangs on: the cuff, the forearm and the upper arm. */
   private readonly bones = [new Bone(), new Bone(), new Bone()];
   private readonly arm: ArmPose;
+  /** The arm at rest, with the hand at its usual place on the wheel. */
+  private readonly rest: ArmPose;
+  private readonly elbowSwing = new Follower();
+  private readonly shoulderGive = new Follower();
   private readonly upper: number;
   private readonly fore: number;
   private readonly turns = new Float32Array(JOINTS * 9);
   private readonly places = new Float32Array(JOINTS * 3);
   private readonly bent = new Quaternion();
   private shown = '';
+  /** How much each point of the glove belongs to the fingers that pull the paddles. */
+  private readonly pullers: Float32Array;
 
   private readonly place = new Vector3();
   private readonly turn = new Quaternion();
@@ -70,9 +92,12 @@ class Hand {
     geometry.setAttribute('sky', live(new Uint8Array(count * 4).fill(255), 4, true));
     geometry.setIndex(new BufferAttribute(glove.index, 1));
     this.glove = part(new Mesh(geometry, materials.glove));
+    this.pullers = Float32Array.from({ length: count }, (_, i) => [0, 1, 2, 3].reduce((sum, k) => sum + (PULLERS.has(glove.joint[i * 4 + k]!) ? glove.weight[i * 4 + k]! : 0), 0));
 
     const at = (name: keyof HandsModel['arm']) => new Vector3(...model.arm[name]);
-    this.arm = { shoulder: at('shoulder'), elbow: at('elbow'), wrist: at('wrist'), thumb: at('thumb'), pole: at('pole') };
+    const pose = (): ArmPose => ({ shoulder: at('shoulder'), elbow: at('elbow'), wrist: at('wrist'), thumb: at('thumb'), pole: at('pole') });
+    this.rest = pose();
+    this.arm = pose();
     this.upper = this.arm.shoulder.distanceTo(this.arm.elbow);
     this.fore = this.arm.elbow.distanceTo(this.arm.wrist);
     this.placeSleeve();
@@ -101,49 +126,61 @@ class Hand {
   }
 
   /**
-   * Puts the hand on the wheel or on its way to the knob. `side` is its angle on its own side of the wheel, and `turned`
-   * how far the wheel is turned as seen from there.
+   * Puts the hand on the wheel or on its way to the knob. `hand` is given on its own side of the wheel, and `turned` is how
+   * far the wheel is turned as seen from there. `flick` stretches the two fingers that pull a paddle.
    */
-  update(side: number, { lift, away }: HandPlace, turned: number, wheel: Matrix4, lever: Matrix4 | null): void {
+  update(dt: number, hand: HandPlace, flick: number, turned: number, wheel: Matrix4, lever: Matrix4 | null): void {
     const { model, place, turn } = this;
-    const { radius } = measure(model, side - turned);
-    const out = scratch.out.set(Math.cos(side), Math.sin(side), 0);
+    const { angle, x, y, lift, open, away } = hand;
+    const { radius } = measure(model, angle - turned);
     settle(model.gripRoot, place, turn);
-    scratch.spin.setFromAxisAngle(TOWARD, side);
-    place.applyQuaternion(scratch.spin).addScaledVector(out, radius + LIFT_OUT * lift);
-    place.z += LIFT_BACK * lift;
+    scratch.spin.setFromAxisAngle(TOWARD, angle);
+    place.applyQuaternion(scratch.spin);
+    place.x += x * radius + Math.cos(angle) * LIFT_OUT * lift;
+    place.y += y * radius + Math.sin(angle) * LIFT_OUT * lift;
+    place.z += (LIFT_BACK + LIFT_OVER_HUB * Math.max(1 - Math.hypot(x, y), 0)) * lift;
     turn.premultiply(scratch.spin);
     toCar(wheel, place, turn);
 
-    let [from, to, blend]: [PoseName, PoseName, number] = ['grip', 'loose', ease(lift)];
+    let [from, to, blend]: [PoseName, PoseName, number] = ['grip', 'loose', open];
     if (away > 0 && lever) {
       const [knobPlace, knobTurn] = [scratch.place, scratch.turn];
       settle(model.knobRoot, knobPlace, knobTurn);
       toCar(lever, knobPlace, knobTurn);
-      const t = ease(away);
+      const t = reachOut(away);
       place.lerp(knobPlace, t);
       const arc = Math.sin(Math.PI * t);
       place.y += 0.045 * arc;
       place.z += 0.03 * arc;
       turn.slerp(knobTurn, t);
-      if (away > 0.5) [from, to, blend] = ['loose', 'knob', between(0.55, 1, away)];
-      else blend = between(0, 0.35, away);
+      if (away > 0.5) [from, to, blend] = ['loose', 'knob', smoothstep(0.6, 1, away)];
+      else blend = smoothstep(0, 0.35, away);
     }
 
-    // The arm hangs from the shoulder, and the cuff follows it.
-    this.blend(from, to, blend);
-    const { arm } = this;
-    arm.wrist.fromArray(this.places, FOREARM * 3).applyQuaternion(turn).add(place);
-    bendArm(arm.shoulder, arm.wrist, this.upper, this.fore, arm.pole, arm.elbow);
-    arm.thumb.set(1, 0, 0).applyQuaternion(turn);
-    this.placeSleeve();
-    const along = scratch.along.copy(arm.elbow).sub(arm.wrist).normalize();
+    if (from !== 'grip') flick = 0;
+    this.blend(from, to, blend, flick);
+    this.hangArm(dt);
+    const along = scratch.along.copy(this.arm.elbow).sub(this.arm.wrist).normalize();
     const inHand = scratch.inHand.copy(along).applyQuaternion(scratch.back.copy(turn).invert());
     this.bent.setFromUnitVectors(UP, inHand);
-    this.skin(from, to, blend);
+    this.skin(from, to, blend, flick);
 
     this.glove.position.copy(place);
     this.glove.quaternion.copy(turn);
+  }
+
+  /** The arm hangs from the shoulder, and the cuff follows the hand. */
+  private hangArm(dt: number): void {
+    const { arm, rest, turn, place } = this;
+    arm.wrist.fromArray(this.places, FOREARM * 3).applyQuaternion(turn).add(place);
+    arm.thumb.set(1, 0, 0).applyQuaternion(turn);
+    const way = scratch.along.copy(arm.wrist).sub(rest.wrist);
+    const up = Math.min(Math.max(way.y / HAND_HEIGHT, -1), 1);
+    const swing = scratch.inHand.copy(up > 0 ? ELBOW_OUT : ELBOW_IN).multiplyScalar(Math.abs(up));
+    arm.pole.copy(rest.pole).add(this.elbowSwing.step(dt, swing));
+    arm.shoulder.copy(rest.shoulder).add(this.shoulderGive.step(dt, way.multiplyScalar(SHOULDER_GIVE).clampLength(0, SHOULDER_MOST)));
+    bendArm(arm.shoulder, arm.wrist, this.upper, this.fore, arm.pole, arm.elbow);
+    this.placeSleeve();
   }
 
   private placeSleeve(): void {
@@ -152,9 +189,10 @@ class Hand {
   }
 
   /** Mixes two poses into a rotation and a place for every joint. */
-  private blend(from: PoseName, to: PoseName, t: number): void {
+  private blend(from: PoseName, to: PoseName, share: number, flick: number): void {
     const [a, b] = [this.model.poses[from], this.model.poses[to]];
     for (let j = 0; j < JOINTS; j++) {
+      const t = PULLERS.has(j) ? Math.max(share, flick) : share;
       const q = scratch.joint.fromArray(a.turns[j]!).slerp(scratch.other.fromArray(b.turns[j]!), t);
       writeTurn(this.turns, j, q);
       for (let k = 0; k < 3; k++) this.places[j * 3 + k] = a.places[j]![k]! + (b.places[j]![k]! - a.places[j]![k]!) * t;
@@ -162,9 +200,9 @@ class Hand {
   }
 
   /** Moves every point with its joints. Only done when the shape of the hand has changed. */
-  private skin(from: PoseName, to: PoseName, t: number): void {
+  private skin(from: PoseName, to: PoseName, t: number, flick: number): void {
     const { x, y, z } = this.bent;
-    const key = `${from} ${to} ${t.toFixed(3)} ${x.toFixed(3)} ${y.toFixed(3)} ${z.toFixed(3)}`;
+    const key = `${from} ${to} ${t.toFixed(3)} ${flick.toFixed(3)} ${x.toFixed(3)} ${y.toFixed(3)} ${z.toFixed(3)}`;
     if (key === this.shown) return;
     this.shown = key;
     writeTurn(this.turns, FOREARM, this.bent);
@@ -196,9 +234,11 @@ class Hand {
         mz += w * (turns[r + 6]! * nx + turns[r + 7]! * ny + turns[r + 8]! * nz);
       }
       const o = i * 3;
-      p[o] = px + (fixFrom ? fixFrom[o]! * (1 - t) : 0) + (fixTo ? fixTo[o]! * t : 0);
-      p[o + 1] = py + (fixFrom ? fixFrom[o + 1]! * (1 - t) : 0) + (fixTo ? fixTo[o + 1]! * t : 0);
-      p[o + 2] = pz + (fixFrom ? fixFrom[o + 2]! * (1 - t) : 0) + (fixTo ? fixTo[o + 2]! * t : 0);
+      // A finger that lets go of the rim is no longer dented by it.
+      const pressed = (1 - t) * (1 - flick * this.pullers[i]!);
+      p[o] = px + (fixFrom ? fixFrom[o]! * pressed : 0) + (fixTo ? fixTo[o]! * t : 0);
+      p[o + 1] = py + (fixFrom ? fixFrom[o + 1]! * pressed : 0) + (fixTo ? fixTo[o + 1]! * t : 0);
+      p[o + 2] = pz + (fixFrom ? fixFrom[o + 2]! * pressed : 0) + (fixTo ? fixTo[o + 2]! * t : 0);
       n[o] = mx;
       n[o + 1] = my;
       n[o + 2] = mz;
@@ -226,16 +266,26 @@ export class HandsView {
   }
 
   /** `wheel` and `lever` say where those are in the car's frame, the wheel without its turn. */
-  update(right: HandPlace, left: HandPlace, turned: number, wheel: Matrix4, lever: Matrix4): void {
-    this.right.update(right.angle, right, turned, wheel, lever);
-    this.left.update(Math.PI - left.angle, left, -turned, wheel, null);
+  update(dt: number, right: HandPlace, left: HandPlace, flick: { right: number; left: number }, turned: number, wheel: Matrix4, lever: Matrix4): void {
+    this.right.update(dt, right, flick.right, turned, wheel, lever);
+    this.left.update(dt, { ...left, angle: Math.PI - left.angle, x: -left.x }, flick.left, -turned, wheel, null);
+  }
+}
+
+/** A point that trails behind on a spring. */
+class Follower {
+  private readonly value = new Vector3();
+  private readonly axes = [0, 1, 2].map(() => new Spring(FOLLOW, FOLLOW_DAMPING));
+
+  step(dt: number, goal: Vector3): Vector3 {
+    const [x, y, z] = this.axes as [Spring, Spring, Spring];
+    return this.value.set(x.step(dt, goal.x), y.step(dt, goal.y), z.step(dt, goal.z));
   }
 }
 
 const TOWARD = new Vector3(0, 0, 1);
 const UP = new Vector3(0, 1, 0);
 const scratch = {
-  out: new Vector3(),
   spin: new Quaternion(),
   place: new Vector3(),
   turn: new Quaternion(),

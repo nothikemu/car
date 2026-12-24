@@ -104,8 +104,8 @@ export class Vehicle {
   }
 
   /** 1 to 6, 0 for neutral, -1 for reverse. */
-  selectGear(gear: number): void {
-    this.gearbox.select(gear, this.driving(this.lastInputs));
+  selectGear(gear: number, asked = true): void {
+    this.gearbox.select(gear, this.driving(this.lastInputs), asked);
   }
 
   /** Switches the engine off, or turns the starter. */
@@ -168,11 +168,11 @@ export class Vehicle {
       const reversing = gearbox.gear === -1 || (gearbox.shift.active && gearbox.shift.to === -1);
       if (!reversing) {
         this.stoppedOnBrake = stopped && brake > 0.5 && throttle < 0.05 ? this.stoppedOnBrake + dt : 0;
-        if (this.stoppedOnBrake > REVERSE_DELAY) this.selectGear(-1);
-        else if (gearbox.gear === 0 && !gearbox.shift.active) this.selectGear(1);
+        if (this.stoppedOnBrake > REVERSE_DELAY) this.selectGear(-1, false);
+        else if (gearbox.gear === 0 && !gearbox.shift.active) this.selectGear(1, false);
       } else if (throttle > 0.05 && stopped) {
         this.stoppedOnBrake = 0;
-        this.selectGear(1);
+        this.selectGear(1, false);
       } else {
         [throttle, brake] = [brake * REVERSE_PEDAL * clamp((REVERSE_TOP_SPEED - Math.abs(state.speed)) / 2, 0, 1), throttle];
       }
@@ -306,6 +306,7 @@ export class Vehicle {
     state.rpm = driveline.engineSpeed / RPM;
     state.throttle = engine.plate;
     state.clutch = this.clutchPedal;
+    state.accelerator = this.lastInputs.throttle;
     state.boost = engine.boost;
     state.turboSpeed = engine.turboSpeed;
     state.torque = engine.torque;

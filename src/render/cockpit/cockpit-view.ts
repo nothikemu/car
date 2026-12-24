@@ -21,6 +21,9 @@ import {
   type WebGPURenderer,
 } from 'three/webgpu';
 import { texture, uv } from 'three/tsl';
+import { clamp, smoothstep } from '../../core/math';
+import { Spring } from '../../core/spring';
+import { HAND_STAYS } from '../../sim/gearbox';
 import type { VehicleState } from '../../sim/vehicle-state';
 import type { RoadPath } from '../../world/road-path';
 import { paintDials, paintIcons, paintLabels } from './faces';
@@ -59,6 +62,15 @@ const LAMP_GAIN = 3.4;
 const PADDLE_PULL = 0.075;
 /** Seconds the lever takes from gear to gear once the hand is on it. */
 const LEVER_TIME = 0.24;
+/** The lever has a little play: it lags behind the hand and rattles once as it lands. In 1/s. */
+const LEVER_RATE = 70;
+const LEVER_DAMPING = 0.55;
+/** How far the wheel kicks for each meter that one front wheel is pushed up more than the other, in radians. */
+const KICK = 5;
+const MOST_KICK = 0.03;
+/** Seconds after a pull on a paddle at which fingers and paddle set out, are there, and are back. */
+const FLICK = [0, 0.055, 0.24] as const;
+const PULL = [0.02, 0.075, 0.19] as const;
 
 /** Warning lights by cell of the icon sheet, and the color each shines in. */
 const LAMP_COLORS = { amber: [255, 120, 8], red: [255, 22, 10], green: [20, 230, 70], blue: [40, 90, 255] } as const;
@@ -75,7 +87,11 @@ export class CockpitView {
   private readonly wheel = new Group();
   private readonly lever: Object3D;
   private readonly paddles: { left: Object3D; right: Object3D };
-  private readonly pulls = { left: 0, right: 0 };
+  /** Seconds since each paddle was last pulled. */
+  private readonly pulled = { left: 10, right: 10 };
+  private shifting = false;
+  /** The road, felt through the steering wheel. */
+  private readonly kick = new Spring(30, 0.6);
   private readonly lamps: DataTexture;
   private readonly steering: SteeringHands;
   private readonly hands: HandsView;
@@ -83,8 +99,11 @@ export class CockpitView {
   private readonly leverFrame = new Matrix4();
   /** Seconds the right hand still stays on the gear knob. */
   private stay = 0;
-  /** Where the lever is, and the gear it is on its way to. */
-  private readonly stick = { from: 0, to: 0, time: 1 };
+  /** The gears the lever is between, and how far it has got. */
+  private readonly stick = { from: 0, to: 0, way: 1 };
+  private readonly knob = [new Spring(LEVER_RATE, LEVER_DAMPING), new Spring(LEVER_RATE, LEVER_DAMPING)] as const;
+  /** Time since the last `update`, for what moves there. */
+  private late = 0;
   private time = 0;
 
   constructor(
@@ -196,40 +215,64 @@ export class CockpitView {
     this.showLamps(state);
 
     const { shift, mode } = state;
-    const paddling = shift.active && mode !== 'manual' && mode !== 'clutch';
-    const pull = (side: 'left' | 'right', pressed: boolean) => {
-      this.pulls[side] += ((pressed ? 1 : 0) - this.pulls[side]) * (1 - Math.exp(-dt * (pressed ? 45 : 18)));
-      this.paddles[side].rotation.y = (side === 'left' ? 1 : -1) * PADDLE_PULL * this.pulls[side];
-    };
-    pull('right', paddling && shift.to > shift.from);
-    pull('left', paddling && shift.to < shift.from);
+    // In automatic the paddles only move when the driver pulls them.
+    const paddling = shift.active && shift.asked && (mode === 'paddles' || mode === 'automatic');
+    if (paddling && !this.shifting) this.pulled[shift.to > shift.from ? 'right' : 'left'] = 0;
+    this.shifting = paddling;
+    for (const side of ['left', 'right'] as const) {
+      this.pulled[side] += dt;
+      this.paddles[side].rotation.y = (side === 'left' ? 1 : -1) * PADDLE_PULL * thereAndBack(this.pulled[side], PULL);
+    }
     this.moveHands(dt, state);
+    this.late += dt;
   }
 
   /** Steers, and works the gear lever where the driver has to. */
   private moveHands(dt: number, state: VehicleState): void {
-    const { stick, steering } = this;
-    const byHand = state.mode === 'manual' || state.mode === 'clutch';
-    const wanted = !byHand ? 0 : state.shift.active ? state.shift.to : state.gear;
-    if (wanted !== stick.to) {
-      Object.assign(stick, { from: stick.to, to: wanted, time: 0 });
-      if (byHand) this.stay = 1.1;
-    }
+    const { stick, steering, knob } = this;
+    const { shift, mode } = state;
+    const byHand = mode === 'manual' || mode === 'clutch';
+    const [left, right] = state.wheels;
+    this.kick.step(dt, clamp((right.travel - left.travel) * KICK, -MOST_KICK, MOST_KICK));
     this.stay = Math.max(0, this.stay - dt);
-    steering.update(dt, state.steeringWheel, this.stay > 0);
-    // The lever waits for the hand. The gears themselves do not, so the picture is a moment behind.
-    if (steering.right.away === 1 || !byHand) stick.time = Math.min(1, stick.time + dt / LEVER_TIME);
+    if (byHand && shift.active) {
+      // The gearbox itself waits for the hand, so hand, lever and gears move as one.
+      Object.assign(stick, { from: shift.from, to: shift.to, way: shift.lever });
+      this.stay = HAND_STAYS;
+    } else {
+      const wanted = byHand ? state.gear : 0;
+      if (wanted !== stick.to) {
+        Object.assign(stick, { from: stick.to, to: wanted, way: 0 });
+        if (byHand) this.stay = HAND_STAYS;
+      }
+      if (steering.right.away === 1 || !byHand) stick.way = Math.min(1, stick.way + dt / LEVER_TIME);
+    }
+    // A foot on the clutch means a shift is coming.
+    if (mode === 'clutch' && state.clutch > 0.5) this.stay = Math.max(this.stay, 0.3);
+    steering.update(dt, this.wheelAngle(state), state.speed, this.stay > 0);
+    const [x, y] = leverPlace(stick.from, stick.to, stick.way);
+    knob[0].step(dt, x);
+    knob[1].step(dt, y);
+  }
+
+  /** Where the steering wheel is, in radians, left positive. */
+  private wheelAngle(state: VehicleState): number {
+    return state.steeringWheel + this.kick.value;
   }
 
   /** Sets everything that must match this exact moment. Call after the car has its place. */
   update(state: VehicleState, car: Object3D, toSun: Vector3, sunlight: Color): void {
-    this.wheel.rotation.z = state.steeringWheel;
-    const [x, y] = leverPlace(this.stick.from, this.stick.to, this.stick.time);
-    this.lever.rotation.set(-Math.atan((y * THROW) / LEVER), Math.atan((x * PLANE) / LEVER), 0);
+    const angle = this.wheelAngle(state);
+    this.wheel.rotation.z = angle;
+    const [x, y] = this.knob;
+    this.lever.rotation.set(-Math.atan((y.value * THROW) / LEVER), Math.atan((x.value * PLANE) / LEVER), 0);
     this.lever.updateMatrix();
     const { right, left } = this.steering;
-    this.hands.update(right, left, state.steeringWheel, this.wheelFrame, scratch.multiplyMatrices(this.leverFrame, this.lever.matrix));
-    this.light.grips.value.set(right.angle - state.steeringWheel, 1 - Math.max(right.lift, right.away), left.angle - state.steeringWheel, 1 - left.lift);
+    const { pulled } = this;
+    const flick = { right: thereAndBack(pulled.right, FLICK), left: thereAndBack(pulled.left, FLICK) };
+    this.hands.update(this.late, right, left, flick, angle, this.wheelFrame, scratch.multiplyMatrices(this.leverFrame, this.lever.matrix));
+    this.late = 0;
+    this.light.grips.value.set(right.angle - angle, 1 - Math.max(right.lift, right.away), left.angle - angle, 1 - left.lift);
     this.light.update(car, toSun, sunlight);
   }
 
@@ -270,6 +313,11 @@ export class CockpitView {
   get eye() {
     return this.model.eye;
   }
+}
+
+/** 0 before `start`, up to 1 at `peak`, and back to 0 at `end`. */
+function thereAndBack(time: number, [start, peak, end]: readonly [number, number, number]): number {
+  return time < peak ? smoothstep(start, peak, time) : 1 - smoothstep(peak, end, time);
 }
 
 /** Where the lever is on its way from one gear to another, in planes across and throws ahead. */

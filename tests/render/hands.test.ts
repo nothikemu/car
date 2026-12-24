@@ -1,18 +1,22 @@
 import { readFileSync } from 'node:fs';
 import { Matrix4, Vector3 } from 'three';
 import { beforeAll, describe, expect, test } from 'vitest';
+import { coupe } from '../../cars/coupe';
+import { DriverControls } from '../../src/input/driver-controls';
 import { bendArm, placeBones, type ArmPose } from '../../src/render/cockpit/arm';
 import { rimCenter, unpackHands, type HandsModel } from '../../src/render/cockpit/hands-model';
 import { SteeringHands } from '../../src/render/cockpit/steering-hands';
 
 const DEGREE = Math.PI / 180;
+/** Meters per second, as in a parking lot. */
+const CREEPING = 3;
+
+let model: HandsModel;
+beforeAll(async () => {
+  model = await unpackHands(new Uint8Array(readFileSync(new URL('../../models/hands.bin', import.meta.url))));
+});
 
 describe('the hands file', () => {
-  let model: HandsModel;
-  beforeAll(async () => {
-    model = await unpackHands(new Uint8Array(readFileSync(new URL('../../models/hands.bin', import.meta.url))));
-  });
-
   test('has a full set of weights for every point, and poses for every joint', () => {
     const { position, weight, joint, index } = model.glove;
     const count = position.length / 3;
@@ -46,7 +50,7 @@ describe('the hands file', () => {
 describe('hands on the wheel', () => {
   const run = (hands: SteeringHands, seconds: number, wheel: (t: number) => number, reach = false, check?: () => void) => {
     for (let t = 0; t < seconds; t += 1 / 60) {
-      hands.update(1 / 60, wheel(t), reach);
+      hands.update(1 / 60, wheel(t), CREEPING, reach);
       check?.();
     }
   };
@@ -58,44 +62,91 @@ describe('hands on the wheel', () => {
     expect(hands.left.angle).toBeCloseTo(165 * DEGREE);
   });
 
-  test('turn with the wheel in a gentle bend, without letting go', () => {
+  test('go along with the wheel for more than a quarter turn, without letting go', () => {
     const hands = new SteeringHands(15 * DEGREE);
-    run(hands, 1, (t) => 40 * DEGREE * Math.min(t * 2, 1), false, () => expect(hands.right.lift + hands.left.lift).toBe(0));
-    expect(hands.right.angle).toBeCloseTo(55 * DEGREE, 1);
-    expect(hands.left.angle).toBeCloseTo(205 * DEGREE, 1);
+    run(hands, 1.1, (t) => 85 * DEGREE * Math.min(t, 1), false, () => expect(hands.right.lift + hands.left.lift + hands.right.open + hands.left.open).toBeLessThan(1e-6));
+    expect(hands.right.angle).toBeCloseTo(100 * DEGREE, 1);
+    expect(hands.left.angle).toBeCloseTo(250 * DEGREE, 1);
   });
 
-  test('pass the wheel from hand to hand in a tight turn, and one always holds it', () => {
-    for (const speed of [180, 420, 700]) {
-      const hands = new SteeringHands(15 * DEGREE);
-      let grips = 0;
-      let lifted = false;
-      run(hands, 430 / speed, (t) => speed * DEGREE * t, false, () => {
-        expect(Math.min(hands.right.lift, hands.left.lift)).toBe(0);
-        // Neither hand ends up on the far side of the wheel.
-        expect(Math.cos(hands.right.angle)).toBeGreaterThan(-0.35);
-        expect(Math.cos(hands.left.angle)).toBeLessThan(0.35);
-        if (hands.right.lift > 0 && !lifted) grips++;
-        lifted = hands.right.lift > 0;
-      });
-      expect(grips).toBeGreaterThan(0);
+  /** A key held to full lock and let go, as the player's own controls turn it. */
+  const toLockAndBack = (check: (hands: SteeringHands, wheel: number, rate: number, t: number) => void, side: 'left' | 'right' = 'left') => {
+    const [controls, hands] = [new DriverControls(coupe), new SteeringHands(15 * DEGREE)];
+    const keys = { forward: false, back: false, left: false, right: false, clutch: false };
+    let last = 0;
+    for (let i = 0; i < 120 * 5; i++) {
+      const t = i / 120;
+      const wheel = -controls.update(1 / 120, { ...keys, [side]: t < 2 }, CREEPING).steer * coupe.steeringLock;
+      hands.update(1 / 120, wheel, CREEPING, false);
+      check(hands, wheel, (wheel - last) * 120, t);
+      last = wheel;
     }
+  };
+
+  test.each(['left', 'right'] as const)('pass the wheel from hand to hand in a tight turn to the %s, one of them always holding it', (side) => {
+    let [grips, lifted] = [0, false];
+    toLockAndBack((hands, _wheel, _rate, t) => {
+      expect(Math.min(hands.right.lift, hands.left.lift)).toBe(0);
+      expect(Math.min(hands.right.open, hands.left.open)).toBeLessThan(0.5);
+      // Each hand keeps to its own half of the wheel, give or take. The arms never cross, and the hands never touch.
+      expect(hands.right.x).toBeGreaterThan(-0.55);
+      expect(hands.left.x).toBeLessThan(0.55);
+      expect(hands.right.x).toBeGreaterThan(hands.left.x);
+      expect(Math.hypot(hands.right.x - hands.left.x, hands.right.y - hands.left.y) * model.rim.radius).toBeGreaterThan(0.085);
+      const up = hands.right.lift + hands.left.lift > 0;
+      if (up && !lifted && t < 1.4) grips++;
+      lifted = up;
+    }, side);
+    expect(grips).toBeGreaterThanOrEqual(3);
+    expect(grips).toBeLessThanOrEqual(6);
   });
 
-  test('go back to where they started once the car runs straight', () => {
-    const hands = new SteeringHands(15 * DEGREE);
-    const wheel = (t: number) => 400 * DEGREE * Math.max(0, Math.min(t, 1, 2.4 - t));
-    run(hands, 5, wheel);
-    expect(hands.right.angle).toBeCloseTo(15 * DEGREE, 2);
-    expect(hands.left.angle).toBeCloseTo(165 * DEGREE, 2);
+  test('move like arms do: no jolts, no superhuman speed, and they meet the rim at its own speed', () => {
+    const { radius } = model.rim;
+    const before = { x: 1, y: 0, vx: 0, vy: 0, lift: 0 };
+    let [landings, fastest, hardest] = [0, 0, 0];
+    toLockAndBack(({ right }, _wheel, rate, t) => {
+      const [vx, vy] = [(right.x - before.x) * radius * 120, (right.y - before.y) * radius * 120];
+      if (t > 0.05) {
+        fastest = Math.max(fastest, Math.hypot(vx, vy));
+        hardest = Math.max(hardest, Math.hypot(vx - before.vx, vy - before.vy) * 120);
+      }
+      if (before.lift > 0 && right.lift === 0 && t < 1.4) {
+        landings++;
+        const rim = [-Math.sin(right.angle) * rate * radius, Math.cos(right.angle) * rate * radius] as const;
+        expect(Math.hypot(vx - rim[0], vy - rim[1])).toBeLessThan(0.45);
+      }
+      Object.assign(before, { x: right.x, y: right.y, vx, vy, lift: right.lift });
+    });
+    expect(landings).toBeGreaterThan(0);
+    // Meters per second and per second squared.
+    expect(fastest).toBeLessThan(3.2);
+    expect(hardest).toBeLessThan(60);
   });
 
-  test('settle back on the wheel in a long bend, instead of hanging on where a sharp turn left them', () => {
+  test('let the wheel run back through loose fingers, and have it again when it is straight', () => {
+    let loose = 0;
+    toLockAndBack((hands, wheel, _rate, t) => {
+      if (t > 2.3 && t < 2.9) {
+        expect(hands.right.lift + hands.left.lift).toBe(0);
+        loose += Math.min(hands.right.open, hands.left.open) / 72;
+      }
+      if (t > 4.5) {
+        expect(wheel).toBeCloseTo(0, 3);
+        expect(hands.right.open + hands.left.open).toBeLessThan(0.01);
+        expect(Math.abs(hands.right.angle - 15 * DEGREE)).toBeLessThan(9 * DEGREE);
+        expect(Math.abs(hands.left.angle - 165 * DEGREE)).toBeLessThan(9 * DEGREE);
+      }
+    });
+    expect(loose).toBeGreaterThan(0.25);
+  });
+
+  test('come to rest near where they started when the wheel is held at full lock', () => {
     const hands = new SteeringHands(15 * DEGREE);
-    const wheel = (t: number) => DEGREE * (t < 0.4 ? 300 * t : Math.max(30, 120 - 300 * (t - 0.4)));
-    run(hands, 3, wheel);
-    expect(hands.right.angle).toBeCloseTo(45 * DEGREE, 1);
-    expect(hands.left.angle).toBeCloseTo(195 * DEGREE, 1);
+    run(hands, 4, (t) => 450 * DEGREE * Math.min(t / 1.3, 1));
+    expect(Math.abs(hands.right.angle - 29 * DEGREE)).toBeLessThan(10 * DEGREE);
+    expect(Math.abs(hands.left.angle - 179 * DEGREE)).toBeLessThan(10 * DEGREE);
+    expect(hands.right.lift + hands.left.lift).toBe(0);
   });
 
   test('the right hand reaches for the shifter quickly and comes back, while the left holds on', () => {

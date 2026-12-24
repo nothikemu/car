@@ -149,25 +149,69 @@ describe('taking over from the automatic', () => {
 });
 
 describe('shifting', () => {
-  test('paddles are quick, a hand on the lever takes about a third of a second', () => {
-    const time = (mode: 'paddles' | 'manual') => {
-      const car = new Vehicle(coupe);
-      car.setMode(mode);
-      car.reset(0, 0, 0, 20);
-      car.selectGear(2);
-      drive(car, 1.5, { throttle: 0.6 });
-      car.requestShift(1);
-      let t = 0;
-      do {
-        car.step(DT, inputs({ throttle: 0.6 }));
-        t += DT;
-      } while (car.state.shift.active && t < 2);
-      expect(car.state.gear).toBe(3);
-      return t;
+  /** Seconds until a shift is over. `watch` runs after every step of it. */
+  const timeShift = (car: Vehicle, over: Partial<DriverInputs> = {}, watch?: (t: number) => void) => {
+    car.requestShift(1);
+    let t = 0;
+    do {
+      car.step(DT, inputs({ throttle: 0.6, ...over }));
+      t += DT;
+      watch?.(t);
+    } while (car.state.shift.active && t < 2);
+    return t;
+  };
+  const rolling = (mode: 'paddles' | 'manual' | 'clutch') => {
+    const car = new Vehicle(coupe);
+    car.setMode(mode);
+    car.reset(0, 0, 0, 20);
+    if (mode !== 'clutch') car.selectGear(2);
+    drive(car, 1.5, { throttle: 0.6 });
+    return car;
+  };
+
+  test('paddles are quick. A hand has to get to the lever first, and is quicker while it is still there', () => {
+    expect(timeShift(rolling('paddles'))).toBeLessThan(0.16);
+
+    const car = rolling('manual');
+    const first = timeShift(car);
+    expect(first).toBeGreaterThan(0.42);
+    expect(first).toBeLessThan(0.56);
+    drive(car, 0.4, { throttle: 0.6 });
+    const second = timeShift(car);
+    expect(second).toBeLessThan(first - 0.08);
+    expect(second).toBeGreaterThan(0.3);
+  });
+
+  test('gears change with the lever: out of one as it starts to move, into the next as it arrives', () => {
+    const car = rolling('manual');
+    const from = car.state.gear;
+    let [last, started] = [0, 0];
+    timeShift(car, {}, (t) => {
+      const { gear, shift } = car.state;
+      expect(shift.lever).toBeGreaterThanOrEqual(last);
+      if (shift.lever === 0) expect(gear).toBe(from);
+      else if (shift.lever < 0.99) expect(gear).toBe(0);
+      else if (shift.lever === 1) expect(gear).toBe(from + 1);
+      if (shift.lever > 0 && !started) started = t;
+      last = shift.lever;
+    });
+    // As long as a hand takes from the wheel to the knob.
+    expect(started).toBeGreaterThan(0.16);
+    expect(started).toBeLessThan(0.2);
+  });
+
+  test('with the clutch down for a while the hand is waiting at the lever', () => {
+    const start = (clutchFor: number) => {
+      const car = rolling('clutch');
+      drive(car, clutchFor, { clutch: 1 });
+      let started = 0;
+      timeShift(car, { clutch: 1 }, (t) => {
+        if (car.state.shift.lever > 0 && !started) started = t;
+      });
+      return started;
     };
-    expect(time('paddles')).toBeLessThan(0.16);
-    expect(time('manual')).toBeGreaterThan(0.25);
-    expect(time('manual')).toBeLessThan(0.45);
+    expect(start(0.4)).toBeLessThan(0.02);
+    expect(start(0.05)).toBeGreaterThan(0.1);
   });
 
   test('downshifts match revs with a blip', () => {
