@@ -13,7 +13,8 @@ const ACCEL_PULL = 0.035;
 const ACCEL_RATE = 2.5;
 
 const FOV_SLOW = 48;
-const FOV_FAST = 62;
+/** Vertical field of view at full speed, in degrees. Never wider than this. */
+export const WIDEST_FOV = 62;
 
 /**
  * Follows the car from behind. Only the direction lags. The distance is rigid apart from a small pull under
@@ -59,6 +60,6 @@ export class ChaseCamera {
     this.target.x = x - sin * LOOK_AHEAD;
     this.target.y = y + LOOK_HEIGHT;
     this.target.z = z - cos * LOOK_AHEAD;
-    this.fov = lerp(FOV_SLOW, FOV_FAST, smoothstep(5, 90, Math.abs(state.speed)));
+    this.fov = lerp(FOV_SLOW, WIDEST_FOV, smoothstep(5, 90, Math.abs(state.speed)));
   }
 }

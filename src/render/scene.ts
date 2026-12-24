@@ -50,6 +50,7 @@ export class GameScene {
     this.graphics.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+    this.sky.shadows.updateFrustums();
   }
 
   render(state: VehicleState, view: ChaseCamera, target: RenderTarget | null = null): void {

@@ -14,12 +14,13 @@ import {
   type WebGPURenderer,
 } from 'three/webgpu';
 import { atan, cameraPosition, cos, exp, float, fog, positionWorld, rtt, sin, uv, vec2, vec3 } from 'three/tsl';
-import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { SkyMesh, sky, type SkyNode } from 'three/addons/objects/SkyMesh.js';
+import { SunShadows } from '../render/sun-shadows';
 
 export interface Sky {
   mesh: SkyMesh;
   sun: DirectionalLight;
+  shadows: SunShadows;
   /** Unit vector toward the sun. */
   sunDirection: Vector3;
   /** The sky as light and reflections for every surface. */
@@ -42,9 +43,6 @@ const SUN_COLOR_LUMINANCE = 0.2126 * SUN_COLOR.r + 0.7152 * SUN_COLOR.g + 0.0722
 
 /** Share of light lost per meter of air, for a clear day with about 40 km of visibility. */
 const HAZE_DENSITY = 0.0001;
-
-/** How far from the camera each shadow map reaches, in meters. */
-const SHADOW_REACH = [10, 40, 160];
 
 /** Average color of the land, reflected by the underside of the car. */
 const LAND = new Color().setRGB(0.12, 0.105, 0.07);
@@ -77,35 +75,20 @@ export function createSky(renderer: WebGPURenderer): Sky {
   return {
     mesh,
     sunDirection,
-    sun: createSun(sunDirection),
+    ...createSun(sunDirection),
     environment: createEnvironment(renderer, configure, sunDirection),
     haze: createHaze(configure),
   };
 }
 
-function createSun(direction: Vector3): DirectionalLight {
+function createSun(direction: Vector3): { sun: DirectionalLight; shadows: SunShadows } {
   const sun = new DirectionalLight(SUN_COLOR, SUN_LIGHT / SUN_COLOR_LUMINANCE);
   sun.position.copy(direction).multiplyScalar(100);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.near = 1;
-  sun.shadow.camera.far = 300;
-  sun.shadow.bias = -0.00002;
-  sun.shadow.normalBias = 0.006;
-
-  // Three maps: a sharp one that just holds the car, then two softer ones down the road.
-  const cascades = new CSMShadowNode(sun, {
-    cascades: SHADOW_REACH.length,
-    maxFar: SHADOW_REACH.at(-1),
-    lightMargin: 60,
-    mode: 'custom',
-    customSplitsCallback: (_count: number, _near: number, far: number, breaks: number[]) => {
-      breaks.push(...SHADOW_REACH.map((reach) => reach / far));
-    },
-  });
-  cascades.fade = true;
-  sun.shadow.shadowNode = cascades;
-  return sun;
+  const shadows = new SunShadows(sun);
+  sun.shadow.shadowNode = shadows;
+  return { sun, shadows };
 }
 
 /** Renders the sky and the land once, without the sun's disc: the sun already lights the scene as a light. */
