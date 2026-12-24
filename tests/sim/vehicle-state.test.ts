@@ -11,6 +11,7 @@ function sample(offset: number) {
   s.accelForward = offset / 5;
   s.accelRight = -offset / 5;
   s.steeringWheel = offset / 20;
+  s.brake = offset / 10;
   s.wheels.forEach((w, i) => Object.assign(w, { steer: i * 0.01 * offset, spin: offset * i, travel: 0.001 * offset }));
   return s;
 }

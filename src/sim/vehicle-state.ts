@@ -26,6 +26,8 @@ export interface VehicleState {
   accelRight: number;
   /** Steering wheel rotation in radians, positive to the left. */
   steeringWheel: number;
+  /** How hard the brakes are applied, 0 to 1. */
+  brake: number;
   /** Front left, front right, rear left, rear right. */
   wheels: [WheelState, WheelState, WheelState, WheelState];
 }
@@ -41,6 +43,7 @@ export function createVehicleState(): VehicleState {
     accelForward: 0,
     accelRight: 0,
     steeringWheel: 0,
+    brake: 0,
     wheels: [wheel(), wheel(), wheel(), wheel()],
   };
 }
@@ -53,6 +56,7 @@ export function copyVehicleState(out: VehicleState, from: VehicleState): Vehicle
   out.accelForward = from.accelForward;
   out.accelRight = from.accelRight;
   out.steeringWheel = from.steeringWheel;
+  out.brake = from.brake;
   for (let i = 0; i < 4; i++) Object.assign(out.wheels[i]!, from.wheels[i]!);
   return out;
 }
@@ -68,6 +72,7 @@ export function blendVehicleState(out: VehicleState, a: VehicleState, b: Vehicle
   out.accelForward = lerp(a.accelForward, b.accelForward, t);
   out.accelRight = lerp(a.accelRight, b.accelRight, t);
   out.steeringWheel = lerp(a.steeringWheel, b.steeringWheel, t);
+  out.brake = lerp(a.brake, b.brake, t);
   for (let i = 0; i < 4; i++) {
     const [w, wa, wb] = [out.wheels[i]!, a.wheels[i]!, b.wheels[i]!];
     w.steer = lerp(wa.steer, wb.steer, t);

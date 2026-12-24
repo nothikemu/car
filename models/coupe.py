@@ -373,8 +373,8 @@ class Surface:
         return None if point is None else point + normal * lift
 
 
-def patch(name, mat, rows):
-    """A strip of quads through rows of points."""
+def patch(name, mat, rows, facing):
+    """A strip of quads through rows of points, with its visible side toward `facing`."""
     verts, faces, width = [], [], len(rows[0])
     for row in rows:
         verts += [tuple(p) for p in row]
@@ -382,12 +382,15 @@ def patch(name, mat, rows):
         for j in range(width - 1):
             a = i * width + j
             faces.append((a, a + 1, a + width + 1, a + width))
-    return smooth(new_object(name, verts, faces, [mat]))
+    obj = new_object(name, verts, faces, [mat])
+    if sum(p.normal.dot(Vector(facing)) * p.area for p in obj.data.polygons) < 0:
+        obj.data.flip_normals()
+    return smooth(obj)
 
 
 def slab(name, mat, rows, thickness):
     """A thin plate through rows of points."""
-    obj = patch(name, mat, rows)
+    obj = patch(name, mat, rows, (0, 0, 1))
     solid = obj.modifiers.new("solid", "SOLIDIFY")
     solid.thickness, solid.offset = thickness, 0
     return smooth(fix_normals(apply_modifiers(obj)))
@@ -446,20 +449,20 @@ def add_details(shell):
     # One thin light bar inside its band.
     half = 0.812
     rows = [across(lambda x, t=t: 0.779 + 0.024 * t - 0.011 * (x / half) ** 2, half, 72, back, 0.006, -4) for t in (1, 0.5, 0)]
-    parts.append(patch("tail", "taillight", rows))
+    parts.append(patch("tail", "taillight", rows, (0, -1, 0)))
 
     # Number plate, deliberately blank.
     rows = [across(lambda x, z=z: z, 0.26, 8, back, 0.004, -4) for z in (0.645, 0.535)]
-    parts.append(patch("plate", "plate", rows))
+    parts.append(patch("plate", "plate", rows, (0, -1, 0)))
 
     # Fins inside the diffuser opening, reflectors in the corner vents, and four tailpipes.
-    for i in range(-3, 4):
-        lean = math.radians(-12)
-        parts.append(box("fin", "trim", (0.010, 0.36, 0.150), (i * 0.112, -2.19, 0.270), 0.003, (lean, 0, 0)))
+    for i in range(-2, 3):
+        lean = math.radians(-10)
+        parts.append(box("fin", "trim", (0.014, 0.34, 0.125), (i * 0.145, -2.165, 0.318), 0.004, (lean, 0, 0)))
     for side in (-1, 1):
         parts.append(box("reflector", "taillight", (0.022, 0.012, 0.070), (side * 0.762, -2.275, 0.600), 0.003))
         for x in (0.475, 0.605):
-            parts.append(tube("pipe", "exhaust", 0.056, 0.007, 0.16, (side * x, -2.385, 0.352)))
+            parts.append(tube("pipe", "exhaust", 0.050, 0.006, 0.16, (side * x, -2.345, 0.362)))
 
     # Headlights: slim lamps low in the front fenders.
     for side in (-1, 1):
@@ -472,8 +475,8 @@ def add_details(shell):
                 z = 0.555 + 0.050 * f + (0.030 - 0.012 * f) * (t - 0.5) * 2
                 p = surface.hit((x, 4, z), front, 0.003)
                 row.append(p if p else row[-1])
-            rows.append(row if side < 0 else row[::-1])
-        parts.append(patch("lamp", "headlight", rows))
+            rows.append(row)
+        parts.append(patch("lamp", "headlight", rows, (0, 1, 0.3)))
 
     # Splitter under the nose and a blade along each sill.
     rows = []
@@ -507,7 +510,7 @@ def add_details(shell):
                     pair.append(surface.hit(origin, (-direction, 0, 0) if direction else (0, 0, -1), 0.0009))
                 if all(pair):
                     rows.append(pair)
-        return patch("line", "trim", rows)
+        return patch("line", "trim", rows, (direction, 0, 0) if direction else (0, 0, 1))
 
     for side in (-1, 1):
         parts.append(line([(0.56, 0.845), (0.60, 0.60), (0.565, 0.30), (0.49, 0.215)], side))
@@ -525,7 +528,7 @@ def add_details(shell):
 # ------------------------------------------------------------------- wheels
 
 
-def lathe(name, profile, mats, face_mats, segments=96):
+def lathe(name, profile, mats, face_mats, segments=80):
     """Turns a closed (x, r) profile around the X axis."""
     verts, faces, indices = [], [], []
     n = len(profile)
@@ -650,12 +653,48 @@ def build():
     return objects
 
 
+def bake_vertex_occlusion(objects):
+    """Stores how much open sky each vertex sees, so crevices, wheel arches and the underside stay dark."""
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.samples = 96
+    scene.world = scene.world or bpy.data.worlds.new("occlusion")
+    scene.world.light_settings.distance = 10
+    # The patch of road under the car is in its shadow, so it lights nothing. The road around it does.
+    bpy.ops.mesh.primitive_plane_add(size=1, location=(0, -0.05, 0))
+    footprint = bpy.context.object
+    footprint.scale = (2.0, 4.75, 1)
+
+    def bake(obj):
+        colors = obj.data.color_attributes.new("Color", "BYTE_COLOR", "POINT")
+        obj.data.color_attributes.active_color = colors
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.bake(type="AO", target="VERTEX_COLORS")
+
+    turning = [o for o in objects if o.name.startswith("wheel")]
+    for obj in objects:
+        if obj not in turning:
+            bake(obj)
+    # Wheels turn, so what the body hides from them cannot be baked in. The game adds that part by height.
+    others = [o for o in objects if o not in turning] + [footprint]
+    for o in others:
+        o.hide_render = True
+    for obj in turning:
+        bake(obj)
+    for o in others:
+        o.hide_render = False
+    bpy.data.objects.remove(footprint)
+
+
 def export(objects, path):
     bpy.ops.object.select_all(action="DESELECT")
     for o in objects:
         o.select_set(True)
     path.parent.mkdir(parents=True, exist_ok=True)
-    bpy.ops.export_scene.gltf(filepath=str(path), use_selection=True, export_texcoords=False, export_yup=True)
+    bpy.ops.export_scene.gltf(filepath=str(path), use_selection=True, export_texcoords=False, export_yup=True,
+                              export_vertex_color="ACTIVE", export_active_vertex_color_when_no_material=True)
     triangles = sum(len(o.data.polygons) for o in objects)
     print(f"{path.relative_to(ROOT)}: {path.stat().st_size / 1e6:.2f} MB, {triangles} triangles")
 
@@ -665,9 +704,7 @@ def bake_ground_occlusion(path, size=256):
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.samples = 400
-    world = bpy.data.worlds.new("world")
-    scene.world = world
-    world.light_settings.distance = 6
+    scene.world.light_settings.distance = 6
 
     bpy.ops.mesh.primitive_plane_add(size=1, location=(0, 0, 0.0005))
     plane = bpy.context.object
@@ -748,6 +785,7 @@ def preview(folder):
 
 if __name__ == "__main__":
     objects = build()
+    bake_vertex_occlusion(objects)
     export(objects, ROOT / "public/models/coupe.glb")
     if "--preview" in sys.argv:
         preview(Path(sys.argv[sys.argv.index("--preview") + 1]))

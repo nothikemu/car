@@ -114,6 +114,24 @@ describe('steering', () => {
   });
 });
 
+describe('brake lights', () => {
+  test('follow the brake while driving forward', () => {
+    const car = new PlaceholderVehicle(coupe);
+    car.reset(0, 0, 0, 20);
+    car.step(DT, inputs({ brake: 0.6 }));
+    expect(car.state.brake).toBe(0.6);
+    car.step(DT, inputs({ throttle: 1 }));
+    expect(car.state.brake).toBe(0);
+  });
+
+  test('go out in reverse, where the brake key drives the car', () => {
+    const car = new PlaceholderVehicle(coupe);
+    drive(car, 2, { brake: 1 });
+    expect(car.state.speed).toBeLessThan(0);
+    expect(car.state.brake).toBe(0);
+  });
+});
+
 describe('reverse', () => {
   test('holding the brake at a stop backs the car up, and throttle drives off again', () => {
     const car = new PlaceholderVehicle(coupe);

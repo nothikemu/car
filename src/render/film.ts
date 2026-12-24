@@ -1,0 +1,48 @@
+import type { Node } from 'three/webgpu';
+import { Fn, clamp, dot, log2, mat3, max, mix, pow, sRGBTransferOETF, vec3, vec4 } from 'three/tsl';
+
+/**
+ * How scene light becomes a picture: the AgX film curve, which rolls bright light off gently instead of clipping it,
+ * with contrast and color put back in afterwards. Plain AgX is flat and turns bright reds salmon.
+ */
+
+/** Brings sunlit asphalt to a middle gray. The sky and sun set the units, see world/sky.ts. */
+const EXPOSURE = 0.42;
+const CONTRAST = 1.22;
+const SATURATION = 1.28;
+
+/** Range of light the curve covers, in stops around middle gray. */
+const DARKEST = -12.47393;
+const BRIGHTEST = 4.026069;
+
+/** Mixes the color channels a little, as film dyes do, so strong colors fade toward white when very bright. By rows. */
+const INTO_FILM = mat3(
+  0.842479062253094, 0.0784335999999992, 0.0792237451477643,
+  0.0423282422610123, 0.878468636469772, 0.0791661274605434,
+  0.0423756549057051, 0.0784336, 0.879142973793104,
+);
+const OUT_OF_FILM = mat3(
+  1.19687900512017, -0.0980208811401368, -0.0990297440797205,
+  -0.0528968517574562, 1.15190312990417, -0.0989611768448433,
+  -0.0529716355144438, -0.0980434501171241, 1.15107367264116,
+);
+
+/** Polynomial fit of the AgX contrast curve, on values from 0 to 1. */
+const curve = (x: Node<'vec3'>) => {
+  const x2 = x.mul(x);
+  const x4 = x2.mul(x2);
+  return x4.mul(x2).mul(15.5).sub(x4.mul(x).mul(40.14)).add(x4.mul(31.96)).sub(x2.mul(x).mul(6.868)).add(x2.mul(0.4298)).add(x.mul(0.1191)).sub(0.00232);
+};
+
+export const develop = /*@__PURE__*/ Fn(([light]: [Node<'vec4'>]) => {
+  const exposed = INTO_FILM.mul(max(light.rgb.mul(EXPOSURE), vec3(1e-10)));
+  const toned = curve(clamp(log2(exposed).sub(DARKEST).div(BRIGHTEST - DARKEST), 0, 1));
+
+  const contrasted = pow(max(toned, vec3(0)), vec3(CONTRAST));
+  const brightness: Node<'float'> = dot(contrasted, vec3(0.2126, 0.7152, 0.0722));
+  const graded = OUT_OF_FILM.mul(mix(vec3(brightness), contrasted, SATURATION));
+
+  // The curve's output is display values for a 2.2 gamma screen. Turn them back to light, then encode for sRGB.
+  const display = pow(max(graded, vec3(0)), vec3(2.2));
+  return vec4(sRGBTransferOETF(clamp(display, 0, 1)) as Node<'vec3'>, 1);
+});

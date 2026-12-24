@@ -89,6 +89,7 @@ export class PlaceholderVehicle {
     // Resistance can stop the car but never push it, so it moves the speed toward zero and no further.
     state.speed = moveToward(before + ((drive * push) / car.massKg) * dt, 0, resisting * dt);
     state.accelForward = (state.speed - before) / dt;
+    state.brake = slow;
   }
 
   private turn(dt: number, steer: number): void {

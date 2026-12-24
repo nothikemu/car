@@ -1,0 +1,45 @@
+import { RenderTarget, UnsignedByteType, Vector2 } from 'three/webgpu';
+import type { ChaseCamera } from '../render/chase-camera';
+import type { Graphics } from '../render/renderer';
+import type { GameScene } from '../render/scene';
+import type { DriverInputs } from '../sim/driver-inputs';
+import type { Drive } from './drive';
+
+/** Lets automated checks put the car somewhere, run it, and take a picture. Used by tests/visual/capture.mjs. */
+export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCamera, scene: GameScene) {
+  return {
+    backend: graphics.backend,
+    renderer: graphics.renderer,
+    scene,
+    get state() {
+      return drive.state;
+    },
+    place(s: number, lane: number, speed: number) {
+      drive.place(s, lane, speed);
+      view.snap(drive.state);
+    },
+    /** Runs the car and camera without drawing. Pass inputs, or `auto` for the autopilot. */
+    run(seconds: number, inputs: DriverInputs | 'auto') {
+      drive.autopilot = inputs === 'auto' ? { lane: 2, speed: drive.state.speed } : null;
+      const player = inputs === 'auto' ? { throttle: 0, brake: 0, steer: 0 } : inputs;
+      for (let t = 0; t < seconds; t += 1 / 60) {
+        drive.advance(1 / 60, player);
+        view.update(1 / 60, drive.state);
+      }
+    },
+    /** Draws the current moment off screen and returns it as raw pixels, top row first. */
+    async snapshot() {
+      const { renderer } = graphics;
+      const { width, height } = renderer.getDrawingBufferSize(new Vector2());
+      const target = new RenderTarget(width, height, { type: UnsignedByteType, depthBuffer: false });
+      scene.render(drive.state, view, target);
+      const { drawCalls, triangles } = renderer.info.render;
+      const data = (await renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height)) as Uint8Array;
+      target.dispose();
+      const stride = data.length / height;
+      const rows = Array.from({ length: height }, (_, y) => data.subarray(y * stride, y * stride + width * 4));
+      if (graphics.backend === 'WebGL2') rows.reverse();
+      return { width, height, rows: rows.map((row) => Array.from(row)), drawCalls, triangles };
+    },
+  };
+}
