@@ -45,6 +45,8 @@ export function createGround(assets: Assets): Mesh {
   ground.position.y = GROUND_LEVEL;
   ground.receiveShadow = true;
   ground.frustumCulled = false;
+  // After the road and the car, so grass hidden behind them is not shaded.
+  ground.renderOrder = 1;
   return ground;
 }
 

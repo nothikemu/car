@@ -13,7 +13,7 @@ import {
   type Texture,
   type WebGPURenderer,
 } from 'three/webgpu';
-import { atan, cameraPosition, cos, exp, float, fog, positionWorld, rtt, sin, uv, vec2, vec3 } from 'three/tsl';
+import { atan, cameraPosition, cos, exp, float, fog, min, positionWorld, rtt, sin, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { SkyMesh, sky, type SkyNode } from 'three/addons/objects/SkyMesh.js';
 import { SunShadows } from '../render/sun-shadows';
 
@@ -44,6 +44,12 @@ const SUN_COLOR_LUMINANCE = 0.2126 * SUN_COLOR.r + 0.7152 * SUN_COLOR.g + 0.0722
 /** Share of light lost per meter of air, for a clear day with about 40 km of visibility. */
 const HAZE_DENSITY = 0.0001;
 
+/**
+ * Sun glints are cut to this brightness, already pure white in the picture. Left alone they are hundreds of times
+ * brighter than their surroundings, and averaging the pixels along an edge then gives white specks instead of a line.
+ */
+const BRIGHTEST_SURFACE = 9;
+
 /** Average color of the land, reflected by the underside of the car. */
 const LAND = new Color().setRGB(0.12, 0.105, 0.07);
 
@@ -71,6 +77,8 @@ export function createSky(renderer: WebGPURenderer): Sky {
   const mesh = new SkyMesh();
   mesh.scale.setScalar(200);
   mesh.frustumCulled = false;
+  // Last, so the clouds are only worked out where the sky is visible.
+  mesh.renderOrder = 2;
   configure(mesh);
 
   return {
@@ -136,5 +144,6 @@ function createHaze(configure: (node: SkyNode) => void): Node {
   const toSurface = positionWorld.sub(cameraPosition);
   const direction = atan(toSurface.z, toSurface.x).div(2 * Math.PI).add(0.5);
   const lost = exp(toSurface.length().mul(-HAZE_DENSITY)).oneMinus();
-  return fog(horizon.sample(vec2(direction, float(0.5))).rgb, lost);
+  const hazed = fog(horizon.sample(vec2(direction, float(0.5))).rgb, lost);
+  return vec4(min(hazed.rgb, vec3(BRIGHTEST_SURFACE)), hazed.a);
 }

@@ -10,6 +10,9 @@ import { FixedStepClock } from './fixed-step';
 /** Physics steps per second. Tires and clutches are stiff enough to need this many. */
 export const PHYSICS_RATE = 1000;
 
+/** The autopilot looks at the road this often, in physics steps. A hundred times a second is far better than a person. */
+const PILOT_INTERVAL = 10;
+
 const START_LANE = 2;
 
 /** One car on one road: steps the physics and works out what to show each frame. Knows nothing about graphics. */
@@ -24,6 +27,7 @@ export class Drive {
   private readonly previous = createVehicleState();
   private readonly pilot: Autopilot;
   private readonly pilotInputs = createDriverInputs();
+  private stepsToPilot = 0;
 
   constructor(
     readonly highway: RoadPath,
@@ -52,8 +56,11 @@ export class Drive {
   advance(frameSeconds: number, player: DriverInputs): void {
     const blend = this.clock.advance(frameSeconds, (dt) => {
       copyVehicleState(this.previous, this.vehicle.state);
-      const auto = this.autopilot;
-      this.vehicle.step(dt, auto ? this.pilot.drive(this.vehicle.state, auto.lane, auto.speed, this.pilotInputs) : player);
+      if (this.autopilot && --this.stepsToPilot < 0) {
+        this.pilot.drive(this.vehicle.state, this.autopilot.lane, this.autopilot.speed, this.pilotInputs);
+        this.stepsToPilot = PILOT_INTERVAL - 1;
+      }
+      this.vehicle.step(dt, this.autopilot ? this.pilotInputs : player);
     });
     blendVehicleState(this.state, this.previous, this.vehicle.state, blend);
   }
@@ -63,5 +70,6 @@ export class Drive {
     copyVehicleState(this.previous, this.vehicle.state);
     copyVehicleState(this.state, this.vehicle.state);
     this.pilot.reset();
+    this.stepsToPilot = 0;
   }
 }

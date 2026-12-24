@@ -10,8 +10,8 @@ export interface Graphics {
 /** The browser offers neither WebGPU nor WebGL2. */
 export class GraphicsUnavailableError extends Error {}
 
-/** Sharper than this costs a lot and is hard to see. */
-const MAX_PIXEL_RATIO = 2;
+/** Most pixels drawn per frame, about 2560 x 1440. Denser screens are drawn slightly below their full resolution. */
+const MAX_PIXELS = 3.7e6;
 
 /** Uses WebGPU where the browser has it and WebGL2 everywhere else. Both run the same shaders. */
 export async function createGraphics(canvas: HTMLCanvasElement, forceWebGL = false): Promise<Graphics> {
@@ -32,7 +32,6 @@ export async function createGraphics(canvas: HTMLCanvasElement, forceWebGL = fal
 
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
 
   const isWebGPU = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true;
   return { renderer, backend: isWebGPU ? 'WebGPU' : 'WebGL2' };
@@ -46,6 +45,12 @@ export function graphicsCardName(): string {
   gl?.getExtension('WEBGL_lose_context')?.loseContext();
   // Chrome wraps the name: "ANGLE (Maker, Card name, Driver details)".
   return /^ANGLE \([^,]+, (.+?)(?: Direct3D| \(0x|, |\)$)/.exec(full)?.[1] ?? full;
+}
+
+/** Fits the picture to an area given in page pixels, as sharp as the screen and the pixel budget allow. */
+export function resizePicture(renderer: WebGPURenderer, width: number, height: number): void {
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, Math.sqrt(MAX_PIXELS / (width * height))));
+  renderer.setSize(width, height, false);
 }
 
 /** Size of the picture in real pixels. */

@@ -9,7 +9,7 @@ import type { Assets } from './assets';
 import { CarView } from './car-view';
 import { fitFov, type ChaseCamera } from './chase-camera';
 import { develop } from './film';
-import type { Graphics } from './renderer';
+import { resizePicture, type Graphics } from './renderer';
 import { WorldOrigin } from './world-origin';
 
 /** Everything that is drawn. Takes the car's state and a camera pose, both in world meters. */
@@ -47,7 +47,7 @@ export class GameScene {
 
   resize(width: number, height: number): void {
     if (width === 0 || height === 0) return;
-    this.graphics.renderer.setSize(width, height, false);
+    resizePicture(this.graphics.renderer, width, height);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.sky.shadows.updateFrustums();
