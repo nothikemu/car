@@ -62,6 +62,8 @@ export class DebugOverlay {
   }
 
   update(frameMs: number, facts: OverlayFacts): void {
+    // The first frame has none before it, so no length either.
+    if (frameMs === 0) return;
     this.recent.push(frameMs);
     this.lately.push(frameMs);
     this.sinceText += frameMs;

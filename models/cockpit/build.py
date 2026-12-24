@@ -50,13 +50,13 @@ LOOKS = {
     "leather_black": ((0.036, 0.034, 0.0335), 0, 0.52), "leather_tan": ((0.46, 0.25, 0.122), 0, 0.52), "leather_grip": ((0.034, 0.032, 0.0315), 0, 0.45), "leather_mark": ((0.49, 0.265, 0.128), 0, 0.5),
     "leather_tan_pierced": ((0.40, 0.215, 0.105), 0, 0.55), "seam_black": ((0.036, 0.034, 0.0335), 0, 0.5), "seam_tan": ((0.46, 0.25, 0.122), 0, 0.5), "belt": ((0.03, 0.03, 0.031), 0, 0.8), "label_vin": ((0.4, 0.4, 0.4), 0.5, 0.4), "label_visor": ((0.6, 0.6, 0.57), 0, 0.6), "suede": ((0.03, 0.029, 0.031), 0, 0.95), "suede_light": ((0.155, 0.16, 0.166), 0, 0.95), "carbon": ((0.02, 0.02, 0.022), 0.2, 0.25), "aluminum": ((0.62, 0.62, 0.63), 1, 0.33), "aluminum_dark": ((0.10, 0.10, 0.11), 1, 0.38),
     "chrome": ((0.8, 0.8, 0.8), 1, 0.08), "anodized_red": ((0.55, 0.02, 0.015), 1, 0.3), "piano": ((0.004, 0.004, 0.005), 0, 0.05), "plastic": ((0.038, 0.037, 0.0375), 0, 0.6), "plastic_black": ((0.022, 0.022, 0.0225), 0, 0.55),
-    "plastic_white": ((0.6, 0.6, 0.58), 0, 0.4), "rubber": ((0.02, 0.02, 0.02), 0, 0.8), "denim": ((0.055, 0.075, 0.120), 0, 0.85), "carpet": ((0.035, 0.034, 0.034), 0, 1), "thread": ((0.62, 0.33, 0.14), 0, 0.7), "thread_dark": ((0.03, 0.025, 0.02), 0, 0.7), "needle": ((0.9, 0.12, 0.02), 0, 0.4),
+    "plastic_white": ((0.6, 0.6, 0.58), 0, 0.4), "rubber": ((0.02, 0.02, 0.02), 0, 0.8), "denim": ((0.055, 0.075, 0.120), 0, 0.85), "jacket": ((0.044, 0.049, 0.060), 0, 0.9), "jacket_thread": ((0.5, 0.27, 0.115), 0, 0.7), "knit": ((0.026, 0.026, 0.028), 0, 0.9), "carpet": ((0.035, 0.034, 0.034), 0, 1), "thread": ((0.62, 0.33, 0.14), 0, 0.7), "thread_dark": ((0.03, 0.025, 0.02), 0, 0.7), "needle": ((0.9, 0.12, 0.02), 0, 0.4),
     "led": ((0.05, 0.05, 0.05), 0, 0.2), "icons": ((0.4, 0.4, 0.4), 0, 0.5), "speaker": ((0.02, 0.02, 0.02), 0, 0.6), "mirror_center": ((0.9, 0.9, 0.9), 1, 0.02),
 }
 
 
 # Parts that neither block light nor bounce it: thread and pointers are too fine, and glass lets it through.
-THIN = ("thread", "needle", "icons", "label", "glass", "windows")
+THIN = ("thread", "jacket_thread", "needle", "icons", "label", "glass", "windows")
 # What shines at night, by the lamp that feeds it.
 GLOWS = {"dial": "cluster", "screen_tach": "cluster", "screen_main": "screen", "light_line": "strip"}
 
@@ -88,18 +88,17 @@ def add_body():
     return np.array(shell, np.float32)
 
 
-def driver():
-    """A stand-in for the driver's chest and head, which keeps light from behind off the dash and shows in reflections."""
-    out = []
+def in_the_way():
+    """What the game draws elsewhere or not at all, but light has to get around: the driver's head, and both arms."""
     a, b = np.meshgrid(np.linspace(0, np.pi, 9), np.linspace(0, 2 * np.pi, 13), indexing="ij")
-    ball = np.stack([np.sin(a) * np.cos(b), np.sin(a) * np.sin(b), np.cos(a)], -1)
-    for center, size in (((-0.37, -0.665, 0.76), (0.215, 0.115, 0.31)), ((-0.37, -0.555, 1.105), (0.080, 0.100, 0.118))):
-        p = ball * size + center
-        for i in range(8):
-            for j in range(12):
-                q = p[i, j], p[i + 1, j], p[i + 1, j + 1], p[i, j + 1]
-                out += [(q[0], q[1], q[2]), (q[0], q[2], q[3])]
-    return np.array(out, np.float32)
+    head = np.stack([np.sin(a) * np.cos(b), np.sin(a) * np.sin(b), np.cos(a)], -1) * person.HEAD[1] + person.HEAD[0]
+    sleeve = np.load(person.clothes.SOURCE / "clothes_sleeve.npz")["points"][::4, ::4]
+
+    def triangles(p):
+        a, b, c, d = (q.reshape(-1, 3) for q in (p[:-1, :-1], p[1:, :-1], p[1:, 1:], p[:-1, 1:]))
+        return np.concatenate([np.stack([a, b, c], 1), np.stack([a, c, d], 1)]).astype(np.float32)
+
+    return triangles(head), np.concatenate([triangles(sleeve), triangles(person.side(sleeve))])
 
 
 def export(path):
@@ -113,7 +112,7 @@ def export(path):
         size += len(blobs[-1])
         return size - len(blobs[-1])
 
-    shell, body = add_body(), driver()
+    shell, (head, arms) = add_body(), in_the_way()
     objects = []
     for obj in sorted((o for o in bpy.data.objects if o.type == "MESH"), key=lambda o: o.name):
         mesh = obj.data
@@ -157,7 +156,8 @@ def export(path):
         "eye": game(np.array(EYE)).tolist(), "objects": objects,
         "mirrors": {name: {"center": game(o).tolist(), "axes": [game(a).tolist() for a in axes], "size": [w, h]} for name, (o, axes, w, h) in cabin.mirrors().items()}, "materials": materials,
         "shell": {"triangles": len(shell), "position": store(game(shell))},
-        "driver": {"triangles": len(body), "position": store(game(body))},
+        "head": {"triangles": len(head), "position": store(game(head))},
+        "arms": {"triangles": len(arms), "position": store(game(arms))},
     }
     text = json.dumps(header).encode()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -169,6 +169,9 @@ def export(path):
 def preview(folder, wanted):
     """Cycles pictures at low quality, to judge shapes and proportions."""
     folder.mkdir(parents=True, exist_ok=True)
+    for side in (1, -1):
+        sleeve = np.load(person.clothes.SOURCE / "clothes_sleeve.npz")["points"]
+        emit("sleeve", [person.grid("jacket", sleeve if side > 0 else person.side(sleeve), np.zeros((*sleeve.shape[:2], 2)), sharp=80)])
     for mat in bpy.data.materials:
         color, metallic, roughness = LOOKS.get(mat.name, ((0.02, 0.02, 0.025) if mat.name.startswith(("dial", "screen")) else (0.5, 0.0, 0.5), 0, 0.4))
         bsdf = mat.node_tree.nodes["Principled BSDF"]
@@ -190,6 +193,7 @@ def preview(folder, wanted):
     views = {
         "driver": (EYE, (-0.30, 0.42, 1.000), 60), "wheel": ((-0.37, -0.36, 1.02), (-0.37, 0.25, 0.76), 40), "stack": ((-0.20, -0.30, 0.98), (0.05, 0.22, 0.70), 46),
         "right": (EYE, (0.45, 0.25, 0.86), 60), "left": (EYE, (-0.95, 0.20, 0.86), 60), "shifter": ((-0.16, -0.16, 0.88), (0.04, 0.09, 0.67), 44), "cluster": ((-0.37, -0.16, 0.95), (-0.37, 0.28, 0.79), 34),
+        "shoulder_right": (EYE, (-0.10, -0.60, 0.86), 58), "shoulder_left": (EYE, (-0.64, -0.60, 0.86), 58), "lap": (EYE, (-0.18, -0.30, 0.70), 58), "outside": ((0.35, 0.10, 1.10), (-0.36, -0.52, 0.80), 40),
     }
     for name in wanted or ("driver",):
         eye, target, fov = views[name]

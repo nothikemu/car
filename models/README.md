@@ -32,11 +32,11 @@ python models/cockpit_textures.py
 models/cockpit/make.sh
 ```
 
-That runs three steps, in about two minutes:
+That runs three steps, in about three minutes:
 
 1. `models/cockpit/build.py` models the cabin in Blender from plain code: panels with rolled and sewn edges, turned
    parts, plates and stitches. Each file covers one part of the car, on top of the tools in `kit.py`.
-2. `models/bake` works out how light travels inside it. For each of about 570,000 points it finds how much sky the point
+2. `models/bake` works out how light travels inside it. For each of about 640,000 points it finds how much sky the point
    sees and from which side, what reaches it after bouncing off leather and carpet, and how strongly dials, screen and
    light strips shine on it. The game multiplies that by the sky and sun of the moment, so one bake serves day and night.
 3. It packs everything into `models/cockpit.bin`, a gzip file with a JSON header.
@@ -47,12 +47,25 @@ That runs three steps, in about two minutes:
 python models/cockpit/build.py --preview some/folder driver stack shifter
 ```
 
-## The driver's hands
+The views `lap`, `shoulder_right`, `shoulder_left` and `outside` show the driver.
+
+## The driver
+
+```bash
+python models/cockpit/clothes.py
+```
+
+This drops cloth onto a body in driving position with Blender's cloth solver: the jacket's trunk and sleeve, and both legs
+of the jeans. The cloth is cut a little longer than the body, so it folds where a sitting person's clothes fold. It writes
+grids of points to `models/cockpit/source`, about two or three minutes for each piece. Name one to redo only that:
+`clothes.py sleeve`. Run it again if you change the driver's pose, then the two steps below.
 
 ```bash
 python models/cockpit/hands.py
 ```
 
 This turns the rigged hand in `models/cockpit/source` into a sewn glove, bends its fingers around the rim and the gear
-knob with a solver, and adds the sleeves. If you change the shape of the wheel or the knob, run it again.
-`--preview some/folder` renders the result.
+knob with a solver, and finishes the sleeves: cuffs, seams, thread, and which bone moves which bit of cloth. If you change
+the shape of the wheel or the knob, run it again. `--preview some/folder` renders the result.
+
+Everything else about the driver is in `models/cockpit/driver.py` and part of the cockpit's build.

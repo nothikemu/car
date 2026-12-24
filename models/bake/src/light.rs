@@ -58,8 +58,8 @@ pub struct World {
     pub targets: Vec<Target>,
 }
 
-/// Everything solid. `include` can leave parts out.
-pub fn world(model: &Model, include: impl Fn(&Part) -> bool) -> World {
+/// Everything solid. `include` can leave parts out, and `arms` the driver's arms.
+pub fn world(model: &Model, arms: bool, include: impl Fn(&Part) -> bool) -> World {
     let mut corners = vec![];
     let mut targets = vec![];
     for (k, part) in model.parts.iter().enumerate().filter(|(_, p)| !p.thin && include(p)) {
@@ -68,7 +68,11 @@ pub fn world(model: &Model, include: impl Fn(&Part) -> bool) -> World {
             targets.push(Target { part: k as u32, triangle: i as u32 });
         }
     }
-    for (soup, part) in [(&model.shell, SHELL), (&model.driver, DRIVER)] {
+    let mut soups = vec![(&model.shell, SHELL), (&model.head, DRIVER)];
+    if arms {
+        soups.push((&model.arms, DRIVER));
+    }
+    for (soup, part) in soups {
         for t in soup {
             corners.push(*t);
             targets.push(Target { part, triangle: 0 });

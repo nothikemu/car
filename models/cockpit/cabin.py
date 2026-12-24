@@ -229,13 +229,15 @@ def seat(x):
 
 
 def belts():
-    """Webbing down each door pillar, and a buckle by the tunnel."""
+    """Webbing down each door pillar, and the passenger's buckle by the tunnel. The driver wears the other, see driver.py."""
     parts = []
     for side in (-1, 1):
         path = smooth_path([(side * 0.612, -0.735, 1.085), (side * 0.630, -0.725, 0.960), (side * 0.668, -0.705, 0.780), (side * 0.690, -0.690, 0.560), (side * 0.700, -0.680, 0.400)], count=40)
         parts.append(sweep("belt", path, rounded_rect(0.0480, 0.0016, 0.0007, 2), side=(side * -0.95, 0.25, 0.15)))
         guide = frame([side * -0.93, 0.30, 0.10])
         parts.append(slab("plastic", rounded_rect(0.070, 0.044, 0.012, 6), 0.012, bevel=0.003).moved(np.array([side * 0.617, -0.733, 1.080]), *guide))
+        if side < 0:
+            continue
         n = unit([side * -0.15, 0.55, 0.85])
         r, u, n = frame(n)
         o = np.array([side * 0.118 + 0.030, -0.470, 0.585])
@@ -303,5 +305,7 @@ def windshield():
 
 
 def build():
-    parts = [door(1), door(-1), pillar_a(1), pillar_a(-1), roof(), mirror(), door_mirror(1), door_mirror(-1), seat(-0.37), seat(0.37), belts(), wipers(), floor()]
+    # The driver sits closer to the wheel than the empty seat stands.
+    driving = [m.moved((0, 0.08, 0)) for m in flatten(seat(-0.37))]
+    parts = [door(1), door(-1), pillar_a(1), pillar_a(-1), roof(), mirror(), door_mirror(1), door_mirror(-1), driving, seat(0.37), belts(), wipers(), floor()]
     return parts

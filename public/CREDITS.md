@@ -5,7 +5,7 @@
 | The car model | Original, built by `models/coupe.py` | Part of this project |
 | The cockpit model and its baked light | Original, built by `models/cockpit` and `models/bake` | Part of this project |
 | The driver's gloves | Built by `models/cockpit/glove.py` on the "generic hand" of the [WebXR Input Profiles](https://github.com/immersive-web/webxr-input-profiles) assets: reshaped, thickened, sewn and posed | MIT, copyright 2019 Amazon |
-| The driver's sleeves | Original, built by `models/cockpit/hands.py` | Part of this project |
+| The driver's jacket, jeans, shoes and belt | Original, built by `models/cockpit/clothes.py`, `driver.py` and `hands.py` | Part of this project |
 | `textures/cockpit/*` | Original, computed by `models/cockpit_textures.py` and `models/cockpit/hands.py` | Part of this project |
 | Dials, symbols, labels and screens | Original, drawn by the game in `src/render/cockpit` | Part of this project |
 | `textures/undercar_ao.png` | Original, baked by `models/coupe.py` | Part of this project |

@@ -23,18 +23,22 @@ someone at a real screen can make: this was built on a machine without a graphic
 ### Cockpit
 
 - **The cabin.** Stitched leather with gathered seams, suede, twill carbon, brushed metal, piano black, an open gear gate,
-  knurled knobs, seats, belts, visors, wipers, and a driver with legs. All modelled in code.
-- **Light.** How sky, sun, dials and light strips reach 570,000 points of the cabin is worked out ahead of time, with five
+  knurled knobs, seats, visors and wipers. All modelled in code.
+- **Light.** How sky, sun, dials and light strips reach 640,000 points of the cabin is worked out ahead of time, with five
   bounces, so tan leather warms what is near it. Direct sun and street lamps are live, with soft shadows that move as the
   car turns.
 - **Reflections.** Metal, gloss, screens and glass mirror the cabin, and the sky where there is a window.
 - **Glass.** Dust and smears that flare against the sun, wiper arcs, a tint band and a dotted border.
 - **Hands.** Leather gloves fitted to the rim by a solver. They follow the wheel, take turns re-gripping in tight turns,
-  and reach for the lever when you shift by hand. Arms bend at the elbow in jacket sleeves.
+  and reach for the lever when you shift by hand.
+- **The driver.** Look down or over a shoulder and there is a person: a jacket, jeans and a fastened seat belt. The clothes
+  come from a cloth simulation, so they crease at the elbows and hips the way real ones do, and the sleeves bend and twist
+  with the arms.
 - **Instruments.** Seven needles with weight, that overshoot and tremble. Shift lights, warning lights, a round display
   with gear, trip and tire pressures, and a screen with a moving map of the real road.
 - **Mirrors.** Three, live, drawn from the driver's eyes, so they shift as the head moves.
-- **Eyes.** The head sways with the forces, shivers with engine and road, turns into corners, and looks where you drag.
+- **Eyes.** The head sways with the forces, shivers with engine and road, turns into corners, and looks where you drag. It
+  turns on a neck, so near things shift against far ones.
 - **Night.** Moon and stars, street lamps with one dark stretch, headlights with a proper cutoff, paint and posts that
   throw light back, and lamps that sweep through the cabin one after another.
 - **Picture.** Lens glare, light falloff and film grain. On a slow graphics card the picture shrinks until it runs smoothly.
@@ -58,7 +62,7 @@ See the [README](../../README.md): `npm install`, then `npm run dev`. All keys a
 
 ## Known issues
 
-- **Feet do not move,** and the hand reaches the lever a moment after the gears have changed.
+- **Feet do not move** on the pedals, the driver has no visible head, and the hand reaches the lever a moment after the gears have changed.
 - **Cornering is still a stand-in.** Grip is a fixed limit until Milestone 3.
 - Tire pressures are plausible numbers, not simulated. Climate buttons, toggles and stalks do nothing.
 - Traffic, sound, gamepad and settings do not exist yet.
@@ -81,9 +85,9 @@ See the [README](../../README.md): `npm install`, then `npm run dev`. All keys a
 | Speeds at 7,500 rpm in gears 1 to 5 | 62, 89, 119, 151, 187 mph | Same, by gearing |
 | Automatic upshifts at full throttle | 7,200 to 7,500 rpm | 7,410 rpm |
 | Top speed | about 205 mph | 207 mph |
-| Automated tests | | 246, all passing |
+| Automated tests | | 249, all passing |
 | Physics, camera, needles and hands, per frame | | under 0.1 ms of the 16.7 ms available |
-| Drawn per frame from the driver's seat | | About 1.9 million triangles in 420 draw calls, shadows and mirror included |
+| Drawn per frame from the driver's seat | | About 2.7 million triangles in 530 draw calls, shadows and mirror included |
 | Download | | About 20 MB, half of it the cockpit with its light |
 | WebGPU against WebGL2 | | Same picture |
 | Frame rate on a real graphics card | 60 fps | **Not measured** |

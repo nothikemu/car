@@ -90,7 +90,8 @@ The priority changed on the way: cockpit realism now comes before the night driv
 - [x] Clean roof lining, model down to 700,000 triangles
 - [x] Gloves and sleeves built and posed on the rim and the knob: `python models/cockpit/hands.py` writes `models/hands.bin`
       and the glove texture, `--preview DIR` renders them
-- [x] Hands in the game: steering with re-gripping, reaching for the lever, two-bone arms, contact shade; legs
+- [x] Hands in the game: steering with re-gripping, reaching for the lever, two-bone arms, contact shade
+- [x] The rest of the driver: jacket and jeans from a cloth simulation, skinned sleeves, seat belt, shoes, a neck to turn on
 - [x] Body on its springs, road roughness, steady eyes, seat and mouse look
 - [x] Glare, falloff, grain; adaptive resolution
 - [x] Night: moon, stars, lamps, headlights, retro-reflection, dial and strip glow baked by aiming at the lamps

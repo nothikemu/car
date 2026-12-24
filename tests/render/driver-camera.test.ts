@@ -87,4 +87,20 @@ describe('looking around with the mouse', () => {
     run(camera, createVehicleState(), 2);
     expect(camera.yaw).toBeCloseTo(0, 1);
   });
+
+  test('swings the eyes around the neck, and stops where a neck does whatever is pressed', () => {
+    const camera = new DriverCamera(EYE);
+    camera.look(5000, 0);
+    run(camera, createVehicleState(), 1, { left: false, right: true });
+    expect(camera.yaw).toBeCloseTo(-1.9, 2);
+    // Over the right shoulder the eyes end up farther right and farther back than they started.
+    expect(camera.position.x).toBeGreaterThan(EYE.x + 0.04);
+    expect(camera.position.z).toBeGreaterThan(EYE.z + 0.05);
+
+    const bowed = new DriverCamera(EYE);
+    bowed.look(0, 5000);
+    run(bowed, createVehicleState(), 1);
+    expect(bowed.position.y).toBeLessThan(EYE.y - 0.03);
+    expect(bowed.position.z).toBeLessThan(EYE.z);
+  });
 });

@@ -33,7 +33,7 @@ fn main() {
     say(&format!("turned {turned} triangles to face the cabin"));
 
     let see = |model: &mut mesh::Model| {
-        let world = light::world(model, |_| true);
+        let world = light::world(model, true, |_| true);
         light::sight(model, &world);
         world
     };
@@ -70,7 +70,8 @@ fn main() {
     say("light solved");
     let shade = light::self_shade(&model, rays / 2);
     let moving: Vec<bool> = model.objects.iter().map(|o| o.moving).collect();
-    let still = light::world(&model, |p| !moving[p.object]);
+    // The air around things that move: without them, or they would stand in their own light.
+    let still = light::world(&model, false, |p| !moving[p.object]);
     let grid = probes::grid(&model, &still, &light, rays);
     let panorama = probes::panorama(&model, &still, &light);
     say("probes and reflections done");

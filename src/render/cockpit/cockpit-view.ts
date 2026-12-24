@@ -12,6 +12,7 @@ import {
   MeshBasicNodeMaterial,
   NearestFilter,
   RGBAFormat,
+  SphereGeometry,
   UnsignedByteType,
   Vector3,
   type Material,
@@ -165,8 +166,9 @@ export class CockpitView {
     this.wheelFrame.copy(frameOf(model, 'steering_wheel'));
     this.leverFrame.copy(frameOf(model, 'lever'));
     this.steering = new SteeringHands(hands.gripAt);
-    this.hands = new HandsView(hands, this.materials.get('glove', true), this.materials.get('sleeve', true), this.materials.get('snap', true));
-    this.root.add(this.hands.root);
+    const worn = (name: string) => this.materials.get(name, true);
+    this.hands = new HandsView(hands, { glove: worn('glove'), snap: worn('snap'), sleeve: worn('jacket'), sewing: worn('jacket_thread') });
+    this.root.add(this.hands.root, headShadow());
     for (const name of ['speed', 'tach', 'boost', 'fuel', 'oil', 'pressure', 'water'] as const) this.pointers.push([name, find(`needle_${name}`)]);
   }
 
@@ -319,6 +321,17 @@ function silhouetteOf(parts: CockpitPart[]): Mesh {
   mesh.castShadow = true;
   mesh.layers.set(SHADE_LAYER);
   return mesh;
+}
+
+/** The driver's head. Nobody sees it, but it keeps the sun off the headrest. As in models/cockpit/driver.py. */
+function headShadow(): Mesh {
+  const head = new Mesh(new SphereGeometry(1, 24, 16), new MeshBasicNodeMaterial());
+  head.position.set(-0.37, 1.105, 0.555);
+  head.scale.set(0.08, 0.118, 0.1);
+  (head.material as MeshBasicNodeMaterial).shadowSide = FrontSide;
+  head.castShadow = true;
+  head.layers.set(SHADE_LAYER);
+  return head;
 }
 
 function geometryOf({ position, normal, uv, index, light }: CockpitPart): BufferGeometry {

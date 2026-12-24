@@ -58,6 +58,8 @@ export interface CockpitPictures {
   labels: { vin: Texture; visor: Texture };
 }
 
+/** What the driver wears moves too, but the hands do not shade it the way they shade the wheel. */
+const WORN = new Set(['glove', 'jacket', 'jacket_thread', 'snap']);
 const DUST = rgb(0.3, 0.27, 0.23);
 /** Meters across the glove's texture, from models/cockpit/hands.py. */
 const GLOVE_WIDTH = 0.34;
@@ -200,13 +202,15 @@ export function createCockpitMaterials(light: CabinLight, textures: CockpitTextu
       return material;
     },
     snap: () => make({ color: rgb(0.62, 0.61, 0.59), rough: 0.18, metal: 1, dust: 0 }),
-    sleeve: () => {
+    jacket: () => {
       const material = make({ color: rgb(0.044, 0.049, 0.06), grain: 'suede', bump: 1.6, dust: 0 });
       material.sheen = 1;
       material.sheenRoughness = 0.6;
       material.sheenColor = rgb(0.05, 0.055, 0.065);
       return material;
     },
+    jacket_thread: () => make({ color: rgb(0.5, 0.27, 0.115), rough: 0.66, dust: 0 }),
+    knit: () => make({ color: rgb(0.026, 0.026, 0.028), grain: 'weave', bump: 1.6, rough: 0.2, dust: 0 }),
     label_vin: () => label(pictures.labels.vin, 0.35, 0.7),
     label_visor: () => label(pictures.labels.visor, 0.6, 0),
     leather_black: () => make({ color: rgb(0.036, 0.034, 0.0335), grain: 'leather', bump: 1 }),
@@ -358,7 +362,7 @@ export function createCockpitMaterials(light: CabinLight, textures: CockpitTextu
       const face = name.startsWith('dial_') ? pictures.dials[name.slice(5) as keyof CockpitPictures['dials']] : undefined;
       const material = face ? dial(face) : looks[name]?.();
       if (!material) throw new Error(`The cockpit uses an unknown material "${name}"`);
-      if (material instanceof CabinMaterial) light.shine(material, moving, moving && !['glove', 'sleeve', 'snap'].includes(name));
+      if (material instanceof CabinMaterial) light.shine(material, moving, moving && !WORN.has(name));
       material.name = name;
       if (name === 'windows') material.side = DoubleSide;
       made.set(key, material);

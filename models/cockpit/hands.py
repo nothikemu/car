@@ -13,9 +13,10 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import console
+import clothes
 import wheel
 from glove import FOREARM, Glove, turn, unit, vertex_normals
-from kit import Mesh, emit
+from kit import Mesh, emit, merge, stitches
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -147,43 +148,81 @@ def knob_solid(held):
     return tube_solid((ball - held.t) @ held.r, 14, 24)
 
 
-# ----------------------------------------------------------------- sleeves
+# ----------------------------------------------------------------- the jacket's sleeve
 
 
-def sleeve(length, start, end, rows, columns, seed, folds):
-    """A jacket sleeve hanging on an arm along +Y, with cloth bunched at both ends. Returns points, faces and cloth
-    coordinates in meters. Sizes are half widths and half heights."""
-    rng = np.random.default_rng(seed)
-    t = np.linspace(0, 1, rows)
-    a = np.linspace(0, 2 * np.pi, columns + 1)
-    tt, aa = np.meshgrid(t, a, indexing="ij")
-    wide = np.interp(tt, [0, 0.12, 0.6, 1], [start[0], start[0] * 1.02, (start[0] + end[0]) * 0.53, end[0]])
-    tall = np.interp(tt, [0, 0.12, 0.6, 1], [start[1], start[1] * 1.02, (start[1] + end[1]) * 0.53, end[1]])
-    bump = np.zeros_like(tt)
-    for _ in range(folds):
-        center, slant = rng.uniform(0, 1), rng.normal(0, 0.12)
-        side, reach = rng.uniform(0, 2 * np.pi), rng.uniform(0.5, 1.25)
-        width = rng.uniform(0.016, 0.050)
-        near = np.exp(-(((aa - side + np.pi) % (2 * np.pi) - np.pi) / reach) ** 2)
-        strength = rng.uniform(0.0010, 0.0044) * (0.35 + 1.1 * abs(2 * center - 1) ** 1.5)
-        d = (tt - center - slant * np.sin(aa - side)) / width
-        bump += strength * near * (np.exp(-d * d) - 0.55 * np.exp(-((d - 1.6) ** 2)))
-    hem = -0.004 * np.exp(-((tt / 0.012) ** 2)) + 0.0016 * np.exp(-(((tt - 0.05) / 0.02) ** 2))
-    r = 1 + (bump + hem) / wide
-    points = np.stack([np.cos(aa) * wide * r, tt * length, np.sin(aa) * tall * r], -1)
-    points[:, -1] = points[:, 0]
-    uv = np.stack([aa * (start[0] + end[0]) / 2, tt * length], -1)
-    i = np.arange(rows * (columns + 1)).reshape(rows, columns + 1)
-    faces = np.concatenate([np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:]], -1).reshape(-1, 3), np.stack([i[:-1, :-1], i[1:, 1:], i[:-1, 1:]], -1).reshape(-1, 3)])
-    points, uv = points.reshape(-1, 3), uv.reshape(-1, 2)
-    # Shade in the folds: how far a point lies below its surroundings.
-    hollow = np.clip(1 - np.clip(-(bump - 0.0004), 0, 0.004) / 0.004 * 0.5, 0, 1).ravel()
-    normals = vertex_normals(points, faces)
-    seam = i[:, [0, -1]]
-    normals[seam[:, 0]] = normals[seam[:, 1]] = unit(normals[seam[:, 0]] + normals[seam[:, 1]])
-    if (normals * points * [1, 0, 1]).sum() < 0:
-        faces, normals = faces[:, ::-1], -normals
-    return points, normals, uv, faces, hollow
+def game(v):
+    """From Blender's axes to the game's."""
+    v = np.asarray(v, float)
+    return np.stack([v[..., 0], v[..., 2], -v[..., 1]], -1)
+
+
+def ease(a, b, t):
+    q = np.clip((t - a) / (b - a), 0, 1)
+    return q * q * (3 - 2 * q)
+
+
+def triangles(quads):
+    q = np.asarray(quads)
+    return np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]])
+
+
+def jacket_sleeve():
+    """The right sleeve as clothes.py left it, with a stitched cuff and a seam along the top of the arm. Returns cloth and
+    thread as arrays. Each point has its shares of the cuff, the forearm and the upper arm, which move it in the game."""
+    grid = np.load(clothes.SOURCE / "clothes_sleeve.npz")["points"].astype(float)
+    rows, cols = grid.shape[0], grid.shape[1] - 1
+    middle = grid[:, :-1].mean(1)
+    run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(middle, axis=0), axis=1))])
+    elbow = run[np.argmin(np.linalg.norm(middle - clothes.ELBOW, axis=1))]
+    shares = lambda s: (lambda cuff, upper: np.stack([cuff, 1 - cuff - upper, upper], -1))((1 - ease(0.03, elbow - 0.075, s)), ease(elbow - 0.07, elbow + 0.07, s))
+
+    # The cuff is a band sewn on: a little proud of the sleeve, which dips where they meet, as it does along the seam.
+    band, seam_at = clothes.CUFF_ROWS, round(cols * 0.915)
+    lift = np.zeros((rows, cols + 1))
+    lift[:band] = 0.0011
+    lift[band] = -0.0009
+    lift[band + 1:rows - 14, seam_at] = -0.0010
+    grid = grid + clothes.normals(grid) * lift[..., None]
+    normal = clothes.normals(grid)
+
+    # The edge of the cuff is folded inward.
+    ahead = unit(middle[2] - middle[0])
+    lip = lambda k, deep: middle[0] + (grid[0] - middle[0]) * k + ahead * deep
+    cloth = np.concatenate([[lip(0.900, 0.016), lip(0.930, 0.002), lip(0.965, -0.0010)], grid])
+    along = np.concatenate([[-0.016, -0.004, -0.001], run])
+    quads = np.arange(len(cloth) * (cols + 1)).reshape(len(cloth), cols + 1)
+    quads = np.stack([quads[:-1, :-1], quads[:-1, 1:], quads[1:, 1:], quads[1:, :-1]], -1).reshape(-1, 4)
+    points = cloth.reshape(-1, 3)
+    faces = triangles(quads)
+    out = vertex_normals(points, faces)
+    if (out.reshape(len(cloth), cols + 1, 3)[3:] * normal).sum() < 0:
+        faces, out = faces[:, ::-1], -out
+    out = out.reshape(len(cloth), cols + 1, 3)
+    out[:, 0] = out[:, -1] = unit(out[:, 0] + out[:, -1])
+    out = out.reshape(-1, 3)
+    around = np.linspace(0, 2 * np.pi, cols + 1) * 0.052
+    uv = np.stack(np.broadcast_arrays(around[None], along[:, None]), -1).reshape(-1, 2)
+    trunk = np.load(clothes.SOURCE / "clothes_torso.npz")["points"].astype(float)
+    at = np.arange(trunk.shape[0] * trunk.shape[1]).reshape(trunk.shape[:2])
+    trunk = (trunk.reshape(-1, 3), triangles(np.stack([at[:-1, :-1], at[:-1, 1:], at[1:, 1:], at[1:, :-1]], -1).reshape(-1, 4)))
+    open_air = openness(points, out, faces, [trunk])
+    parts = {"sleeve": (points, out, uv, faces, open_air, shares(np.repeat(np.maximum(along, 0), cols + 1)))}
+
+    # Thread: around the cuff's edge, along both sides of its seam, and beside the seam up the arm.
+    def ring(s):
+        look = lambda values: np.stack([[np.interp(s, run, values[:, c, k]) for k in range(3)] for c in range(cols + 1)])
+        return stitches("thread", look(grid), look(normal), plain=True, sink=0.0002)
+    top = slice(band + 1, rows - 14)
+    side = unit(np.cross(normal[top, seam_at], np.gradient(grid[top, seam_at], axis=0)))
+    beside = lambda d: stitches("thread", grid[top, seam_at] + normal[top, seam_at] * 0.0010 + side * d, normal[top, seam_at], plain=True, sink=0.0004)
+    thread = merge([ring(0.0045), ring(run[band] - 0.0042), ring(run[band] - 0.0075), beside(-0.0034), beside(0.0034)])
+    sewn = triangles(thread.faces)
+    out = vertex_normals(thread.points, sewn)
+    from scipy.spatial import cKDTree
+    under = cKDTree(points).query(thread.points)[1]
+    parts["sewing"] = (thread.points, out, thread.uv, sewn, open_air[under], shares(np.maximum(along, 0))[under // (cols + 1)])
+    return parts
 
 
 # ----------------------------------------------------------------- texture
@@ -368,11 +407,10 @@ def preview(folder):
     basis = (console.GR, console.GU, console.GN)
     emit("lever", console.lever(), console.LEVER_PIVOT, basis)
     emit("hand_knob", [Mesh("glove", k.to_world(k.points), np.zeros((len(k.points), 2)), np.column_stack([glove.faces, glove.faces[:, 2]]), 180)], console.LEVER_PIVOT, basis)
-    points, _, _, faces, _ = sleeve(0.262, (0.0400, 0.0350), (0.0560, 0.0560), 84, 40, 4, 34)
-    wrist = held.to_world(glove.places[FOREARM][None])[0]
-    emit("sleeve", [Mesh("sleeve", points @ held.r.T + wrist, np.zeros((len(points), 2)), np.column_stack([faces, faces[:, 2]]), 180)], wheel.ORIGIN, wheel.BASIS)
+    for name, (points, _, uv, faces, *_) in jacket_sleeve().items():
+        emit(name, [Mesh(name, points, uv, np.column_stack([faces, faces[:, 2]]), 180)])
     build.LOOKS["glove"] = ((0.16, 0.07, 0.03), 0, 0.5)
-    build.LOOKS["sleeve"] = ((0.05, 0.055, 0.065), 0, 0.9)
+    build.LOOKS |= {"sleeve": ((0.05, 0.055, 0.065), 0, 0.9), "sewing": ((0.5, 0.27, 0.115), 0, 0.7)}
     from mathutils import Vector
     import math
     views = {"driver": ((-0.37, -0.42, 1.115), (-0.37, 0.05, 0.80), 40), "right": ((-0.20, -0.30, 1.02), (-0.20, 0.03, 0.80), 26), "top": ((-0.10, 0.0, 1.20), (-0.20, 0.03, 0.80), 26), "knob": ((-0.33, -0.30, 1.08), (0.03, 0.07, 0.76), 26)}
@@ -437,9 +475,8 @@ def export(path):
         "gripFix": held["grip"].fix[pick], "knobFix": held["knob"].fix[pick],
         "gripOpen": shade(held["grip"].pose, held["grip"].fix, [rim_solid(held["grip"])]), "knobOpen": shade(held["knob"].pose, held["knob"].fix, [knob_solid(held["knob"])]), "looseOpen": shade(loose, nothing, []),
     }
-    for name, (length, start, end, rows, columns, seed, folds) in {"forearm": (0.262, (0.0400, 0.0350), (0.0560, 0.0560), 84, 40, 4, 34), "upperArm": (0.300, (0.0600, 0.0600), (0.0760, 0.0820), 40, 30, 9, 18)}.items():
-        points, normals, cloth, faces, hollow = sleeve(length, start, end, rows, columns, seed, folds)
-        arrays |= {f"{name}Position": points, f"{name}Normal": normals, f"{name}Uv": cloth, f"{name}Index": faces.ravel().astype(np.uint16), f"{name}Open": hollow}
+    for name, (points, normals, cloth, faces, open_air, bones) in jacket_sleeve().items():
+        arrays |= {f"{name}Position": game(points), f"{name}Normal": game(normals), f"{name}Uv": cloth, f"{name}Index": faces.ravel().astype(np.uint16), f"{name}Open": open_air, f"{name}Bones": bones}
 
     c, s = np.cos(GRIP_AT), np.sin(GRIP_AT)
     rim = np.column_stack([[c, s, 0], [-s, c, 0], [0, 0, 1.0]])
@@ -449,6 +486,8 @@ def export(path):
         "poses": {name: {"turns": [quaternion(m) for m in p.turns], "places": p.places.tolist()} for name, p in (("grip", h.pose), ("knob", held["knob"].pose), ("loose", loose))},
         # On the rim: axes out from the wheel, along the rim, and toward the driver, from the middle of the grip.
         "gripRoot": {"turn": quaternion(rim.T @ h.r), "place": ((h.t - wheel.rim_center(GRIP_AT)) @ rim).tolist()},
+        # The arm the sleeve was draped on, in the car's frame.
+        "arm": {name: game(v).tolist() for name, v in (("shoulder", clothes.SHOULDER), ("elbow", clothes.ELBOW), ("wrist", clothes.WRIST), ("thumb", clothes.FOREARM[2]), ("pole", clothes.POLE))},
         "knobRoot": {"turn": quaternion(held["knob"].r), "place": held["knob"].t.tolist()},
         "rim": {"radius": wheel.RADIUS, "flat": wheel.FLAT, "samples": [[a, *wheel.rim_center(a)[:2].tolist()] for a in np.linspace(-3, 3, 13)]},
         "arrays": {},

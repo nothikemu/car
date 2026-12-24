@@ -11,7 +11,9 @@ struct Header {
     objects: Vec<ObjectIn>,
     materials: HashMap<String, MaterialIn>,
     shell: Soup,
-    driver: Soup,
+    /// What the game does not draw, or draws elsewhere, but light has to get around: the driver's head, and both arms.
+    head: Soup,
+    arms: Soup,
 }
 #[derive(Deserialize)]
 struct ObjectIn {
@@ -72,7 +74,8 @@ pub struct Model {
     pub objects: Vec<Object>,
     pub parts: Vec<Part>,
     pub shell: Vec<[V3; 3]>,
-    pub driver: Vec<[V3; 3]>,
+    pub head: Vec<[V3; 3]>,
+    pub arms: Vec<[V3; 3]>,
 }
 
 pub const GLOWS: [&str; 3] = ["cluster", "screen", "strip"];
@@ -116,7 +119,7 @@ pub fn load(path: &str) -> Model {
         let moving = o.name == "steering_wheel" || o.name.starts_with("paddle");
         objects.push(Object { name: o.name.clone(), origin: o.origin, axes: o.axes, moving });
     }
-    Model { eye: header.eye, mirrors: header.mirrors, objects, parts, shell: soup(&header.shell), driver: soup(&header.driver) }
+    Model { eye: header.eye, mirrors: header.mirrors, objects, parts, shell: soup(&header.shell), head: soup(&header.head), arms: soup(&header.arms) }
 }
 
 /// Whether a point is where the driver may look with a turned head: anywhere but the footwells and the far back.

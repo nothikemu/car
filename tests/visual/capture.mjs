@@ -17,6 +17,10 @@ const SHOTS = {
   shade: [6200, 1, 40, 'auto', 1.5, 'inside'],
   right: [1500, 2, 40, 'auto', 1.5, 'inside', 'right'],
   left: [1500, 2, 40, 'auto', 1.5, 'inside', 'left'],
+  // The driver, as seen by the driver: turned by these angles, as with the mouse.
+  lap: [1500, 2, 40, 'auto', 1.5, 'inside', [0, -0.75]],
+  overright: [1500, 2, 40, 'auto', 1.5, 'inside', [-1.9, -0.45]],
+  overleft: [1500, 2, 40, 'auto', 1.5, 'inside', [1.9, -0.45]],
   sun: [4215, 1, 40, 'auto', 1.2, 'inside'],
   night: [1457, 2, 40, 'auto', 1.5, 'inside', '', 'night'],
   dark: [6500, 1, 40, 'auto', 1.5, 'inside', '', 'night'],
@@ -50,6 +54,11 @@ try {
       drivingSim.sit(seat === 'inside');
       drivingSim.night(time === 'night');
       Object.assign(drivingSim.look, { left: look === 'left', right: look === 'right' });
+      drivingSim.driver.letGo();
+      if (Array.isArray(look)) {
+        drivingSim.driver.look(0, 0);
+        Object.assign(drivingSim.driver.drag, { yaw: look[0], pitch: look[1] });
+      }
       drivingSim.place(s, lane, speed);
       if (seconds) drivingSim.run(seconds, inputs);
       drivingSim.vehicle.setMode(move === 'shift' ? 'manual' : 'automatic');

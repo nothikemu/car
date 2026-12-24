@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { Vector3 } from 'three';
+import { Matrix4, Vector3 } from 'three';
 import { beforeAll, describe, expect, test } from 'vitest';
-import { bendArm } from '../../src/render/cockpit/arm';
+import { bendArm, placeBones, type ArmPose } from '../../src/render/cockpit/arm';
 import { rimCenter, unpackHands, type HandsModel } from '../../src/render/cockpit/hands-model';
 import { SteeringHands } from '../../src/render/cockpit/steering-hands';
 
@@ -20,6 +20,18 @@ describe('the hands file', () => {
     expect(Math.max(...index)).toBe(count - 1);
     for (let i = 0; i < count; i += 41) expect(weight[i * 4]! + weight[i * 4 + 1]! + weight[i * 4 + 2]! + weight[i * 4 + 3]!).toBeCloseTo(1, 4);
     for (const pose of Object.values(model.poses)) expect([pose.turns.length, pose.places.length]).toEqual([26, 26]);
+  });
+
+  test('dresses an arm that bends the way the game bends it, with every bit of cloth held by its bones', () => {
+    const { shoulder, elbow, wrist, pole } = Object.fromEntries(Object.entries(model.arm).map(([name, at]) => [name, new Vector3(...at)])) as unknown as ArmPose;
+    const bent = bendArm(shoulder, wrist, shoulder.distanceTo(elbow), elbow.distanceTo(wrist), pole);
+    expect(bent.distanceTo(elbow)).toBeLessThan(0.0005);
+
+    for (const { position, bones, index, open } of [model.sleeve, model.sewing]) {
+      expect([bones.length, open.length]).toEqual([position.length, position.length / 3]);
+      expect(index.reduce((a, b) => Math.max(a, b))).toBeLessThan(open.length);
+      for (let i = 0; i < bones.length; i += 3) expect(bones[i]! + bones[i + 1]! + bones[i + 2]!).toBeCloseTo(1, 4);
+    }
   });
 
   test('agrees with the wheel about where its rim runs', () => {
@@ -113,5 +125,18 @@ describe('an arm', () => {
     const elbow = bendArm(shoulder, wrist, 0.3, 0.262, down);
     expect(elbow.distanceTo(wrist)).toBeGreaterThan(0.262);
     expect(elbow.y).toBeCloseTo(1, 3);
+  });
+
+  test('turning the hand twists the cuff and leaves the elbow alone', () => {
+    const pose = { shoulder, elbow: new Vector3(0.24, 0.78, 0.3), wrist: new Vector3(0.2, 0.85, 0.05), thumb: new Vector3(1, 0.3, 0), pole: down };
+    const place = (thumb: Vector3) => {
+      const bones = [new Matrix4(), new Matrix4(), new Matrix4()] as const;
+      placeBones({ ...pose, thumb }, bones);
+      return bones;
+    };
+    const [flat, turned] = [place(pose.thumb), place(new Vector3(0.1, 1, 0.2))];
+    for (const bone of flat) expect(bone.determinant()).toBeCloseTo(1, 5);
+    expect(turned[0].equals(flat[0])).toBe(false);
+    expect(turned[1].equals(flat[1]) && turned[2].equals(flat[2])).toBe(true);
   });
 });

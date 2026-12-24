@@ -33,6 +33,10 @@ const SIDE_GIVE = 0.0027;
 /** Radians below the horizon. The dials and the road both stay in the picture. */
 const REST_PITCH = -0.128;
 const SIDE_LOOK = 1.02;
+/** As far as neck and eyes turn together with a belt on, in radians. */
+const FARTHEST_LOOK = 1.9;
+/** The eyes sit this far above and ahead of the joint that the head turns on, in meters. */
+const NECK = { up: 0.05, ahead: 0.06 };
 const GLANCE_RATE = 9;
 /** Share of the car's lean that the eyes make up for by themselves. */
 const STEADY = 0.55;
@@ -82,7 +86,7 @@ export class DriverCamera {
   /** Turns the head by a mouse movement in pixels. It stays there until `letGo`. */
   look(dx: number, dy: number): void {
     this.held = true;
-    this.drag.yaw = clamp(this.drag.yaw - dx * 0.0032, -2.1, 2.1);
+    this.drag.yaw = clamp(this.drag.yaw - dx * 0.0032, -FARTHEST_LOOK, FARTHEST_LOOK);
     this.drag.pitch = clamp(this.drag.pitch - dy * 0.0028, -0.75, 0.45);
   }
 
@@ -129,11 +133,16 @@ export class DriverCamera {
     const road = 0.00055 * smoothstep(4, 70, Math.abs(speed));
     const buzz = (a: number, b: number) => Math.sin(t * a) * 0.6 + Math.sin(t * b + 1.7) * 0.4;
 
+    // Turning or nodding moves the eyes around the top of the neck, which shifts near things against far ones.
+    this.yaw = clamp(this.lean + this.glance + this.drag.yaw, -FARTHEST_LOOK, FARTHEST_LOOK);
+    const nod = this.drag.pitch;
+    const ahead = NECK.ahead * Math.cos(nod) - NECK.up * Math.sin(nod);
+    const above = NECK.up * Math.cos(nod) + NECK.ahead * Math.sin(nod);
+
     const { eye, seat, position } = this;
-    position.x = eye.x + this.side.value + idle * buzz(71, 53);
-    position.y = eye.y + seat.height + this.up.value + idle * buzz(83, 61) + road * buzz(39, 67);
-    position.z = eye.z + seat.reach - this.ahead.value;
-    this.yaw = this.lean + this.glance + this.drag.yaw;
+    position.x = eye.x - ahead * Math.sin(this.yaw) + this.side.value + idle * buzz(71, 53);
+    position.y = eye.y + above - NECK.up + seat.height + this.up.value + idle * buzz(83, 61) + road * buzz(39, 67);
+    position.z = eye.z + NECK.ahead - ahead * Math.cos(this.yaw) + seat.reach - this.ahead.value;
     this.pitch = REST_PITCH - seat.height * 0.5 + this.ahead.value * -0.35 + road * 1.1 * buzz(33, 57) - Math.abs(this.glance) * 0.03 + this.drag.pitch - state.pitch * STEADY * Math.cos(this.glance);
     this.roll = -this.side.value * 0.55 + this.lean * 0.12 - state.roll * STEADY * Math.cos(this.glance);
     this.fov = Math.min(lerp(58, 65, smoothstep(12, 88, Math.abs(speed))) + seat.fov, DriverCamera.WIDEST);

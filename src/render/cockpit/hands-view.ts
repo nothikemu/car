@@ -1,21 +1,30 @@
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Group, LatheGeometry, Matrix4, Mesh, Quaternion, Vector2, Vector3, type Material } from 'three/webgpu';
-import { bendArm } from './arm';
-import { rimCenter, type HandsModel, type PoseName, type Root } from './hands-model';
+import {
+  Bone,
+  BufferAttribute,
+  BufferGeometry,
+  DetachedBindMode,
+  DynamicDrawUsage,
+  Group,
+  LatheGeometry,
+  Matrix4,
+  Mesh,
+  Quaternion,
+  Skeleton,
+  SkinnedMesh,
+  Vector2,
+  Vector3,
+  type Material,
+} from 'three/webgpu';
+import { bendArm, placeBones, type ArmPose } from './arm';
+import { rimCenter, type Cloth, type HandsModel, type PoseName, type Root } from './hands-model';
 import { CABIN_LAYER, SHADE_LAYER } from './light';
 import type { HandPlace } from './steering-hands';
 
 const JOINTS = 26;
 const FOREARM = 25;
 
-/** The driver's right shoulder in the car's frame. The left one mirrors it about the middle of the seat. */
+/** The left arm mirrors the right one about the middle of the seat. */
 const SEAT_X = -0.37;
-const SHOULDER = new Vector3(SEAT_X + 0.2, 0.9, 0.55);
-const UPPER = 0.3;
-const FORE = 0.268;
-/** Elbows hang down and a little out. */
-const POLE = new Vector3(0.5, -1, 0.1);
-/** The glove's cuff reaches this far into the sleeve. */
-const CUFF = 0.03;
 
 /** How far a hand comes off the rim while it moves to a new grip: toward the driver and outward. */
 const LIFT_BACK = 0.05;
@@ -24,12 +33,15 @@ const LIFT_OUT = 0.022;
 const ease = (t: number) => t * t * (3 - 2 * t);
 const between = (a: number, b: number, t: number) => ease(Math.min(Math.max((t - a) / (b - a), 0), 1));
 
-/** One gloved hand with its sleeve. Always worked out as a right hand; the left one is drawn through a mirror. */
+/** One gloved hand and the arm behind it. Always worked out as a right hand; the left one is drawn through a mirror. */
 class Hand {
   readonly root = new Group();
   private readonly glove: Mesh;
-  private readonly forearm: Mesh;
-  private readonly upperArm: Mesh;
+  /** What the sleeve hangs on: the cuff, the forearm and the upper arm. */
+  private readonly bones = [new Bone(), new Bone(), new Bone()];
+  private readonly arm: ArmPose;
+  private readonly upper: number;
+  private readonly fore: number;
   private readonly turns = new Float32Array(JOINTS * 9);
   private readonly places = new Float32Array(JOINTS * 3);
   private readonly bent = new Quaternion();
@@ -40,12 +52,11 @@ class Hand {
 
   constructor(
     private readonly model: HandsModel,
-    gloveMaterial: Material,
-    sleeveMaterial: Material,
-    snapMaterial: Material,
+    materials: ArmMaterials,
+    clothes: Record<'sleeve' | 'sewing', BufferGeometry>,
     mirrored: boolean,
   ) {
-    const { glove, sleeves } = model;
+    const { glove } = model;
     const geometry = new BufferGeometry();
     const count = glove.position.length / 3;
     const live = (array: Float32Array | Uint8Array, size: number, normalized = false) => {
@@ -58,26 +69,28 @@ class Hand {
     geometry.setAttribute('uv', new BufferAttribute(glove.uv.map((v, i) => (i % 2 ? 1 - v : v)), 2));
     geometry.setAttribute('sky', live(new Uint8Array(count * 4).fill(255), 4, true));
     geometry.setIndex(new BufferAttribute(glove.index, 1));
-    this.glove = part(geometry, gloveMaterial);
+    this.glove = part(new Mesh(geometry, materials.glove));
 
-    const sleeve = ({ position, normal, uv, index, open }: HandsModel['sleeves']['forearm']) => {
-      const cloth = new BufferGeometry();
-      cloth.setAttribute('position', new BufferAttribute(position, 3));
-      cloth.setAttribute('normal', new BufferAttribute(normal, 3));
-      cloth.setAttribute('uv', new BufferAttribute(uv, 2));
-      cloth.setAttribute('sky', new BufferAttribute(Uint8Array.from({ length: open.length * 4 }, (_, i) => 255 * (i % 4 === 3 ? open[i >> 2]! : Math.sqrt(open[i >> 2]!))), 4, true));
-      cloth.setIndex(new BufferAttribute(index, 1));
-      const mesh = part(cloth, sleeveMaterial);
-      mesh.matrixAutoUpdate = false;
-      return mesh;
+    const at = (name: keyof HandsModel['arm']) => new Vector3(...model.arm[name]);
+    this.arm = { shoulder: at('shoulder'), elbow: at('elbow'), wrist: at('wrist'), thumb: at('thumb'), pole: at('pole') };
+    this.upper = this.arm.shoulder.distanceTo(this.arm.elbow);
+    this.fore = this.arm.elbow.distanceTo(this.arm.wrist);
+    this.placeSleeve();
+    const skeleton = new Skeleton(this.bones, this.bones.map((bone) => bone.matrixWorld.clone().invert()));
+    const dress = (cloth: BufferGeometry, material: Material) => {
+      const mesh = new SkinnedMesh(cloth, material);
+      // Bones live in the car's frame, not the world's, where numbers grow too large for steady stitches.
+      mesh.bindMode = DetachedBindMode;
+      mesh.bind(skeleton, new Matrix4());
+      return part(mesh);
     };
-    this.forearm = sleeve(sleeves.forearm);
-    this.upperArm = sleeve(sleeves.upperArm);
-    this.root.add(this.glove, this.forearm, this.upperArm);
+    const sewing = dress(clothes.sewing, materials.sewing);
+    sewing.castShadow = false;
+    this.root.add(this.glove, dress(clothes.sleeve, materials.sleeve), sewing);
 
     const snap = new LatheGeometry([[0, 0.0014], [0.0032, 0.0013], [0.0042, 0.0009], [0.0047, 0.0002], [0.0049, -0.0008]].map(([r, y]) => new Vector2(r, y)), 28);
     snap.setAttribute('sky', new BufferAttribute(new Uint8Array(snap.getAttribute('position').count * 4).fill(235), 4, true));
-    const button = part(snap, snapMaterial);
+    const button = part(new Mesh(snap, materials.snap));
     button.position.set(...model.snap.place);
     button.quaternion.setFromUnitVectors(UP, new Vector3(...model.snap.facing));
     this.glove.add(button);
@@ -119,19 +132,23 @@ class Hand {
 
     // The arm hangs from the shoulder, and the cuff follows it.
     this.blend(from, to, blend);
-    const wrist = scratch.wrist.fromArray(this.places, FOREARM * 3).applyQuaternion(turn).add(place);
-    const elbow = bendArm(SHOULDER, wrist, UPPER, FORE, POLE, scratch.elbow);
-    const along = scratch.along.copy(elbow).sub(wrist).normalize();
+    const { arm } = this;
+    arm.wrist.fromArray(this.places, FOREARM * 3).applyQuaternion(turn).add(place);
+    bendArm(arm.shoulder, arm.wrist, this.upper, this.fore, arm.pole, arm.elbow);
+    arm.thumb.set(1, 0, 0).applyQuaternion(turn);
+    this.placeSleeve();
+    const along = scratch.along.copy(arm.elbow).sub(arm.wrist).normalize();
     const inHand = scratch.inHand.copy(along).applyQuaternion(scratch.back.copy(turn).invert());
     this.bent.setFromUnitVectors(UP, inHand);
     this.skin(from, to, blend);
 
     this.glove.position.copy(place);
     this.glove.quaternion.copy(turn);
-    const thick = scratch.thick.set(1, 0, 0).applyQuaternion(turn);
-    lay(this.forearm, scratch.start.copy(wrist).addScaledVector(along, CUFF), along, thick);
-    const upward = scratch.along.copy(SHOULDER).sub(elbow).normalize();
-    lay(this.upperArm, scratch.start.copy(elbow).addScaledVector(upward, -0.028), upward, thick);
+  }
+
+  private placeSleeve(): void {
+    const [cuff, fore, upper] = this.bones as [Bone, Bone, Bone];
+    placeBones(this.arm, [cuff.matrixWorld, fore.matrixWorld, upper.matrixWorld]);
   }
 
   /** Mixes two poses into a rotation and a place for every joint. */
@@ -193,15 +210,18 @@ class Hand {
   }
 }
 
-/** The driver's two hands. */
+export type ArmMaterials = Record<'glove' | 'snap' | 'sleeve' | 'sewing', Material>;
+
+/** The driver's two hands and the sleeves they come out of. */
 export class HandsView {
   readonly root = new Group();
   private readonly right: Hand;
   private readonly left: Hand;
 
-  constructor(model: HandsModel, glove: Material, sleeve: Material, snap: Material) {
-    this.right = new Hand(model, glove, sleeve, snap, false);
-    this.left = new Hand(model, glove, sleeve, snap, true);
+  constructor(model: HandsModel, materials: ArmMaterials) {
+    const clothes = { sleeve: clothOf(model.sleeve), sewing: clothOf(model.sewing) };
+    this.right = new Hand(model, materials, clothes, false);
+    this.left = new Hand(model, materials, clothes, true);
     this.root.add(this.right.root, this.left.root);
   }
 
@@ -219,17 +239,11 @@ const scratch = {
   spin: new Quaternion(),
   place: new Vector3(),
   turn: new Quaternion(),
-  wrist: new Vector3(),
-  elbow: new Vector3(),
   along: new Vector3(),
   inHand: new Vector3(),
   back: new Quaternion(),
-  thick: new Vector3(),
-  start: new Vector3(),
   joint: new Quaternion(),
   other: new Quaternion(),
-  basis: new Matrix4(),
-  axis: new Vector3(),
 };
 
 function measure({ rim }: HandsModel, angle: number): { radius: number } {
@@ -247,14 +261,6 @@ function toCar(frame: Matrix4, place: Vector3, turn: Quaternion): void {
   turn.premultiply(scratch.back.setFromRotationMatrix(frame));
 }
 
-/** Lays a sleeve along a direction, its narrow side toward `thick`. */
-function lay(sleeve: Mesh, start: Vector3, along: Vector3, thick: Vector3): void {
-  const z = scratch.inHand.copy(thick).addScaledVector(along, -thick.dot(along)).normalize();
-  const x = scratch.axis.crossVectors(along, z);
-  sleeve.matrix.makeBasis(x, along, z).setPosition(start);
-  sleeve.matrixWorldNeedsUpdate = true;
-}
-
 function writeTurn(out: Float32Array, joint: number, { x, y, z, w }: Quaternion): void {
   const o = joint * 9;
   out[o] = 1 - 2 * (y * y + z * z);
@@ -268,8 +274,29 @@ function writeTurn(out: Float32Array, joint: number, { x, y, z, w }: Quaternion)
   out[o + 8] = 1 - 2 * (x * x + y * y);
 }
 
-function part(geometry: BufferGeometry, material: Material): Mesh {
-  const mesh = new Mesh(geometry, material);
+/** Cloth that follows an arm's three bones. Both arms wear the same one, since the graphics card does the bending. */
+function clothOf({ position, normal, uv, index, open, bones }: Cloth): BufferGeometry {
+  const count = open.length;
+  const sky = new Uint8Array(count * 4);
+  const [joint, share] = [new Uint16Array(count * 4), new Float32Array(count * 4)];
+  for (let i = 0; i < count; i++) {
+    sky.fill(255 * Math.sqrt(open[i]!), i * 4, i * 4 + 3);
+    sky[i * 4 + 3] = 255 * open[i]!;
+    joint.set([0, 1, 2], i * 4);
+    share.set(bones.subarray(i * 3, i * 3 + 3), i * 4);
+  }
+  const cloth = new BufferGeometry();
+  cloth.setAttribute('position', new BufferAttribute(position, 3));
+  cloth.setAttribute('normal', new BufferAttribute(normal, 3));
+  cloth.setAttribute('uv', new BufferAttribute(uv, 2));
+  cloth.setAttribute('sky', new BufferAttribute(sky, 4, true));
+  cloth.setAttribute('skinIndex', new BufferAttribute(joint, 4));
+  cloth.setAttribute('skinWeight', new BufferAttribute(share, 4));
+  cloth.setIndex(new BufferAttribute(index, 1));
+  return cloth;
+}
+
+function part<M extends Mesh>(mesh: M): M {
   mesh.layers.set(CABIN_LAYER);
   mesh.layers.enable(SHADE_LAYER);
   mesh.castShadow = mesh.receiveShadow = true;
