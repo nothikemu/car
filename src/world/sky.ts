@@ -13,9 +13,11 @@ import {
   type Texture,
   type WebGPURenderer,
 } from 'three/webgpu';
-import { atan, cameraPosition, cos, exp, float, fog, min, positionWorld, rtt, sin, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { atan, cameraPosition, cos, exp, float, fog, min, mix, positionWorld, rtt, sin, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { SkyMesh, sky, type SkyNode } from 'three/addons/objects/SkyMesh.js';
+import type { NightLights } from '../render/night';
 import { SunShadows } from '../render/sun-shadows';
+import { MOON, MOONLIGHT, createNightEnvironment, createNightSky, nightAir } from './night-sky';
 
 export interface Sky {
   mesh: SkyMesh;
@@ -25,6 +27,10 @@ export interface Sky {
   environment: Texture;
   /** Blends distant surfaces into the sky behind them. */
   haze: Node;
+  /** Swaps the sun for the moon and the sky for stars, or back. */
+  setNight(night: boolean): void;
+  nightDome: Mesh;
+  nightEnvironment: Texture;
 }
 
 /** Late afternoon, with the sun ahead and to the left of the main straight. */
@@ -67,7 +73,7 @@ type SkySettings = Pick<
   | 'cloudSpeed'
 >;
 
-export function createSky(renderer: WebGPURenderer): Sky {
+export function createSky(renderer: WebGPURenderer, night: NightLights): Sky {
   const elevation = (SUN_ELEVATION * Math.PI) / 180;
   const azimuth = (SUN_AZIMUTH * Math.PI) / 180;
   const sunDirection = new Vector3(
@@ -95,11 +101,25 @@ export function createSky(renderer: WebGPURenderer): Sky {
   mesh.renderOrder = 2;
   configure(mesh);
 
+  const { sun, shadows } = createSun(sunDirection);
+  const daylight = { color: sun.color.clone(), intensity: sun.intensity };
+  const nightDome = createNightSky();
+  nightDome.visible = false;
   return {
     mesh,
-    ...createSun(sunDirection),
+    sun,
+    shadows,
     environment: createEnvironment(renderer, configure, sunDirection),
-    haze: createHaze(configure),
+    haze: createHaze(configure, night),
+    nightDome,
+    nightEnvironment: createNightEnvironment(renderer),
+    setNight(dark) {
+      mesh.visible = !dark;
+      nightDome.visible = dark;
+      sun.position.copy(dark ? MOON : sunDirection).multiplyScalar(100);
+      sun.color.copy(dark ? MOONLIGHT : daylight.color);
+      sun.intensity = dark ? 1 : daylight.intensity;
+    },
   };
 }
 
@@ -141,7 +161,7 @@ function createEnvironment(renderer: WebGPURenderer, configure: (node: SkyMesh) 
 }
 
 /** Air between the camera and a surface takes on the color of the sky just above the horizon in that direction. */
-function createHaze(configure: (node: SkyNode) => void): Node {
+function createHaze(configure: (node: SkyNode) => void, night: NightLights): Node {
   const around = uv().x.mul(2 * Math.PI).sub(Math.PI);
   const horizonSky = sky(vec3(cos(around), 0.035, sin(around)));
   configure(horizonSky);
@@ -159,6 +179,7 @@ function createHaze(configure: (node: SkyNode) => void): Node {
   const toSurface = positionWorld.sub(cameraPosition);
   const direction = atan(toSurface.z, toSurface.x).div(2 * Math.PI).add(0.5);
   const lost = exp(toSurface.length().mul(-HAZE_DENSITY)).oneMinus();
-  const hazed = fog(horizon.sample(vec2(direction, float(0.5))).rgb, lost);
+  const air = mix(horizon.sample(vec2(direction, float(0.5))).rgb, nightAir(vec3(toSurface.x, 0.02, toSurface.z).normalize()), night.on);
+  const hazed = fog(air, lost);
   return vec4(min(hazed.rgb, vec3(BRIGHTEST_SURFACE)), hazed.a);
 }

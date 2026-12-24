@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshStandardNodeMaterial } from 'three/webgpu';
 import type { Assets } from '../render/assets';
+import type { NightLights } from '../render/night';
 import { createGroundMaterial } from '../render/materials/ground';
 
 /** Just below the road, so the two never fight over the same pixels. */
@@ -15,7 +16,7 @@ const SPOKES = 64;
  * the viewer are drawn with depth errors of up to a meter, enough for the ground to swallow the road. Its pattern comes
  * from world position, so moving the mesh does not move the grass.
  */
-export function createGround(assets: Assets): Mesh {
+export function createGround(assets: Assets, night: NightLights): Mesh {
   const radii = [0];
   for (let r = FIRST_RING; r < GROUND_RADIUS; r *= RING_GROWTH) radii.push(r);
   radii.push(GROUND_RADIUS);
@@ -40,7 +41,7 @@ export function createGround(assets: Assets): Mesh {
   geometry.setAttribute('position', new BufferAttribute(positions, 3));
   geometry.setAttribute('normal', new BufferAttribute(normals, 3));
   geometry.setIndex(index);
-  const ground = new Mesh(geometry, createGroundMaterial(assets));
+  const ground = new Mesh(geometry, createGroundMaterial(assets, night));
   ground.name = 'ground';
   ground.position.y = GROUND_LEVEL;
   ground.receiveShadow = true;

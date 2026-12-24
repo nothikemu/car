@@ -4,6 +4,7 @@ import type { VehicleState } from '../sim/vehicle-state';
 import type { Assets } from './assets';
 import { SHADE_LAYER } from './cockpit/light';
 import { createCarMaterials, createOcclusionMaterial } from './materials/car';
+import type { NightLights } from './night';
 import type { WorldOrigin } from './world-origin';
 
 const CORNERS = ['FL', 'FR', 'RL', 'RR'] as const;
@@ -18,10 +19,11 @@ export class CarView {
   /** Lies flat on the road under the car, whichever way the body leans. */
   readonly shade: Mesh;
   private readonly glass: Mesh[] = [];
-  private readonly materials = createCarMaterials();
+  private readonly materials;
   private readonly wheels: { spinning: Object3D; fixed: Object3D; height: number }[];
 
-  constructor(assets: Assets) {
+  constructor(assets: Assets, night: NightLights) {
+    this.materials = createCarMaterials(night);
     const model = assets.coupe;
     model.traverse((part) => {
       if (!(part instanceof Mesh)) return;

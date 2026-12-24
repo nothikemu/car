@@ -69,6 +69,9 @@ async function start(): Promise<void> {
     driver.snap();
   });
   keyboard.onPress('KeyC', () => (inside = !inside));
+  let [night, headlights] = [false, true];
+  keyboard.onPress('KeyT', () => scene.setNight((night = !night)));
+  keyboard.onPress('KeyH', () => scene.setHeadlights((headlights = !headlights)));
 
   const { vehicle } = drive;
   keyboard.onPress('KeyE', () => vehicle.requestShift(1));

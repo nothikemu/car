@@ -1,11 +1,15 @@
-import { Color, FrontSide, MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, type Material, type Texture } from 'three/webgpu';
-import { attribute, mix, positionWorld, smoothstep, texture, uniform } from 'three/tsl';
+import { Color, FrontSide, MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, type Material, type Node, type Texture } from 'three/webgpu';
+import { attribute, mix, normalWorldGeometry, positionWorld, smoothstep, texture, uniform, vec3 } from 'three/tsl';
+import type { NightLights } from '../night';
 
 const rgb = (r: number, g: number, b: number) => new Color().setRGB(r, g, b);
 
 /** Glow of the light bar with the lights on, and how much the brakes add. */
 const TAIL_GLOW = 1.3;
 const BRAKE_GLOW = 3.4;
+
+/** Parts shiny enough to show each street lamp as it goes by. */
+const LACQUERED = new Set(['paint', 'glass', 'headlight']);
 
 export interface CarMaterials {
   /** By the names used in models/coupe.py. */
@@ -14,7 +18,7 @@ export interface CarMaterials {
 }
 
 /** The model file only carries names. How each part looks is decided here. */
-export function createCarMaterials(): CarMaterials {
+export function createCarMaterials(night: NightLights): CarMaterials {
   const brake = uniform(0);
   const taillight = new MeshPhysicalNodeMaterial({ color: rgb(0.35, 0.006, 0.004), roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.05 });
   taillight.emissiveNode = brake.mul(BRAKE_GLOW).add(TAIL_GLOW).mul(uniform(rgb(1, 0.012, 0.006)));
@@ -42,6 +46,10 @@ export function createCarMaterials(): CarMaterials {
     material.aoNode = onWheels.has(name) ? openSky.mul(underArch) : openSky;
     // Let the outside of the body cast the shadow. By default the inside does, and light leaks in under thin edges.
     material.shadowSide = FrontSide;
+    if (material === taillight) continue;
+    const { r, g, b } = material.color;
+    const matte = night.shine(vec3(r, g, b).mul(1 - 0.8 * material.metalness).mul(openSky), { toCar: 0 });
+    material.emissiveNode = LACQUERED.has(name) ? matte.add(night.glints(normalWorldGeometry as Node<'vec3'>).mul(openSky)) : matte;
   }
 
   return { byName, setBrake: (amount) => void (brake.value = amount) };

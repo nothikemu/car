@@ -13,6 +13,9 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
   return {
     look,
     driver,
+    night(yes: boolean) {
+      scene.setNight(yes);
+    },
     /** Looks from the driver's seat, or from behind the car. */
     sit(yes: boolean) {
       inside = yes;

@@ -1,10 +1,11 @@
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { mix, smoothstep, texture, vec2, vec3 } from 'three/tsl';
 import type { Assets } from '../assets';
+import type { NightLights } from '../night';
 import { flatGroundNormal, groundPosition, sampleDetail, turnedGroundPosition } from './surface';
 
 /** Dry grassland. Two layers at different angles and slow color drift keep the texture from repeating visibly. */
-export function createGroundMaterial(assets: Assets): MeshStandardNodeMaterial {
+export function createGroundMaterial(assets: Assets, night: NightLights): MeshStandardNodeMaterial {
   const noise = (size: number, turned = false) => texture(assets.noise, (turned ? turnedGroundPosition : groundPosition).div(size)).r;
 
   const blend = smoothstep(0.42, 0.58, noise(24, true));
@@ -23,7 +24,9 @@ export function createGroundMaterial(assets: Assets): MeshStandardNodeMaterial {
 
   const material = new MeshStandardNodeMaterial();
   material.name = 'ground';
-  material.colorNode = color.mul(tint).mul(drift.mul(0.4).add(tufts.mul(0.75)).add(0.88));
+  const surface = color.mul(tint).mul(drift.mul(0.4).add(tufts.mul(0.75)).add(0.88)).toVar();
+  material.colorNode = surface;
+  material.emissiveNode = night.shine(surface, { toCar: 0.55 });
   material.roughnessNode = straight.roughness;
   material.normalNode = flatGroundNormal(mix(straight.slope, turnedSlope, blend), vec3(1, 0, 0), vec3(0, 0, -1));
   return material;

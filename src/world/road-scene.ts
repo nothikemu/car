@@ -12,7 +12,9 @@ import {
   Vector3,
   type Material,
 } from 'three/webgpu';
+import { vec3 } from 'three/tsl';
 import type { Assets } from '../render/assets';
+import type { NightLights } from '../render/night';
 import { createRoadMaterial, createVergeMaterial } from '../render/materials/road';
 import { CHUNK, ROAD_LEFT, ROAD_RIGHT } from './highway';
 import { buildRibbon } from './ribbon';
@@ -24,11 +26,11 @@ const POST_HEIGHT = 1.0;
 const UP = new Vector3(0, 1, 0);
 
 /** The whole highway: pavement, gravel edges and roadside posts, in world coordinates. */
-export function createRoadScene(path: RoadPath, assets: Assets): Group {
+export function createRoadScene(path: RoadPath, assets: Assets, night: NightLights): Group {
   const group = new Group();
   group.name = 'highway';
-  const road = createRoadMaterial(assets);
-  const verge = createVergeMaterial(assets, VERGE_WIDTH);
+  const road = createRoadMaterial(assets, night);
+  const verge = createVergeMaterial(assets, VERGE_WIDTH, night);
 
   const chunks = Math.round(path.length / CHUNK);
   for (let i = 0; i < chunks; i++) {
@@ -40,7 +42,7 @@ export function createRoadScene(path: RoadPath, assets: Assets): Group {
       group.add(edge);
     }
   }
-  group.add(...createPosts(path));
+  group.add(...createPosts(path, night));
   return group;
 }
 
@@ -71,7 +73,7 @@ function strip(path: RoadPath, from: number, to: number, left: number, right: nu
 }
 
 /** White marker posts with reflectors, which make speed readable on an open road. */
-function createPosts(path: RoadPath): InstancedMesh[] {
+function createPosts(path: RoadPath, night: NightLights): InstancedMesh[] {
   const spots: { x: number; z: number; heading: number }[] = [];
   for (let s = POST_SPACING / 2; s < path.length; s += POST_SPACING) {
     spots.push(path.offsetAt(s, ROAD_LEFT - 1.1), path.offsetAt(s, ROAD_RIGHT + 1.1));
@@ -81,6 +83,10 @@ function createPosts(path: RoadPath): InstancedMesh[] {
   const reflector = new BoxGeometry(0.07, 0.11, 0.004).translate(0, POST_HEIGHT - 0.14, 0.016);
   const white = new MeshStandardNodeMaterial({ color: new Color().setRGB(0.62, 0.62, 0.6), roughness: 0.55 });
   const amber = new MeshStandardNodeMaterial({ color: new Color().setRGB(0.75, 0.24, 0.02), roughness: 0.25 });
+
+  white.emissiveNode = night.shine(vec3(0.62, 0.62, 0.6), { toCar: 0.1 });
+  // Reflectors send headlights straight back, so they are the first thing seen on a dark road.
+  amber.emissiveNode = night.shine(vec3(0.95, 0.42, 0.05), { toCar: 45 });
 
   const matrix = new Matrix4();
   const turn = new Quaternion();

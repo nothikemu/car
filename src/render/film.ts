@@ -1,5 +1,5 @@
 import type { Node } from 'three/webgpu';
-import { Fn, clamp, dot, hash, log2, mat3, max, mix, pow, sRGBTransferOETF, screenCoordinate, screenUV, smoothstep, time, vec3, vec4 } from 'three/tsl';
+import { Fn, clamp, dot, hash, log2, mat3, max, mix, pow, sRGBTransferOETF, screenCoordinate, screenUV, smoothstep, time, uniform, vec3, vec4 } from 'three/tsl';
 
 /**
  * How scene light becomes a picture: the AgX film curve, which rolls bright light off gently instead of clipping it,
@@ -7,7 +7,17 @@ import { Fn, clamp, dot, hash, log2, mat3, max, mix, pow, sRGBTransferOETF, scre
  */
 
 /** Brings sunlit asphalt to a middle gray. The sky and sun set the units, see world/sky.ts. */
-const EXPOSURE = 0.42;
+const DAY = 0.42;
+/** Eyes used to the dark, but not so much that night looks like day. */
+const NIGHT = 1.9;
+
+/** How long the film is exposed. */
+export const exposure = uniform(DAY);
+
+export function exposeForNight(night: boolean): void {
+  exposure.value = night ? NIGHT : DAY;
+}
+
 const CONTRAST = 1.22;
 const SATURATION = 1.28;
 
@@ -42,7 +52,7 @@ const curve = (x: Node<'vec3'>) => {
 export const develop = /*@__PURE__*/ Fn(([light]: [Node<'vec4'>]) => {
   const fromMiddle = screenUV.sub(0.5).length();
   const falloff = mix(1, CORNER_LIGHT, smoothstep(0.32, 0.74, fromMiddle));
-  const exposed = INTO_FILM.mul(max(light.rgb.mul(falloff).mul(EXPOSURE), vec3(1e-10)));
+  const exposed = INTO_FILM.mul(max(light.rgb.mul(falloff).mul(exposure), vec3(1e-10)));
   const toned = curve(clamp(log2(exposed).sub(DARKEST).div(BRIGHTEST - DARKEST), 0, 1));
 
   // A new pattern every frame, as each frame of film has its own.

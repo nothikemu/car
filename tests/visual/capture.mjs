@@ -18,6 +18,10 @@ const SHOTS = {
   right: [1500, 2, 40, 'auto', 1.5, 'inside', 'right'],
   left: [1500, 2, 40, 'auto', 1.5, 'inside', 'left'],
   sun: [4215, 1, 40, 'auto', 1.2, 'inside'],
+  night: [1457, 2, 40, 'auto', 1.5, 'inside', '', 'night'],
+  dark: [6500, 1, 40, 'auto', 1.5, 'inside', '', 'night'],
+  nightright: [1457, 2, 40, 'auto', 1.5, 'inside', 'right', 'night'],
+  nightoutside: [1457, 2, 40, 'auto', 1.5, '', '', 'night'],
   corner: [1000, 1, 12, { throttle: 0.2, brake: 0, steer: 0.55, clutch: 0 }, 1.6, 'inside'],
   start: [0, 2, 0, null, 0],
   straight: [1500, 2, 58, 'auto', 1],
@@ -41,8 +45,9 @@ try {
 
   for (const name of wanted.length ? wanted : Object.keys(SHOTS)) {
     const started = Date.now();
-    const shot = await page.evaluate(async ([s, lane, speed, inputs, seconds, seat, look]) => {
+    const shot = await page.evaluate(async ([s, lane, speed, inputs, seconds, seat, look, time]) => {
       drivingSim.sit(seat === 'inside');
+      drivingSim.night(time === 'night');
       Object.assign(drivingSim.look, { left: look === 'left', right: look === 'right' });
       drivingSim.place(s, lane, speed);
       if (seconds) drivingSim.run(seconds, inputs);

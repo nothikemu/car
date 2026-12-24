@@ -1,6 +1,5 @@
 import { AdditiveBlending, Color, DoubleSide, MeshBasicNodeMaterial, type Material, type Node, type Texture } from 'three/webgpu';
 import {
-  attribute,
   clamp,
   dot,
   float,
@@ -365,7 +364,3 @@ export function createCockpitMaterials(light: CabinLight, textures: CockpitTextu
 function distanceFromEnds(which: FloatNode): FloatNode {
   return which.sub(4.5).abs().oneMinus().add(3.5) as FloatNode;
 }
-
-/** The attribute every cockpit part carries, named once for the geometry and the shaders. */
-export const LIGHT_ATTRIBUTES = ['sky', 'skyFrom', 'bounce', 'bounceToward'] as const;
-export const openness = attribute<'vec4'>('sky', 'vec4').a;

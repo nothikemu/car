@@ -27,8 +27,8 @@ import type { GaugeName } from './gauges';
 import type { HandsModel } from './hands-model';
 import { HandsView } from './hands-view';
 import { createGlass } from './glass';
-import { CABIN_LAYER, CabinLight, SHADE_LAYER } from './light';
-import { LIGHT_ATTRIBUTES, createCockpitMaterials, type CockpitMaterials, type CockpitTextures } from './materials';
+import { CABIN_LAYER, CabinLight, LIGHT_ATTRIBUTES, SHADE_LAYER } from './light';
+import { createCockpitMaterials, type CockpitMaterials, type CockpitTextures } from './materials';
 import { Mirrors, REAR_LAYER } from './mirrors';
 import type { CockpitModel, CockpitObject, CockpitPart, MirrorName } from './model';
 import { Needles } from './needles';
@@ -47,6 +47,13 @@ const SLOTS: Record<number, [number, number]> = { [-1]: [2, -1], 0: [0, 0], 1: [
 
 /** Parts that reach from the front of the cabin to the back, and show in the mirrors. */
 const SEEN_BEHIND = new Set(['suede_light', 'windows']);
+
+/** How much brighter the cabin is shown than the world outside. */
+const DAY_GAIN = 2.6;
+const NIGHT_GAIN = 1.9;
+/** The sun needs less help than the shade around it, or black leather turns gray in it. A street lamp needs more. */
+const SUN_GAIN = 1.6;
+const LAMP_GAIN = 3.4;
 
 const PADDLE_PULL = 0.075;
 /** Seconds the lever takes from gear to gear once the hand is on it. */
@@ -90,7 +97,8 @@ export class CockpitView {
     const anisotropy = renderer.getMaxAnisotropy();
     this.root.name = 'cockpit';
     this.light = new CabinLight(model, sky);
-    this.light.gain.value = 2.6;
+    this.light.gain.value = DAY_GAIN;
+    this.light.sunGain = SUN_GAIN;
     this.screens = new Screens(highway, anisotropy);
     this.lamps = new DataTexture(new Uint8Array(16 * 16 * 4), 16, 16, RGBAFormat, UnsignedByteType);
     this.lamps.minFilter = this.lamps.magFilter = NearestFilter;
@@ -160,6 +168,21 @@ export class CockpitView {
     this.hands = new HandsView(hands, this.materials.get('glove', true), this.materials.get('sleeve', true), this.materials.get('snap', true));
     this.root.add(this.hands.root);
     for (const name of ['speed', 'tach', 'boost', 'fuel', 'oil', 'pressure', 'water'] as const) this.pointers.push([name, find(`needle_${name}`)]);
+  }
+
+  /** Turns the dials' own light on for the night, and shows the cabin the sky it is under. */
+  setNight(night: boolean, sky: Texture): void {
+    const { light, materials } = this;
+    light.setSky(sky);
+    light.gain.value = night ? NIGHT_GAIN : DAY_GAIN;
+    light.sunGain = night ? LAMP_GAIN : SUN_GAIN;
+    materials.backlight.value = night ? 0.2 : 0.55;
+    materials.screens.value = night ? 0.13 : 1;
+    materials.strip.value.setRGB(1, 0.5, 0.2).multiplyScalar(night ? 0.55 : 0);
+    // What those lights throw on the cabin around them, helped a little: eyes adapt to the dark, film does not.
+    light.glow[0].value.setRGB(1, 0.84, 0.6).multiplyScalar(night ? 0.75 : 0);
+    light.glow[1].value.setRGB(1, 0.8, 0.66).multiplyScalar(night ? 0.8 : 0);
+    light.glow[2].value.setRGB(1, 0.5, 0.2).multiplyScalar(night ? 7 : 0);
   }
 
   /** Moves needles, screens and lamps on by `dt` seconds. */

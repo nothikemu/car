@@ -2,6 +2,7 @@ import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { abs, attribute, clamp, exp, float, floor, fract, fwidth, max, mix, mod, smoothstep, texture, uv, varying, vec2, vec3 } from 'three/tsl';
 import { LANES, LANE_WIDTH, ROAD_LEFT, ROAD_RIGHT } from '../../world/highway';
 import type { Assets } from '../assets';
+import type { NightLights } from '../night';
 import { flatGroundNormal, groundPosition, sampleDetail, turnedGroundPosition } from './surface';
 
 type Float = Node<'float'>;
@@ -33,7 +34,7 @@ function dashes(along: Float, size: Float): Float {
 }
 
 /** Worn asphalt with painted lines. Texture coordinates are meters: across the road, and along the current piece. */
-export function createRoadMaterial(assets: Assets): MeshStandardNodeMaterial {
+export function createRoadMaterial(assets: Assets, night: NightLights): MeshStandardNodeMaterial {
   const lateral = uv().x;
   const along = uv().y;
   const footprint = max(fwidth(uv()), 1e-4);
@@ -79,14 +80,17 @@ export function createRoadMaterial(assets: Assets): MeshStandardNodeMaterial {
   const right = roadRight();
   const material = new MeshStandardNodeMaterial();
   material.name = 'road';
-  material.colorNode = mix(pavement, paintColor.mul(grime), paint);
+  const surface = mix(pavement, paintColor.mul(grime), paint).toVar();
+  material.colorNode = surface;
+  // Glass beads in the paint throw headlights back to the driver.
+  material.emissiveNode = night.shine(surface, { gloss: 1, toCar: mix(float(0.28), float(0.75), paint) });
   material.roughnessNode = mix(roughness.sub(tracks.mul(0.07)).sub(drips.mul(0.1)), float(0.58), paint.mul(0.8));
   material.normalNode = flatGroundNormal(slope.mul(paint.mul(0.6).oneMinus()), right, aheadOf(right));
   return material;
 }
 
 /** Gravel that thins out into the grass beside the pavement. */
-export function createVergeMaterial(assets: Assets, width: number): MeshStandardNodeMaterial {
+export function createVergeMaterial(assets: Assets, width: number, night: NightLights): MeshStandardNodeMaterial {
   const lateral = uv().x;
   const fromEdge = max(lateral.sub(ROAD_RIGHT), float(ROAD_LEFT).sub(lateral));
   const color = texture(assets.asphaltColor, uv().div(1.2)).rgb;
@@ -96,7 +100,9 @@ export function createVergeMaterial(assets: Assets, width: number): MeshStandard
   const right = roadRight();
   const material = new MeshStandardNodeMaterial({ transparent: true, depthWrite: false });
   material.name = 'verge';
-  material.colorNode = color.mul(vec3(1.75, 1.5, 1.2));
+  const surface = color.mul(vec3(1.75, 1.5, 1.2)).toVar();
+  material.colorNode = surface;
+  material.emissiveNode = night.shine(surface, { toCar: 0.4 });
   material.roughnessNode = roughness.mul(0.5).add(0.5);
   material.normalNode = flatGroundNormal(slope.mul(1.6), right, aheadOf(right));
   material.opacityNode = smoothstep(width * 0.95, width * 0.25, fromEdge.add(ragged.mul(width * 0.55)));

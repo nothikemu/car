@@ -1,6 +1,6 @@
 //! Light for things that move, and a picture of the cabin for shiny surfaces to reflect.
 
-use crate::light::{bases, Light, Response, World, DRIVER, SHELL};
+use crate::light::{bases, sparkle, sparks, Light, Response, World, DRIVER, SHELL};
 use crate::math::*;
 use crate::mesh::Model;
 
@@ -52,15 +52,13 @@ fn look(model: &Model, world: &World, light: &Light, bases: &[usize], start: V3,
             glow[c] += luminance(part.albedo) * p * light.glow[*corner][c];
         }
     }
-    if let Some(lamp) = part.glow {
-        glow[lamp] += 1.0;
-    }
     Some((out, glow, false, hit.distance))
 }
 
 pub fn grid(model: &Model, world: &World, light: &Light, rays: usize) -> Grid {
     let bases = bases(model);
     let directions = sphere(rays);
+    let lamps = sparks(model);
     let step: V3 = std::array::from_fn(|k| (GRID_MAX[k] - GRID_MIN[k]) / (GRID_SIZE[k] - 1) as f32);
     let [nx, ny, nz] = GRID_SIZE;
     let mut points = vec![Probe::default(); nx * ny * nz];
@@ -69,6 +67,7 @@ pub fn grid(model: &Model, world: &World, light: &Light, rays: usize) -> Grid {
         let at: V3 = std::array::from_fn(|k| GRID_MIN[k] + step[k] * cell[k] as f32);
         let mut p = Probe::default();
         let mut buried = 0;
+        p.glow = sparkle(world, &lamps, at, None, 1);
         let share = 1.0 / rays as f32;
         for w in &directions {
             match look(model, world, light, &bases, at, *w) {

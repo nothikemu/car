@@ -80,8 +80,6 @@ const SHADOW_TAPS = 12;
 const GLASS = 0.8;
 /** Glints are cut to this, like those outside, see world/sky.ts. */
 const BRIGHTEST = 9;
-/** Direct sun needs less help than the shade around it, or black leather turns gray in it. */
-const SUN_GAIN = 0.62;
 
 /**
  * Light inside the car.
@@ -96,6 +94,8 @@ export class CabinLight {
 
   /** Light on the cabin compared to the view outside. A camera set for the road shows the cabin too dark; eyes do not. */
   readonly gain = uniform(1);
+  /** The same for the one light that shines straight in. */
+  sunGain = 1.6;
   /** Light from the lit dials, the screen and the strips. */
   /** Where the hands hold the rim, as angles in its own frame, and how firmly: right, then left. */
   readonly grips = uniform(new Vector4(0, 0, Math.PI, 0));
@@ -154,13 +154,13 @@ export class CabinLight {
   update(car: Object3D, toward: Vector3, light: Color): void {
     this.worldToCar.value.copy(car.matrixWorld).invert();
     this.sunToward.value.copy(toward).transformDirection(this.worldToCar.value);
-    this.sunLight.value.copy(light).multiplyScalar(GLASS * this.gain.value);
+    this.sunLight.value.copy(light).multiplyScalar(GLASS * Math.max(this.sunGain, this.gain.value));
     this.sunInWorld.value.copy(toward);
     this.sunOutside.value.copy(light);
 
     const { sun } = this;
     sun.color.copy(light);
-    sun.intensity = GLASS * this.gain.value * SUN_GAIN;
+    sun.intensity = GLASS * this.sunGain;
     sun.target.position.copy(SHADOW_CENTER).applyMatrix4(car.matrixWorld);
     sun.position.copy(toward).multiplyScalar(3).add(sun.target.position);
     sun.target.updateMatrixWorld();
@@ -208,10 +208,7 @@ export class CabinLight {
   /** Light arriving from all around at a fixed point, with the bake's detail. In units of brightness, not yet times pi. */
   bakedLight(): Vec3Node {
     const { brightest } = this.model;
-    const sky = attribute<'vec4'>('sky', 'vec4');
-    const from = attribute<'vec4'>('skyFrom', 'vec4');
-    const bounce = attribute<'vec4'>('bounce', 'vec4');
-    const toward = attribute<'vec4'>('bounceToward', 'vec4');
+    const [sky, from, bounce, toward] = LIGHT_ATTRIBUTES.map(stored) as [Node<'vec4'>, Node<'vec4'>, Node<'vec4'>, Node<'vec4'>];
 
     const direction = from.xyz.mul(2).sub(1).toVar();
     const focus = direction.length().clamp(0.001, 1);
@@ -322,7 +319,7 @@ class CabinLightNode extends LightingNode {
     const { light, moving, held } = this;
     const { material } = builder as unknown as { material: MeshPhysicalNodeMaterial & { useAnisotropy?: boolean } };
     const context = builder.context as { irradiance: Vec3Node; radiance: Vec3Node; lightingModel: { clearcoatRadiance?: Vec3Node } };
-    const sky = attribute<'vec4'>('sky', 'vec4');
+    const sky = stored('sky');
     const covered = held ? light.underHands().toVar() : float(1);
 
     if (moving) {
@@ -343,6 +340,17 @@ class CabinLightNode extends LightingNode {
     context.lightingModel.clearcoatRadiance?.addAssign(mirrored(clearcoatNormalView as Vec3Node, clearcoatRoughness as FloatNode));
     return null;
   }
+}
+
+/** Names of the light bytes each point carries, see model.ts. */
+export const LIGHT_ATTRIBUTES = ['sky', 'skyFrom', 'bounce', 'bounceToward'] as const;
+
+/**
+ * Reads one of them. On triangles smaller than a pixel, such as stitches, the graphics card reads past their corners,
+ * and values outside the stored range would light up as white specks.
+ */
+function stored(name: (typeof LIGHT_ATTRIBUTES)[number]): Node<'vec4'> {
+  return clamp(attribute<'vec4'>(name, 'vec4'), 0, 1);
 }
 
 /** Shadow edges blurred over a small disc, turned per pixel so the steps between samples do not show. */

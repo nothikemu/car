@@ -101,10 +101,78 @@ pub fn sight(model: &mut Model, world: &World) {
     }
 }
 
+/// A small piece of something that shines by itself.
+pub struct Spark {
+    at: V3,
+    normal: V3,
+    area: f32,
+    lamp: usize,
+}
+
+/// Dials, screens and light strips as many small pieces, spread evenly over their surfaces. They are far too thin and
+/// small to be found by rays sent out in fixed directions, so every point looks at them one by one instead.
+pub fn sparks(model: &Model) -> Vec<Spark> {
+    const COUNTS: [usize; 3] = [66, 28, 150];
+    let mut out = vec![];
+    for (lamp, count) in COUNTS.iter().enumerate() {
+        let mut pieces = vec![];
+        let mut total = 0.0;
+        for part in model.parts.iter().filter(|p| p.glow == Some(lamp)) {
+            for t in &part.triangles {
+                let [a, b, c] = t.map(|v| part.position[v as usize]);
+                let normal = cross(sub(b, a), sub(c, a));
+                let area = length(normal) / 2.0;
+                if area > 1e-10 {
+                    total += area;
+                    pieces.push((total, a, b, c, unit(normal)));
+                }
+            }
+        }
+        for i in 0..*count {
+            let goal = (i as f32 + 0.5) / *count as f32 * total;
+            let (_, a, b, c, normal) = pieces[pieces.partition_point(|p| p.0 < goal).min(pieces.len() - 1)];
+            let (mut u, mut v) = ((i as f32 * 0.7548777).fract(), (i as f32 * 0.5698403).fract());
+            if u + v > 1.0 {
+                (u, v) = (1.0 - u, 1.0 - v);
+            }
+            let at = add(add(scale(a, 1.0 - u - v), scale(b, u)), scale(c, v));
+            out.push(Spark { at, normal, area: total / *count as f32, lamp });
+        }
+    }
+    out
+}
+
+/// Share of a point's view that each lamp fills, seen from a surface with this normal, or from all around without one.
+pub fn sparkle(world: &World, sparks: &[Spark], at: V3, normal: Option<V3>, every: usize) -> [f32; 3] {
+    let mut out = [0.0; 3];
+    for s in sparks.iter().step_by(every) {
+        let to = sub(s.at, at);
+        let far = dot(to, to);
+        let toward = scale(to, 1.0 / far.sqrt().max(1e-6));
+        // Thin tubes shine all around, faces mostly forward.
+        let shining = if s.lamp == 2 { 0.7 } else { -dot(toward, s.normal) };
+        let facing = normal.map_or(0.25, |n| dot(n, toward));
+        if shining <= 0.0 || facing <= 0.0 {
+            continue;
+        }
+        // Up close a piece is not a point. Spreading it out keeps bright dots from forming along a strip.
+        let share = every as f32 * s.area * shining * facing / (std::f32::consts::PI * (far + s.area * 3.0));
+        if share < 2e-6 {
+            continue;
+        }
+        let reach = far.sqrt() - 0.004;
+        if reach <= 0.0 || world.bvh.trace(at, toward, reach).is_none() {
+            out[s.lamp] += share;
+        }
+    }
+    out
+}
+
 pub fn solve(model: &Model, world: &World, rays: usize, bounces: usize) -> Light {
     let bases = bases(model);
     let owner: Vec<(usize, usize)> = model.parts.iter().enumerate().flat_map(|(k, p)| (0..p.position.len()).map(move |i| (k, i))).collect();
     let directions = sphere(rays);
+    let lamps = sparks(model);
     let weight = 4.0 / rays as f32; // 4 pi of sphere, times 1/pi for a matte surface
 
     // Whole neighborhoods look in the same direction at once: their rays run through the same parts of the tree.
@@ -145,9 +213,6 @@ pub fn solve(model: &Model, world: &World, rays: usize, bounces: usize) -> Light
                             continue;
                         }
                         let other = &model.parts[target.part as usize];
-                        if let Some(lamp) = other.glow {
-                            f.glow[lamp] += share;
-                        }
                         let base = bases[target.part as usize] as u32;
                         f.landings.push(Landing {
                             corners: other.triangles[target.triangle as usize].map(|v| v + base),
@@ -160,8 +225,17 @@ pub fn solve(model: &Model, world: &World, rays: usize, bounces: usize) -> Light
                 }
             }
         }
-        for f in &mut out {
+        for (f, (k, i)) in out.iter_mut().zip(members) {
             f.open /= f.all.max(1e-6);
+            if bounces > 0 {
+                let part = &model.parts[*k];
+                let start = add(part.position[*i], scale(part.normal[*i], LIFT));
+                f.glow = sparkle(world, &lamps, start, Some(part.normal[*i]), if f.coarse { 5 } else { 1 });
+                // The lamps themselves are not lit by each other worth mentioning.
+                if part.glow.is_some() {
+                    f.glow = [0.0; 3];
+                }
+            }
         }
         out
     });
