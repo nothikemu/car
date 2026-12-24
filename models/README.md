@@ -36,7 +36,7 @@ That runs three steps, in about two minutes:
 
 1. `models/cockpit/build.py` models the cabin in Blender from plain code: panels with rolled and sewn edges, turned
    parts, plates and stitches. Each file covers one part of the car, on top of the tools in `kit.py`.
-2. `models/bake` works out how light travels inside it. For each of about 500,000 points it finds how much sky the point
+2. `models/bake` works out how light travels inside it. For each of about 570,000 points it finds how much sky the point
    sees and from which side, what reaches it after bouncing off leather and carpet, and how strongly dials, screen and
    light strips shine on it. The game multiplies that by the sky and sun of the moment, so one bake serves day and night.
 3. It packs everything into `models/cockpit.bin`, a gzip file with a JSON header.

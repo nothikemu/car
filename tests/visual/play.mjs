@@ -13,6 +13,21 @@ import { openGame, out } from './browser.mjs';
 
 const step = (text) => console.log(`ok  ${text}`);
 
+/** Average brightness, 0 to 255, of a part of the page as it looks right now. */
+async function brightness(page, x, y, width, height) {
+  const picture = (await page.screenshot({ timeout: 100000 })).toString('base64');
+  return page.evaluate(
+    async ([picture, ...box]) => {
+      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${picture}`)).blob());
+      const pen = new OffscreenCanvas(image.width, image.height).getContext('2d');
+      pen.drawImage(image, 0, 0);
+      const { data } = pen.getImageData(...box);
+      return data.reduce((sum, value, i) => (i % 4 < 3 ? sum + value : sum), 0) / (data.length * 0.75);
+    },
+    [picture, x, y, width, height],
+  );
+}
+
 async function drive(page, url) {
   const state = () => page.evaluate(() => JSON.parse(JSON.stringify(drivingSim.state)));
   /** Waits until the car's state satisfies a condition, written as page code. */
@@ -33,6 +48,12 @@ async function drive(page, url) {
   await page.keyboard.press('KeyC');
   assert.equal((await page.evaluate(() => drivingSim.seen())).inside, false);
   step('C goes outside');
+
+  await page.waitForTimeout(3000);
+  // Just above the horizon, right of the road: far hills, nearly as light as the sky behind them. Without haze about 60.
+  const hills = await brightness(page, 340, 105, 130, 9);
+  assert.ok(hills > 110, `the distance is too dark: ${hills.toFixed(0)}`);
+  step(`distant hills fade into the haze (${hills.toFixed(0)} of 255)`);
 
   await page.keyboard.down('KeyW');
   await until('s.speed > 8');

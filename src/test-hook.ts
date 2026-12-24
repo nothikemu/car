@@ -5,6 +5,7 @@ import type { Graphics } from './render/renderer';
 import type { GameScene } from './render/scene';
 import type { DriverInputs } from './sim/driver-inputs';
 import type { Drive } from './core/drive';
+import { nextFrame } from './core/next-frame';
 
 /** Lets automated checks put the car somewhere, run it, and take a picture. Used by tests/visual/capture.mjs. */
 export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCamera, driver: DriverCamera, scene: GameScene) {
@@ -49,11 +50,11 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
       const { width, height } = renderer.getDrawingBufferSize(new Vector2());
       const target = new RenderTarget(width, height, { type: UnsignedByteType, depthBuffer: false });
       if (inside) {
-        // Shaders compile in the background and things stay invisible until theirs is ready.
+        // The mirrors borrow the main view's shadows, so that has to be drawn once before them. And three.js draws the
+        // main view once per browser frame at most, so the picture that shows the mirrors must wait for the next one.
         scene.render(drive.state, driver, target);
         scene.drawMirrors(driver);
-        await new Promise((resolve) => setTimeout(resolve, 60));
-        scene.drawMirrors(driver);
+        await nextFrame();
       }
       scene.render(drive.state, inside ? driver : view, target);
       const { drawCalls, triangles } = renderer.info.render;

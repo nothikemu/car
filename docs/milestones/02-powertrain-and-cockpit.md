@@ -24,7 +24,7 @@ someone at a real screen can make: this was built on a machine without a graphic
 
 - **The cabin.** Stitched leather with gathered seams, suede, twill carbon, brushed metal, piano black, an open gear gate,
   knurled knobs, seats, belts, visors, wipers, and a driver with legs. All modelled in code.
-- **Light.** How sky, sun, dials and light strips reach 550,000 points of the cabin is worked out ahead of time, with five
+- **Light.** How sky, sun, dials and light strips reach 570,000 points of the cabin is worked out ahead of time, with five
   bounces, so tan leather warms what is near it. Direct sun and street lamps are live, with soft shadows that move as the
   car turns.
 - **Reflections.** Metal, gloss, screens and glass mirror the cabin, and the sky where there is a window.
@@ -81,9 +81,9 @@ See the [README](../../README.md): `npm install`, then `npm run dev`. All keys a
 | Speeds at 7,500 rpm in gears 1 to 5 | 62, 89, 119, 151, 187 mph | Same, by gearing |
 | Automatic upshifts at full throttle | 7,200 to 7,500 rpm | 7,410 rpm |
 | Top speed | about 205 mph | 207 mph |
-| Automated tests | | TESTS, all passing |
+| Automated tests | | 246, all passing |
 | Physics, camera, needles and hands, per frame | | under 0.1 ms of the 16.7 ms available |
 | Drawn per frame from the driver's seat | | About 1.9 million triangles in 420 draw calls, shadows and mirror included |
-| Download | | DOWNLOAD |
+| Download | | About 20 MB, half of it the cockpit with its light |
 | WebGPU against WebGL2 | | Same picture |
 | Frame rate on a real graphics card | 60 fps | **Not measured** |

@@ -169,8 +169,8 @@ class Hand {
         if (w === 0) continue;
         const j = glove.joint[k]!;
         const r = j * 9;
-        const from = rest[j]!;
-        const [dx, dy, dz] = [vx - from[0], vy - from[1], vz - from[2]];
+        const pivot = rest[j]!;
+        const [dx, dy, dz] = [vx - pivot[0], vy - pivot[1], vz - pivot[2]];
         px += w * (turns[r]! * dx + turns[r + 1]! * dy + turns[r + 2]! * dz + places[j * 3]!);
         py += w * (turns[r + 3]! * dx + turns[r + 4]! * dy + turns[r + 5]! * dz + places[j * 3 + 1]!);
         pz += w * (turns[r + 6]! * dx + turns[r + 7]! * dy + turns[r + 8]! * dz + places[j * 3 + 2]!);

@@ -2,6 +2,7 @@ import '@fontsource-variable/overpass';
 import { GPUTimer } from 'three/webgpu';
 import { coupe } from '../cars/coupe';
 import { Drive } from './core/drive';
+import { nextFrame } from './core/next-frame';
 import { DriverControls } from './input/driver-controls';
 import { Keyboard } from './input/keyboard';
 import { SHIFT_MODES } from './sim/gearbox';
@@ -64,36 +65,38 @@ async function start(): Promise<void> {
   const controls = new DriverControls(coupe);
   keyboard.onPress('Backquote', () => overlay.toggle());
   keyboard.onPress('Escape', stopBenchmark);
-  keyboard.onPress('KeyR', () => {
-    if (benchmark.running) return;
+  /** Keys that would spoil a measurement are dead while one runs. */
+  const onPress = (code: string, action: () => void) => keyboard.onPress(code, () => void (benchmark.running || action()));
+  onPress('KeyR', () => {
     drive.backToRoad();
     view.snap(drive.state);
     driver.snap();
   });
-  keyboard.onPress('KeyC', () => (inside = !inside));
+  onPress('KeyC', () => (inside = !inside));
   let [night, headlights] = [false, true];
-  keyboard.onPress('KeyT', () => scene.setNight((night = !night)));
-  keyboard.onPress('KeyH', () => scene.setHeadlights((headlights = !headlights)));
+  const setNight = (yes: boolean) => scene.setNight((night = yes));
+  onPress('KeyT', () => setNight(!night));
+  onPress('KeyH', () => scene.setHeadlights((headlights = !headlights)));
 
   const { vehicle } = drive;
-  keyboard.onPress('KeyE', () => vehicle.requestShift(1));
-  keyboard.onPress('KeyQ', () => vehicle.requestShift(-1));
-  keyboard.onPress('KeyM', () => vehicle.setMode(SHIFT_MODES[(SHIFT_MODES.indexOf(drive.state.mode) + 1) % SHIFT_MODES.length]!));
-  keyboard.onPress('KeyI', () => vehicle.toggleIgnition());
+  onPress('KeyE', () => vehicle.requestShift(1));
+  onPress('KeyQ', () => vehicle.requestShift(-1));
+  onPress('KeyM', () => vehicle.setMode(SHIFT_MODES[(SHIFT_MODES.indexOf(drive.state.mode) + 1) % SHIFT_MODES.length]!));
+  onPress('KeyI', () => vehicle.toggleIgnition());
   for (let gear = 0; gear <= 6; gear++) {
-    keyboard.onPress(`Digit${gear}`, () => {
+    onPress(`Digit${gear}`, () => {
       if (drive.state.mode !== 'automatic') vehicle.selectGear(gear);
     });
   }
 
   // Seat and view: up and down, closer and back, wider and narrower.
   const seat = (height: number, reach: number, fov: number) => () => driver.adjust({ height, reach, fov });
-  keyboard.onPress('PageUp', seat(0.01, 0, 0));
-  keyboard.onPress('PageDown', seat(-0.01, 0, 0));
-  keyboard.onPress('Home', seat(0, -0.02, 0));
-  keyboard.onPress('End', seat(0, 0.02, 0));
-  keyboard.onPress('Minus', seat(0, 0, 2));
-  keyboard.onPress('Equal', seat(0, 0, -2));
+  onPress('PageUp', seat(0.01, 0, 0));
+  onPress('PageDown', seat(-0.01, 0, 0));
+  onPress('Home', seat(0, -0.02, 0));
+  onPress('End', seat(0, 0.02, 0));
+  onPress('Minus', seat(0, 0, 2));
+  onPress('Equal', seat(0, 0, -2));
 
   canvas.addEventListener('pointerdown', (event) => canvas.setPointerCapture(event.pointerId));
   canvas.addEventListener('pointermove', (event) => {
@@ -116,7 +119,9 @@ async function start(): Promise<void> {
     drive.autopilot = { lane: BENCHMARK_LANE, speed: BENCHMARK_SPEED };
     view.snap(drive.state);
     benchmark.start();
-    // Always measured at full size, so that results can be compared.
+    // Always the same view, by day and at full size, so that results can be compared.
+    inside = true;
+    setNight(false);
     fit();
     progress.hidden = false;
     canvas.focus();
@@ -187,14 +192,15 @@ async function start(): Promise<void> {
     return;
   }
 
-  // Draw both views, and night, once before offering to drive, so the first moments are not spent compiling shaders.
+  // Draw everything once before offering to drive, so the first moments are not spent compiling shaders. Each view needs
+  // a browser frame of its own, or three.js skips it.
   driver.update(0, drive.state, { left: false, right: false });
   scene.advance(1, drive.state);
-  scene.setNight(true);
-  scene.render(drive.state, driver);
-  scene.setNight(false);
-  scene.render(drive.state, view);
-  scene.render(drive.state, driver);
+  for (const [dark, eyes] of [[false, view], [true, driver], [false, driver]] as const) {
+    scene.setNight(dark);
+    scene.render(drive.state, eyes);
+    await nextFrame();
+  }
   scene.drawMirrors(driver);
   overlay.toggle(true);
   startSign.ready(drive.highway.length);

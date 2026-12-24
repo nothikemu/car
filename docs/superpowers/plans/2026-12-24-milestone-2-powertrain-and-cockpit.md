@@ -95,4 +95,5 @@ The priority changed on the way: cockpit realism now comes before the night driv
 - [x] Glare, falloff, grain; adaptive resolution
 - [x] Night: moon, stars, lamps, headlights, retro-reflection, dial and strip glow baked by aiming at the lamps
 - [x] Start sign, README, credits, models guide, design changes, report in `docs/milestones/02-powertrain-and-cockpit.md`
-- [ ] Final bake (`models/cockpit/make.sh 560`), all checks, private page
+- [x] Final bake (`models/cockpit/make.sh 560`), all checks
+- [ ] Private page

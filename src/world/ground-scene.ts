@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshStandardNodeMaterial } from 'three/webgpu';
+import { vec3 } from 'three/tsl';
 import type { Assets } from '../render/assets';
 import type { NightLights } from '../render/night';
 import { createGroundMaterial } from '../render/materials/ground';
@@ -118,5 +119,9 @@ function createRange({ radius, depth, height, seed, color }: { radius: number; d
   geometry.setAttribute('position', new BufferAttribute(positions, 3));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
-  return new Mesh(geometry, new MeshStandardNodeMaterial({ color, roughness: 1 }));
+  const material = new MeshStandardNodeMaterial({ roughness: 1 });
+  // As a shader node on purpose. three.js never refreshes still objects with a plain material, and these would keep
+  // the haze of the first time of day they were drawn in.
+  material.colorNode = vec3(color.r, color.g, color.b);
+  return new Mesh(geometry, material);
 }
