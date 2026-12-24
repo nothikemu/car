@@ -88,6 +88,6 @@ See the [README](../../README.md): `npm install`, then `npm run dev`. All keys a
 | Automated tests | | 249, all passing |
 | Physics, camera, needles and hands, per frame | | under 0.1 ms of the 16.7 ms available |
 | Drawn per frame from the driver's seat | | About 2.7 million triangles in 530 draw calls, shadows and mirror included |
-| Download | | About 20 MB, half of it the cockpit with its light |
+| Download | | About 22 MB, half of it the cockpit with its light |
 | WebGPU against WebGL2 | | Same picture |
 | Frame rate on a real graphics card | 60 fps | **Not measured** |
