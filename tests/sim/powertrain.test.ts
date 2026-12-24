@@ -296,6 +296,24 @@ describe('with a clutch pedal', () => {
     expect(car.state.running).toBe(true);
   });
 
+  test('taking over the clutch at a standstill finds neutral, so nothing stalls', () => {
+    const car = new Vehicle(coupe);
+    drive(car, 1, {});
+    expect(car.state.gear).toBe(1);
+    car.setMode('clutch');
+    drive(car, 2, {});
+    expect([car.state.gear, car.state.running]).toEqual([0, true]);
+  });
+
+  test('wanting to go starts a stalled engine, in neutral if the clutch is up', () => {
+    const car = manual(5);
+    car.stopEngine();
+    drive(car, 0.5, {});
+    car.startEngine();
+    drive(car, 1.5, { throttle: 0.1 });
+    expect([car.state.gear, car.state.running]).toEqual([0, true]);
+  });
+
   test('a careful release with some gas pulls away', () => {
     const car = manual();
     drive(car, 0.4, { clutch: 1 });

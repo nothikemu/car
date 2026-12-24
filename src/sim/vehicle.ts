@@ -89,7 +89,10 @@ export class Vehicle {
   }
 
   setMode(mode: ShiftMode): void {
-    this.gearbox.mode = mode;
+    const { gearbox, state } = this;
+    // Nobody takes over a clutch pedal at a standstill with the car in gear. It would stall at once.
+    if (mode === 'clutch' && gearbox.mode !== 'clutch' && Math.abs(state.speed) < 2) gearbox.put(0);
+    gearbox.mode = mode;
   }
 
   /** One gear up or down. */

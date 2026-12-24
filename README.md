@@ -27,25 +27,18 @@ npm run dev
 Then open the address it prints, usually http://localhost:5173. Any current Chrome, Edge, Firefox or Safari works. It uses
 WebGPU where the browser has it and WebGL2 otherwise.
 
+Four keys drive the car, or the arrow keys:
+
 | Key | Does |
 |---|---|
-| W or ↑ | Accelerate |
-| S or ↓ | Brake; hold at a stop to reverse |
-| A D or ← → | Steer |
-| E Q | Shift up, down |
-| M | Shift mode: automatic, paddles, gear lever, gear lever with your own clutch |
-| 1 to 6, 0 | Pick a gear, or neutral |
-| Shift | Clutch, in the last mode |
-| I | Engine on or off |
-| T | Night or day |
-| H | Headlights |
-| C | Inside or outside |
-| Z X, or drag | Look around |
-| PgUp PgDn Home End | Seat up, down, forward, back |
-| - = | Wider or narrower view |
-| R | Back to the nearest lane, with everything repaired |
-| ` | Show or hide the readout |
-| Esc | Stop the benchmark |
+| W, S | Go, brake; hold S at a stop to reverse |
+| A, D | Steer |
+| Drag with the mouse | Look around, all the way to the back |
+| Esc | Menu: time of day, view, gearbox, seat, readout, back to the road, benchmark |
+
+Some choices have a key of their own, for those who like them: C for the view, T for the time of day, R for back to the road,
+Z and X to look to the side. With a manual gearbox, picked in the menu, E shifts up and Q down, 1 to 6 and 0 pick a gear, and
+Shift is the clutch if you want to work that too. The engine starts by itself, also after a stall.
 
 For the quickest launch, hold W and S at a standstill, let the revs settle, and let go of S.
 
@@ -63,6 +56,7 @@ If the picture cannot keep up with a 60 Hz screen, it is drawn slightly smaller 
 | `npm run preview` | Serves that build |
 | `node tests/visual/capture.mjs` | Takes pictures of the build (needs Playwright) |
 | `node tests/visual/play.mjs` | Plays the build with real key presses (needs Playwright) |
+| `node tests/visual/film.mjs lock` | Films a movement as a strip of pictures (needs Playwright) |
 
 ```
 src/core/     fixed-step clock, driving session, frame statistics

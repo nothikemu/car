@@ -29,8 +29,10 @@ someone at a real screen can make: this was built on a machine without a graphic
   car turns.
 - **Reflections.** Metal, gloss, screens and glass mirror the cabin, and the sky where there is a window.
 - **Glass.** Dust and smears that flare against the sun, wiper arcs, a tint band and a dotted border.
-- **Hands.** Leather gloves fitted to the rim by a solver. They follow the wheel, take turns re-gripping in tight turns,
-  and reach for the lever when you shift by hand.
+- **Hands.** Leather gloves fitted to the rim by a solver. The wheel turns at the speed of a person. In a tight turn the hands
+  pull and push, one always holding, and when the wheel runs back it slides through loose fingers. Fingers pull the paddles.
+  The gearbox waits for the hand to reach the lever, so hand, lever and gears move together.
+- **Feet.** One for throttle and brake, one for the clutch and its rest. Pedals and knees move with them.
 - **The driver.** Look down or over a shoulder and there is a person: a jacket, jeans and a fastened seat belt. The clothes
   come from a cloth simulation, so they crease at the elbows and hips the way real ones do, and the sleeves bend and twist
   with the arms.
@@ -38,7 +40,10 @@ someone at a real screen can make: this was built on a machine without a graphic
   with gear, trip and tire pressures, and a screen with a moving map of the real road.
 - **Mirrors.** Three, live, drawn from the driver's eyes, so they shift as the head moves.
 - **Eyes.** The head sways with the forces, shivers with engine and road, turns into corners, and looks where you drag. It
-  turns on a neck, so near things shift against far ones.
+  turns on a neck, so near things shift against far ones, and all the way back, leaning between the seats.
+- **Start.** The dash sleeps until the engine starts. Then screens greet the driver, needles sweep, and the engine rocks the
+  car as it catches.
+- **Controls.** W A S D and the mouse. Everything else is in one menu, and the world stands still behind it.
 - **Night.** Moon and stars, street lamps with one dark stretch, headlights with a proper cutoff, paint and posts that
   throw light back, and lamps that sweep through the cabin one after another.
 - **Picture.** Lens glare, light falloff and film grain. On a slow graphics card the picture shrinks until it runs smoothly.
@@ -54,18 +59,19 @@ See the [README](../../README.md): `npm install`, then `npm run dev`. All keys a
 2. Hold W and S together, wait for about 3,800 rpm, let go of S. 60 mph should come in about 3 s.
 3. Watch the tach through the gears. It should reach about 7,400, drop with each shift, and never lag behind the sound of
    it in your head.
-4. Press M twice for the gear lever, then E and Q. The hand should let go of the wheel and work the lever.
-5. Press M once more for your own clutch. Pull away with Shift, W and 1. Let go too fast and it should stall; I restarts it.
-6. Hold A at walking pace to full lock. The hands should trade places without ever both letting go.
+4. Press Esc, pick **Lever**, then shift with E and Q. The hand should let go of the wheel and work the lever.
+5. Pick **Clutch** in the menu. Hold Shift, press 1, and let go of Shift gently while pressing W. Too fast and it should stall.
+6. Hold A at walking pace to full lock, then let go. The hands should trade places without ever both letting go, and let the
+   wheel slide back through their fingers.
 7. Press T on the main straight and drive to the far side of the loop, where the street lamps end.
-8. Look around with Z, X and the mouse. Say what breaks the illusion first.
+8. Drag the mouse to look around, all the way to the back. Say what breaks the illusion first.
 
 ## Known issues
 
-- **Feet do not move** on the pedals, the driver has no visible head, and the hand reaches the lever a moment after the gears have changed.
+- **The driver has no visible head,** only its shadow.
 - **Cornering is still a stand-in.** Grip is a fixed limit until Milestone 3.
 - Tire pressures are plausible numbers, not simulated. Climate buttons, toggles and stalks do nothing.
-- Traffic, sound, gamepad and settings do not exist yet.
+- Traffic, sound and gamepad do not exist yet, and the menu's choices are forgotten when the page closes.
 - At night only one street lamp at a time throws shadows in the cabin, and headlights throw none at all.
 
 ## What still looks fake
@@ -73,7 +79,7 @@ See the [README](../../README.md): `npm install`, then `npm run dev`. All keys a
 - **The world outside.** The cabin now shows it up: flat grass, bare horizon, no trees, buildings or cars.
 - **Reflections in metal and gloss** come from one picture of the cabin, taken without the wheel and the hands in it.
 - **Fingertips behind the rim** pass into the spokes a little. You have to look from the passenger's side to see it.
-- **The right hand and arm** move along simple arcs. A real driver's shoulder and wrist would work too.
+- **Hands on the move** keep a stiff wrist. Real ones bend and roll on the way.
 - **The moon** is about two and a half times its true size. That one is on purpose.
 
 ## Measured
