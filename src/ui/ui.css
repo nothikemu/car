@@ -102,37 +102,8 @@ body {
   gap: 5px;
 }
 
-.keys .wide {
-  grid-column: 1 / -1;
-}
-
 .keys span {
   margin-left: 5px;
-}
-
-details {
-  margin: 0 0 18px;
-}
-
-summary {
-  width: fit-content;
-  padding: 4px 0;
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
-summary:focus-visible {
-  outline: 3px solid var(--line);
-  outline-offset: 4px;
-}
-
-details .keys {
-  margin-top: 12px;
-}
-
-.sign details p {
-  margin: 0;
 }
 
 kbd {
@@ -160,6 +131,117 @@ kbd {
   .sign .touch {
     display: block;
   }
+}
+
+/* Menu */
+
+#menu h3 {
+  margin: 0 0 7px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+#menu h3 kbd {
+  margin-left: 6px;
+  font-size: 13px;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.pick {
+  display: flex;
+  border: 2px solid var(--line);
+  border-radius: 8px;
+}
+
+.pick label {
+  flex: 1 1 auto;
+  cursor: pointer;
+}
+
+.pick input {
+  position: absolute;
+  opacity: 0;
+}
+
+.pick span {
+  display: block;
+  padding: 9px 8px 7px;
+  border-radius: 5px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.pick label:hover span {
+  background: color-mix(in srgb, var(--line) 18%, var(--face));
+}
+
+.pick input:checked + span {
+  background: var(--line);
+  color: var(--face);
+}
+
+.pick input:focus-visible + span,
+.slides input:focus-visible,
+.check input:focus-visible {
+  outline: 3px solid var(--warning);
+  outline-offset: 3px;
+}
+
+/* As tall as its longest text, so the menu does not jump when the gearbox changes. */
+#menu .help {
+  min-height: 3em;
+  margin: 10px 0 8px;
+}
+
+.slides {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 10px 18px;
+  margin-bottom: 14px;
+}
+
+.slides input {
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--line);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 20px;
+  cursor: pointer;
+}
+
+.check input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--line);
+}
+
+#menu-button {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  min-height: 40px;
+  padding: 8px 16px 6px;
+  border: 0;
+  background: rgb(0 0 0 / 0.5);
+  color: var(--paint);
+}
+
+#menu-button:hover {
+  background: rgb(0 0 0 / 0.72);
 }
 
 /* Buttons */

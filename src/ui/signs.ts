@@ -79,7 +79,7 @@ export class ResultSign {
       Object.assign(element('dd', where), { className: 'wide' }),
     );
 
-    this.text = [`Milestone 1 benchmark: ${title}`, ...rows.map(([name, value]) => `${name}: ${value}`), where].join('\n');
+    this.text = [`Driving sim benchmark, from the driver's seat: ${title}`, ...rows.map(([name, value]) => `${name}: ${value}`), where].join('\n');
     this.copy.textContent = 'Copy result';
     this.sign.hidden = false;
     byId('resume').focus({ preventScroll: true });

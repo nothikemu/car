@@ -38,15 +38,16 @@ async function drive(page, url) {
   await page.locator('#drive:not([disabled])').waitFor({ timeout: 60000 });
   assert.equal(await page.evaluate(() => document.activeElement.id), 'drive');
   assert.match(await page.locator('#start h1').innerText(), /8\.5 mi/);
-  step('loads, and the start button has the focus');
+  assert.equal((await state()).running, false);
+  step('loads with the engine off, and the start button has the focus');
 
   await page.keyboard.press('Space');
   await page.locator('#start').waitFor({ state: 'hidden', timeout: 5000 });
-  assert.match(await page.locator('#figures').innerText(), /fps[\s\S]*Web(GPU|GL2)[\s\S]*mph[\s\S]*rpm/);
-  step('Space presses the button, and the readout shows fps, speed and backend');
+  await until('s.running && s.rpm > 600');
+  step('Space presses the button, and the engine starts by itself');
 
   await page.keyboard.press('KeyC');
-  assert.equal((await page.evaluate(() => drivingSim.seen())).inside, false);
+  assert.equal(await page.evaluate(() => drivingSim.settings.inside), false);
   step('C goes outside');
 
   await page.waitForTimeout(3000);
@@ -84,26 +85,32 @@ async function drive(page, url) {
   await until('Math.abs(s.speed) < 0.01 && Math.abs(s.orientation.y) < 1e-4');
   step('R returns the car to its lane, stopped');
 
-  await page.keyboard.press('Backquote');
-  assert.equal(await page.locator('#readout').isVisible(), false);
-  await page.keyboard.press('Backquote');
+  await page.keyboard.press('Escape');
+  await page.locator('#menu').waitFor({ state: 'visible' });
+  const { rpm, position } = await state();
+  await page.keyboard.down('KeyW');
+  await page.waitForTimeout(3000);
+  await page.keyboard.up('KeyW');
+  const later = await state();
+  assert.deepEqual([later.rpm, later.position], [rpm, position]);
+  step('Esc opens the menu, and the world stands still behind it');
+
+  await page.locator('#show-readout').check();
+  await page.keyboard.press('Escape');
+  await page.locator('#menu').waitFor({ state: 'hidden' });
+  await page.waitForFunction(() => /fps[\s\S]*Web(GPU|GL2)[\s\S]*mph[\s\S]*rpm/.test(document.querySelector('#figures').textContent), null, { timeout: 60000 });
   assert.equal(await page.locator('#readout').isVisible(), true);
-  step('the backquote key hides and shows the readout');
+  step('the menu shows the readout, and Esc closes it again');
 }
 
 async function cockpit(page, url) {
-  const seen = () => page.evaluate(() => drivingSim.seen());
+  const settings = () => page.evaluate(() => JSON.parse(JSON.stringify(drivingSim.settings)));
   const until = (condition) => page.waitForFunction(condition, null, { timeout: 100000 });
   await page.goto(url);
   await page.locator('#drive:not([disabled])').click({ timeout: 100000 });
-  assert.equal((await seen()).inside, true);
-  step('starts in the driver’s seat');
-
-  await page.keyboard.press('KeyT');
-  assert.equal((await seen()).night, true);
-  await page.keyboard.press('KeyH');
-  assert.equal((await seen()).headlights, false);
-  step('T brings the night, H switches the headlights');
+  assert.equal((await settings()).inside, true);
+  await until('drivingSim.state.running');
+  step('starts in the driver’s seat, and starts the engine');
 
   await page.mouse.move(240, 60);
   await page.mouse.down();
@@ -112,18 +119,27 @@ async function cockpit(page, url) {
   await page.mouse.up();
   step('dragging looks around');
 
-  await page.keyboard.press('KeyM');
-  await page.keyboard.press('KeyM');
+  await page.locator('#menu-button').click();
+  await page.getByText('Night', { exact: true }).click();
+  await page.getByText('Lever', { exact: true }).click();
+  await page.locator('#seat-height').fill('0.03');
+  assert.match(await page.locator('#menu').innerText(), /E shifts up, Q down/);
+  assert.deepEqual(await settings(), { night: true, inside: true, gearbox: 'manual', seat: { height: 0.03, reach: 0, fov: 0 }, readout: false });
+  await page.getByText('Drive on').click();
+  await page.locator('#menu').waitFor({ state: 'hidden' });
+  step('the menu button opens the menu: night, gear lever and seat');
+
   await until("drivingSim.state.mode === 'manual'");
   await page.keyboard.press('Digit2');
   await until('drivingSim.state.gear === 2 || drivingSim.state.shift.to === 2');
+  await until('drivingSim.state.gear === 2');
   await page.keyboard.press('KeyQ');
-  await until('drivingSim.state.shift.to === 1 || drivingSim.state.gear === 1');
-  step('M picks the gear lever, 2 and Q choose gears');
+  await until('drivingSim.state.gear === 1');
+  step('2 and Q shift by hand');
 
-  await page.keyboard.press('KeyI');
-  await until('drivingSim.state.running === false');
-  step('I stops the engine');
+  await page.keyboard.press('KeyT');
+  assert.equal((await settings()).night, false);
+  step('T brings back the day');
 }
 
 async function benchmark(page, url) {

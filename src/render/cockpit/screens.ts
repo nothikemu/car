@@ -1,5 +1,5 @@
 import { CanvasTexture, SRGBColorSpace, type Texture } from 'three/webgpu';
-import { MILE, MPH, headingOf } from '../../core/math';
+import { MILE, MPH, headingOf, smoothstep } from '../../core/math';
 import type { VehicleState } from '../../sim/vehicle-state';
 import type { RoadPath } from '../../world/road-path';
 import { FONT, blank, drawSymbol, write } from './faces';
@@ -64,7 +64,14 @@ export class Screens {
     }
   }
 
-  update(dt: number, state: VehicleState): void {
+  /** `awake` is how long the dash has been on, in seconds. For the first moments the screens greet the driver. */
+  update(dt: number, state: VehicleState, awake: number): void {
+    if (awake < BOOT) {
+      drawBoot(this.mainPen, awake, () => this.drawMain(state));
+      drawBoot(this.roundPen, awake, () => drawRound(this.roundPen, state, gearName(state)));
+      this.main.needsUpdate = this.round.needsUpdate = true;
+      return;
+    }
     const gear = gearName(state);
     this.mainAge += dt;
     this.roundAge += dt;
@@ -231,6 +238,47 @@ export function gearName({ gear, mode, shift }: VehicleState): string {
   if (shown < 0) return 'R';
   if (shown === 0) return 'N';
   return mode === 'automatic' ? `D${shown}` : String(shown);
+}
+
+/** Seconds until the screens show what they are there for, and when they start to. */
+const BOOT = 1.8;
+const REVEAL = 1.35;
+
+/** The maker's sign draws itself, says hello on the big screen, and gives way to `reveal`. */
+function drawBoot(pen: Pen, awake: number, reveal: () => void): void {
+  const { width, height } = pen.canvas;
+  pen.setTransform(1, 0, 0, 1, 0, 0);
+  if (awake > REVEAL) {
+    reveal();
+    pen.setTransform(1, 0, 0, 1, 0, 0);
+    pen.fillStyle = `rgba(5,6,7,${1 - smoothstep(REVEAL, BOOT, awake)})`;
+    pen.fillRect(0, 0, width, height);
+    return;
+  }
+  pen.fillStyle = '#050607';
+  pen.fillRect(0, 0, width, height);
+  if (awake < 0) return;
+
+  const wide = width > height;
+  pen.translate(width / 2, wide ? 150 : height / 2);
+  pen.globalAlpha = 1 - smoothstep(REVEAL - 0.2, REVEAL, awake);
+  pen.strokeStyle = pen.fillStyle = IVORY;
+  pen.lineWidth = 8;
+  const around = smoothstep(0.1, 0.65, awake) * Math.PI * 2;
+  pen.beginPath();
+  pen.arc(0, 0, 74, -Math.PI / 2, -Math.PI / 2 + around);
+  pen.stroke();
+  const bar = 84 * smoothstep(0.45, 0.75, awake);
+  pen.fillRect(-bar / 2, -5, bar, 10);
+  if (wide) {
+    pen.globalAlpha *= smoothstep(0.6, 0.85, awake);
+    write(pen, greeting(new Date().getHours()), 0, 142, 44, IVORY, 0.5, 600);
+  }
+  pen.globalAlpha = 1;
+}
+
+export function greeting(hour: number): string {
+  return hour < 5 || hour >= 18 ? 'Good evening' : hour < 12 ? 'Good morning' : 'Good afternoon';
 }
 
 function drawRound(pen: Pen, state: VehicleState, gear: string): void {

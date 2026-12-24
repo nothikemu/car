@@ -27,6 +27,10 @@ const SCENES = {
   // From under the dash: throttle, brake, and a shift with the clutch.
   feet: { at: [1500, 2, 20], eye: [-0.36, 0.68, -0.1], look: [0.05, -0.45], mode: 'manual', keys: (t) => ({ forward: t < 0.35 || t > 0.95, back: t > 0.4 && t < 0.85 }), shifts: [1.05] },
   knees: { at: [1500, 2, 25], look: [0, -0.75], keys: (t) => ({ forward: t < 0.5, back: t > 0.6 && t < 1.2 }) },
+  // The driver's fingers on a paddle, from beside the wheel.
+  fingers: { at: [1500, 2, 25], eye: [-0.06, 0.98, 0.0], look: [0.62, -0.42], mode: 'paddles', keys: () => ({ forward: true }), shifts: [0.1] },
+  // The dash asleep, the starter, and the engine catching.
+  start: { at: [0, 2, 0], look: [-0.12, -0.24], asleep: true, starts: 0.2, keys: () => ({}) },
   around: { at: [1500, 2, 25], look: (t) => [-Math.PI * Math.min(t / 1.6, 1), -0.05], keys: () => ({}) },
 };
 
@@ -41,24 +45,30 @@ const { page, url, errors, close } = await openGame({ backend: 'webgl', width, h
 try {
   await page.goto(`${url}?hold&webgl`);
   await page.waitForFunction('window.drivingSim', null, { timeout: 90000 });
-  await page.evaluate(([[s, lane, speed], mode, eye]) => {
+  await page.evaluate(([[s, lane, speed], mode, eye, asleep]) => {
+    if (asleep) {
+      drivingSim.vehicle.stopEngine();
+      Object.assign(drivingSim.scene.cockpit, { awake: -1, looked: true });
+    }
     if (eye) Object.assign(drivingSim.driver.eye, { x: eye[0], y: eye[1], z: eye[2] });
     drivingSim.place(s, lane, speed);
     drivingSim.vehicle.setMode(mode ?? 'automatic');
     drivingSim.play(0.5, {});
-  }, [scene.at, scene.mode, scene.eye]);
+  }, [scene.at, scene.mode, scene.eye, scene.asleep]);
 
   const shots = [];
   for (let i = 0; i < frames; i++) {
     const t = i / Number(fps);
     const look = typeof scene.look === 'function' ? scene.look(t) : scene.look;
-    const shift = (scene.shifts ?? []).some((at) => at >= t && at < t + 1 / Number(fps));
+    const now = (at) => at >= t && at < t + 1 / Number(fps);
+    const shift = (scene.shifts ?? []).some(now);
     shots.push(
-      await page.evaluate(async ([keys, step, [yaw, pitch], shift]) => {
+      await page.evaluate(async ([keys, step, [yaw, pitch], shift, start]) => {
         const { driver, vehicle } = drivingSim;
         driver.look(0, 0);
         Object.assign(driver.drag, { yaw, pitch });
         if (shift) vehicle.requestShift(1);
+        if (start) vehicle.startEngine();
         drivingSim.play(step, keys);
         const { width, height, rows } = await drivingSim.snapshot();
         const canvas = Object.assign(document.createElement('canvas'), { width, height });
@@ -68,7 +78,7 @@ try {
         for (let p = 3; p < image.data.length; p += 4) image.data[p] = 255;
         pen.putImageData(image, 0, 0);
         return canvas.toDataURL('image/png');
-      }, [scene.keys(t), 1 / Number(fps), look, shift]),
+      }, [scene.keys(t), 1 / Number(fps), look, shift, scene.starts !== undefined && now(scene.starts)]),
     );
   }
 

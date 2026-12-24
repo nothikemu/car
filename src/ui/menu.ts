@@ -1,0 +1,85 @@
+import type { ShiftMode } from '../sim/gearbox';
+import { byId } from './dom';
+
+/** Everything the player can choose. The menu, the keys and the game all look at the same one. */
+export interface Settings {
+  night: boolean;
+  inside: boolean;
+  gearbox: ShiftMode;
+  /** Meters up and back from where the seat stands, and degrees wider than usual. */
+  seat: { height: number; reach: number; fov: number };
+  readout: boolean;
+}
+
+export const defaultSettings = (): Settings => ({ night: false, inside: true, gearbox: 'automatic', seat: { height: 0, reach: 0, fov: 0 }, readout: false });
+
+interface MenuActions {
+  /** A setting has changed. */
+  change(): void;
+  close(): void;
+  backToRoad(): void;
+  benchmark(): void;
+}
+
+/** The sign with all the choices that nobody needs while driving. Changes show behind it at once. */
+export class Menu {
+  private readonly sign = byId('menu');
+  private readonly seat = { height: byId<HTMLInputElement>('seat-height'), reach: byId<HTMLInputElement>('seat-reach'), fov: byId<HTMLInputElement>('seat-fov') };
+  private readonly readout = byId<HTMLInputElement>('show-readout');
+
+  constructor(
+    private readonly settings: Settings,
+    { change, close, backToRoad, benchmark }: MenuActions,
+  ) {
+    this.sign.addEventListener('input', () => {
+      this.read();
+      this.show();
+      change();
+    });
+    byId('menu-close').addEventListener('click', close);
+    byId('menu-road').addEventListener('click', backToRoad);
+    byId('menu-measure').addEventListener('click', benchmark);
+  }
+
+  get visible(): boolean {
+    return !this.sign.hidden;
+  }
+
+  open(): void {
+    this.show();
+    this.sign.hidden = false;
+    byId('menu-close').focus({ preventScroll: true });
+  }
+
+  hide(): void {
+    this.sign.hidden = true;
+  }
+
+  /** Brings the switches in line with the settings, which keys can change too. */
+  show(): void {
+    const { settings } = this;
+    this.pick('time', settings.night ? 'night' : 'day');
+    this.pick('view', settings.inside ? 'inside' : 'outside');
+    this.pick('gearbox', settings.gearbox);
+    for (const name of ['height', 'reach', 'fov'] as const) this.seat[name].value = String(settings.seat[name]);
+    this.readout.checked = settings.readout;
+    for (const help of this.sign.querySelectorAll<HTMLElement>('[data-gearbox]')) help.hidden = help.dataset.gearbox !== settings.gearbox;
+  }
+
+  private read(): void {
+    const { settings } = this;
+    settings.night = this.picked('time') === 'night';
+    settings.inside = this.picked('view') === 'inside';
+    settings.gearbox = this.picked('gearbox') as ShiftMode;
+    for (const name of ['height', 'reach', 'fov'] as const) settings.seat[name] = Number(this.seat[name].value);
+    settings.readout = this.readout.checked;
+  }
+
+  private pick(name: string, value: string): void {
+    this.sign.querySelector<HTMLInputElement>(`input[name="${name}"][value="${value}"]`)!.checked = true;
+  }
+
+  private picked(name: string): string {
+    return this.sign.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)!.value;
+  }
+}

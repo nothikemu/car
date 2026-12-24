@@ -5,7 +5,6 @@ import { Drive } from './core/drive';
 import { nextFrame } from './core/next-frame';
 import { DriverControls } from './input/driver-controls';
 import { Keyboard } from './input/keyboard';
-import { SHIFT_MODES } from './sim/gearbox';
 import { loadAssets } from './render/assets';
 import { ChaseCamera } from './render/chase-camera';
 import { DriverCamera } from './render/driver-camera';
@@ -15,6 +14,7 @@ import { GameScene } from './render/scene';
 import { Benchmark } from './ui/benchmark';
 import { DebugOverlay } from './ui/debug-overlay';
 import { byId } from './ui/dom';
+import { Menu, defaultSettings } from './ui/menu';
 import { ResultSign, StartSign, showTrouble } from './ui/signs';
 import { createTestHook } from './test-hook';
 import './ui/ui.css';
@@ -28,7 +28,8 @@ const BENCHMARK_LANE = 2;
 /** The longest frame the car, camera and controls react to. After a stall they carry on instead of catching up. */
 const LONGEST_FRAME = 0.1;
 
-const DRIVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'];
+const GO_KEYS = ['KeyW', 'ArrowUp'];
+const DRIVE_KEYS = [...GO_KEYS, 'KeyA', 'KeyS', 'KeyD', 'ArrowLeft', 'ArrowDown', 'ArrowRight'];
 
 async function start(): Promise<void> {
   const canvas = byId<HTMLCanvasElement>('view');
@@ -39,6 +40,8 @@ async function start(): Promise<void> {
   const overlay = new DebugOverlay();
   const benchmark = new Benchmark();
   const progress = byId('progress');
+  const menuButton = byId('menu-button');
+  const settings = defaultSettings();
 
   const graphics = await createGraphics(canvas, options.has('webgl'));
   const { renderer, backend } = graphics;
@@ -53,7 +56,7 @@ async function start(): Promise<void> {
   view.snap(drive.state);
   const scene = new GameScene(graphics, assets, drive.highway);
   const driver = new DriverCamera(scene.driverEye);
-  let inside = true;
+  const { vehicle } = drive;
   const gpuTimer = new GPUTimer(renderer);
 
   const picture = new PictureScale();
@@ -63,40 +66,61 @@ async function start(): Promise<void> {
 
   const keyboard = new Keyboard(window);
   const controls = new DriverControls(coupe);
-  keyboard.onPress('Backquote', () => overlay.toggle());
-  keyboard.onPress('Escape', stopBenchmark);
-  /** Keys that would spoil a measurement are dead while one runs. */
-  const onPress = (code: string, action: () => void) => keyboard.onPress(code, () => void (benchmark.running || action()));
-  onPress('KeyR', () => {
+  const menu = new Menu(settings, { change: apply, close: closeMenu, backToRoad, benchmark: startBenchmark });
+
+  /** Makes the game match the settings, whoever changed them. */
+  function apply(): void {
+    scene.setNight(settings.night);
+    vehicle.setMode(settings.gearbox);
+    driver.sit(settings.seat);
+    overlay.toggle(settings.readout);
+  }
+
+  function openMenu(): void {
+    if (benchmark.running || menu.visible) return;
+    startSign.hide();
+    resultSign.hide();
+    menuButton.hidden = true;
+    menu.open();
+  }
+
+  function closeMenu(): void {
+    menu.hide();
+    takeTheWheel();
+  }
+
+  function backToRoad(): void {
     drive.backToRoad();
     view.snap(drive.state);
     driver.snap();
-  });
-  onPress('KeyC', () => (inside = !inside));
-  let [night, headlights] = [false, true];
-  const setNight = (yes: boolean) => scene.setNight((night = yes));
-  onPress('KeyT', () => setNight(!night));
-  onPress('KeyH', () => scene.setHeadlights((headlights = !headlights)));
-
-  const { vehicle } = drive;
-  onPress('KeyE', () => vehicle.requestShift(1));
-  onPress('KeyQ', () => vehicle.requestShift(-1));
-  onPress('KeyM', () => vehicle.setMode(SHIFT_MODES[(SHIFT_MODES.indexOf(drive.state.mode) + 1) % SHIFT_MODES.length]!));
-  onPress('KeyI', () => vehicle.toggleIgnition());
-  for (let gear = 0; gear <= 6; gear++) {
-    onPress(`Digit${gear}`, () => {
-      if (drive.state.mode !== 'automatic') vehicle.selectGear(gear);
-    });
+    closeMenu();
   }
 
-  // Seat and view: up and down, closer and back, wider and narrower.
-  const seat = (height: number, reach: number, fov: number) => () => driver.adjust({ height, reach, fov });
-  onPress('PageUp', seat(0.01, 0, 0));
-  onPress('PageDown', seat(-0.01, 0, 0));
-  onPress('Home', seat(0, -0.02, 0));
-  onPress('End', seat(0, 0.02, 0));
-  onPress('Minus', seat(0, 0, 2));
-  onPress('Equal', seat(0, 0, -2));
+  keyboard.onPress('Escape', () => {
+    if (benchmark.running) stopBenchmark();
+    else if (menu.visible) closeMenu();
+    else openMenu();
+  });
+  menuButton.addEventListener('click', openMenu);
+
+  /** Keys for driving are dead while the menu is open, and while a measurement runs that they would spoil. */
+  const onPress = (code: string, action: () => void) => keyboard.onPress(code, () => void (benchmark.running || menu.visible || action()));
+  const flip = (name: 'night' | 'inside') => () => {
+    settings[name] = !settings[name];
+    apply();
+  };
+  onPress('KeyC', flip('inside'));
+  onPress('KeyT', flip('night'));
+  onPress('KeyR', backToRoad);
+  // Whoever wants to go wants the engine running.
+  for (const code of GO_KEYS) onPress(code, () => vehicle.startEngine());
+  onPress('KeyE', () => vehicle.requestShift(1));
+  onPress('KeyQ', () => vehicle.requestShift(-1));
+  for (let gear = 0; gear <= 6; gear++) {
+    onPress(`Digit${gear}`, () => {
+      if (settings.gearbox !== 'automatic') vehicle.selectGear(gear);
+    });
+  }
 
   canvas.addEventListener('pointerdown', (event) => canvas.setPointerCapture(event.pointerId));
   canvas.addEventListener('pointermove', (event) => {
@@ -108,20 +132,25 @@ async function start(): Promise<void> {
   function takeTheWheel(): void {
     startSign.hide();
     resultSign.hide();
+    menuButton.hidden = false;
     drive.autopilot = null;
+    vehicle.startEngine();
     canvas.focus();
   }
 
   function startBenchmark(): void {
     startSign.hide();
     resultSign.hide();
+    menu.hide();
+    menuButton.hidden = true;
+    vehicle.repair();
+    // Always the same view, by day and in automatic, so that results can be compared.
+    Object.assign(settings, { night: false, inside: true, gearbox: 'automatic', seat: defaultSettings().seat });
+    apply();
     drive.place(BENCHMARK_START, BENCHMARK_LANE, BENCHMARK_SPEED);
     drive.autopilot = { lane: BENCHMARK_LANE, speed: BENCHMARK_SPEED };
     view.snap(drive.state);
     benchmark.start();
-    // Always the same view, by day and at full size, so that results can be compared.
-    inside = true;
-    setNight(false);
     fit();
     progress.hidden = false;
     canvas.focus();
@@ -148,24 +177,27 @@ async function start(): Promise<void> {
 
     const signUp = startSign.visible || resultSign.visible;
     if (signUp && keyboard.isDown(...DRIVE_KEYS)) takeTheWheel();
+    // The world stands still behind the menu.
+    const passed = menu.visible ? 0 : seconds;
+    const down = (...codes: string[]) => !menu.visible && keyboard.isDown(...codes);
 
     const inputs = controls.update(
-      seconds,
+      passed,
       {
-        forward: keyboard.isDown('KeyW', 'ArrowUp'),
-        back: keyboard.isDown('KeyS', 'ArrowDown'),
-        left: keyboard.isDown('KeyA', 'ArrowLeft'),
-        right: keyboard.isDown('KeyD', 'ArrowRight'),
-        clutch: keyboard.isDown('ShiftLeft', 'ShiftRight'),
+        forward: down(...GO_KEYS),
+        back: down('KeyS', 'ArrowDown'),
+        left: down('KeyA', 'ArrowLeft'),
+        right: down('KeyD', 'ArrowRight'),
+        clutch: down('ShiftLeft', 'ShiftRight'),
       },
       drive.state.speed,
     );
-    drive.advance(seconds, inputs);
-    view.update(seconds, drive.state);
-    driver.update(seconds, drive.state, { left: keyboard.isDown('KeyZ'), right: keyboard.isDown('KeyX') });
-    scene.advance(seconds, drive.state);
+    drive.advance(passed, inputs);
+    view.update(passed, drive.state);
+    driver.update(passed, drive.state, { left: down('KeyZ'), right: down('KeyX') });
+    scene.advance(passed, drive.state);
 
-    const draw = () => scene.render(drive.state, inside ? driver : view);
+    const draw = () => scene.render(drive.state, settings.inside ? driver : view);
     if (overlay.visible || benchmark.running) {
       timeOnGpu(gpuTimer, draw, (ms) => {
         overlay.addGpuTime(ms);
@@ -173,7 +205,7 @@ async function start(): Promise<void> {
       });
     } else draw();
 
-    if (!benchmark.running && !signUp && picture.update(frameMs)) fit();
+    if (!benchmark.running && !signUp && !menu.visible && picture.update(frameMs)) fit();
     const size = drawnSize(renderer);
     overlay.update(frameMs, { car: drive.state, stepsPerFrame: drive.clock.stepsLastFrame, backend, ...size });
     const result = benchmark.update(frameMs);
@@ -192,6 +224,9 @@ async function start(): Promise<void> {
     return;
   }
 
+  // The car waits for its driver with the engine off.
+  vehicle.stopEngine();
+
   // Draw everything once before offering to drive, so the first moments are not spent compiling shaders. Each view needs
   // a browser frame of its own, or three.js skips it.
   driver.update(0, drive.state, { left: false, right: false });
@@ -202,11 +237,10 @@ async function start(): Promise<void> {
     await nextFrame();
   }
   scene.drawMirrors(driver);
-  overlay.toggle(true);
   startSign.ready(drive.highway.length);
   await renderer.setAnimationLoop(frame);
   // For looking under the hood from the browser's console, and for tests/visual/play.mjs.
-  Object.assign(window, { drivingSim: { state: drive.state, benchmark, driver, picture, seen: () => ({ inside, night, headlights }) } });
+  Object.assign(window, { drivingSim: { state: drive.state, benchmark, driver, picture, settings } });
 }
 
 start().catch((error: unknown) => {

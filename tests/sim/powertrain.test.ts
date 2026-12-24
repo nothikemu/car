@@ -291,7 +291,7 @@ describe('with a clutch pedal', () => {
     drive(car, 1.5, { clutch: 0, brake: 0.4 });
     expect(car.state.running).toBe(false);
     drive(car, 0.3, { clutch: 1 });
-    car.toggleIgnition();
+    car.startEngine();
     drive(car, 2, { clutch: 1 });
     expect(car.state.running).toBe(true);
   });
@@ -425,7 +425,7 @@ describe('staying sane', () => {
     for (let i = 0; i < 600; i++) {
       if (i % 40 === 0) car.setMode(modes[(i / 40) % 4]!);
       if (random() < 0.3) car.requestShift(random() < 0.6 ? 1 : -1);
-      if (random() < 0.05) car.toggleIgnition();
+      if (random() < 0.05) car.state.running ? car.stopEngine() : car.startEngine();
       drive(car, 1, { throttle: random(), brake: random() < 0.3 ? random() : 0, steer: random() * 2 - 1, clutch: random() < 0.3 ? random() : 0 });
     }
     const flat = JSON.stringify(car.state, (_k, v) => (typeof v === 'number' && !Number.isFinite(v) ? 'BAD' : v));

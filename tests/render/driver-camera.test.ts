@@ -65,8 +65,7 @@ describe('the driver camera', () => {
 
   test('remembers how the player sets the seat', () => {
     const camera = new DriverCamera(EYE);
-    camera.adjust({ height: 0.02, reach: -0.03, fov: 5 });
-    camera.adjust({ height: 1, reach: 0, fov: 0 });
+    camera.sit({ height: 1, reach: -0.03, fov: 5 });
     run(camera);
     expect(camera.position.y).toBeLessThanOrEqual(EYE.y + 0.05);
     expect(camera.position.z).toBeCloseTo(EYE.z - 0.03, 2);

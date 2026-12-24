@@ -92,6 +92,10 @@ export class CockpitView {
   /** Seconds since each paddle was last pulled. */
   private readonly pulled = { left: 10, right: 10 };
   private shifting = false;
+  private night = false;
+  /** Seconds since the dash came on, or -1 while it sleeps. */
+  private awake = -1;
+  private looked = false;
   /** The road, felt through the steering wheel. */
   private readonly kick = new Spring(30, 0.6);
   private readonly lamps: DataTexture;
@@ -208,25 +212,33 @@ export class CockpitView {
 
   /** Turns the dials' own light on for the night, and shows the cabin the sky it is under. */
   setNight(night: boolean, sky: Texture): void {
-    const { light, materials } = this;
-    light.setSky(sky);
-    light.gain.value = night ? NIGHT_GAIN : DAY_GAIN;
-    light.sunGain = night ? LAMP_GAIN : SUN_GAIN;
-    materials.backlight.value = night ? 0.2 : 0.55;
-    materials.screens.value = night ? 0.13 : 1;
-    materials.strip.value.setRGB(1, 0.5, 0.2).multiplyScalar(night ? 0.55 : 0);
+    this.night = night;
+    this.light.setSky(sky);
+    this.light.gain.value = night ? NIGHT_GAIN : DAY_GAIN;
+    this.light.sunGain = night ? LAMP_GAIN : SUN_GAIN;
+    this.shine();
+  }
+
+  /** Dials, screens and strips, as bright as the time of day asks for, once the dash has come on. */
+  private shine(): void {
+    const { light, materials, night, awake } = this;
+    const [dials, screens, strips] = [smoothstep(0, 0.25, awake), smoothstep(0.05, 0.2, awake), smoothstep(0.3, 1.2, awake)];
+    materials.backlight.value = dials * (night ? 0.2 : 0.55);
+    materials.screens.value = screens * (night ? 0.13 : 1);
+    materials.strip.value.setRGB(1, 0.5, 0.2).multiplyScalar(night ? strips * 0.55 : 0);
     // What those lights throw on the cabin around them, helped a little: eyes adapt to the dark, film does not.
-    light.glow[0].value.setRGB(1, 0.84, 0.6).multiplyScalar(night ? 0.75 : 0);
-    light.glow[1].value.setRGB(1, 0.8, 0.66).multiplyScalar(night ? 0.8 : 0);
-    light.glow[2].value.setRGB(1, 0.5, 0.2).multiplyScalar(night ? 7 : 0);
+    light.glow[0].value.setRGB(1, 0.84, 0.6).multiplyScalar(night ? dials * 0.75 : 0);
+    light.glow[1].value.setRGB(1, 0.8, 0.66).multiplyScalar(night ? screens * 0.8 : 0);
+    light.glow[2].value.setRGB(1, 0.5, 0.2).multiplyScalar(night ? strips * 7 : 0);
   }
 
   /** Moves needles, screens and lamps on by `dt` seconds. */
   advance(dt: number, state: VehicleState): void {
     this.time += dt;
+    this.wake(dt, state);
     this.needles.update(dt, state);
     for (const [name, pointer] of this.pointers) pointer.rotation.z = (-this.needles.angles[name] * Math.PI) / 180;
-    this.screens.update(dt, state);
+    this.screens.update(dt, state, this.awake);
     this.showLamps(state);
 
     const { shift, mode } = state;
@@ -241,6 +253,15 @@ export class CockpitView {
     this.moveHands(dt, state);
     this.feet.update(dt, state);
     this.late += dt;
+  }
+
+  /** The dash sleeps until the engine is first started. A car that is running when we first look has long been awake. */
+  private wake(dt: number, state: VehicleState): void {
+    const on = state.running || state.cranking;
+    if (this.awake >= 0) this.awake += dt;
+    else if (on) this.awake = this.looked ? 0 : 100;
+    this.looked = true;
+    this.shine();
   }
 
   /** Steers, and works the gear lever where the driver has to. */
@@ -299,7 +320,7 @@ export class CockpitView {
     const checking = state.cranking;
     const lit: Partial<Record<number, keyof typeof LAMP_COLORS>> = {};
     const show = (cell: number, on: boolean, color: keyof typeof LAMP_COLORS) => {
-      if (on || checking) lit[cell] = color;
+      if (this.awake >= 0 && (on || checking)) lit[cell] = color;
     };
     show(32, state.health < 0.85, 'amber');
     show(33, state.oilPressure < 0.7, 'red');

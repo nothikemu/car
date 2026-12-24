@@ -108,10 +108,15 @@ export class Vehicle {
     this.gearbox.select(gear, this.driving(this.lastInputs), asked);
   }
 
-  /** Switches the engine off, or turns the starter. */
-  toggleIgnition(): void {
-    if (this.engine.running || this.engine.cranking) this.engine.stop();
-    else if (this.heat.fuel > 0) this.engine.crank();
+  /** Turns the starter. With a clutch pedal the driver finds neutral first, or it would drag the car along. */
+  startEngine(): void {
+    if (this.engine.running || this.engine.cranking || this.heat.fuel === 0) return;
+    if (this.gearbox.mode === 'clutch' && this.lastInputs.clutch < 0.5) this.gearbox.put(0);
+    this.engine.crank();
+  }
+
+  stopEngine(): void {
+    this.engine.stop();
   }
 
   step(dt: number, inputs: DriverInputs): void {

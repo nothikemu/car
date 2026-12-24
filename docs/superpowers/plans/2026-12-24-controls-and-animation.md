@@ -30,6 +30,6 @@ arms and feet move like a person's; and driving needs W A S D and nothing else.
 - [x] Arms, lever, paddles, road kick (paddle fingers still to be looked at up close)
 - [x] Feet (final light bake still to run: `models/cockpit/make.sh 560`)
 - [x] Head
-- [ ] Start sequence
-- [ ] Menu and keys
+- [x] Start sequence
+- [x] Menu and keys
 - [ ] Films of every movement looked at (`tests/visual/film.mjs`), all tests, docs, private page

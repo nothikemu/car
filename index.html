@@ -5,7 +5,7 @@
     <title>Driving sim</title>
     <meta
       name="claude:search"
-      content="A driving simulator in the browser, seen from the driver's seat of a V8 sports coupe on a four-lane highway loop, by day or by night. Drive with W, A, S, D or the arrow keys, shift by hand if you like, or run the built-in benchmark, which drives itself and reports the frame rate."
+      content="A driving simulator in the browser, seen from the driver's seat of a V8 sports coupe on a four-lane highway loop, by day or by night. Drive with W, A, S, D or the arrow keys, look around with the mouse, find everything else in one menu, or run the built-in benchmark, which drives itself and reports the frame rate."
     />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#0a3d31" />
@@ -24,33 +24,65 @@
     <section id="start" class="sign guide" aria-labelledby="start-title">
       <h1 id="start-title">Open highway <span id="distance"></span></h1>
       <ul class="keys">
-        <li><kbd>W</kbd><span>Accelerate</span></li>
+        <li><kbd>W</kbd><kbd>S</kbd><span>Go, brake</span></li>
         <li><kbd>A</kbd><kbd>D</kbd><span>Steer</span></li>
-        <li><kbd>S</kbd><span>Brake, hold to reverse</span></li>
-        <li><kbd>T</kbd><span>Night or day</span></li>
-        <li><kbd>Z</kbd><kbd>X</kbd><span>Look to the side</span></li>
-        <li><kbd>C</kbd><span>Outside view</span></li>
+        <li><kbd>Drag</kbd><span>Look around</span></li>
+        <li><kbd>Esc</kbd><span>Menu</span></li>
       </ul>
-      <details class="keyboard">
-        <summary>All keys</summary>
-        <ul class="keys">
-          <li><kbd>E</kbd><kbd>Q</kbd><span>Shift up, down</span></li>
-          <li><kbd>M</kbd><span>Shift mode</span></li>
-          <li><kbd>1</kbd>–<kbd>6</kbd><kbd>0</kbd><span>Pick a gear</span></li>
-          <li><kbd>Shift</kbd><span>Clutch</span></li>
-          <li><kbd>I</kbd><span>Engine on or off</span></li>
-          <li><kbd>H</kbd><span>Headlights</span></li>
-          <li><kbd>R</kbd><span>Back to a lane, repaired</span></li>
-          <li><kbd>`</kbd><span>Readout</span></li>
-          <li class="wide"><kbd>PgUp</kbd><kbd>PgDn</kbd><kbd>Home</kbd><kbd>End</kbd><span>Move the seat</span></li>
-          <li class="wide"><kbd>−</kbd><kbd>=</kbd><span>Wider, narrower view</span></li>
-        </ul>
-        <p>Shift mode goes from automatic to paddles, to the gear lever, to the lever with your own clutch. Drag with the mouse to look around. Arrow keys drive too.</p>
-      </details>
+      <p class="keyboard">That is all you need. Hold S at a stop to reverse.</p>
       <p class="touch">Driving needs a keyboard. The benchmark drives itself.</p>
       <div class="actions">
         <button id="drive" class="main keyboard" disabled>Loading</button>
         <button id="measure" disabled>Run benchmark</button>
+      </div>
+    </section>
+
+    <button id="menu-button" hidden>Menu</button>
+
+    <section id="menu" class="sign guide" role="dialog" aria-labelledby="menu-title" hidden>
+      <h2 id="menu-title">Menu</h2>
+      <div class="pair">
+        <div role="radiogroup" aria-labelledby="menu-time">
+          <h3 id="menu-time">Time <kbd>T</kbd></h3>
+          <div class="pick">
+            <label><input type="radio" name="time" value="day" /><span>Day</span></label>
+            <label><input type="radio" name="time" value="night" /><span>Night</span></label>
+          </div>
+        </div>
+        <div role="radiogroup" aria-labelledby="menu-view">
+          <h3 id="menu-view">View <kbd>C</kbd></h3>
+          <div class="pick">
+            <label><input type="radio" name="view" value="inside" /><span>Inside</span></label>
+            <label><input type="radio" name="view" value="outside" /><span>Outside</span></label>
+          </div>
+        </div>
+      </div>
+      <div role="radiogroup" aria-labelledby="menu-gearbox">
+        <h3 id="menu-gearbox">Gearbox</h3>
+        <div class="pick">
+          <label><input type="radio" name="gearbox" value="automatic" /><span>Automatic</span></label>
+          <label><input type="radio" name="gearbox" value="paddles" /><span>Paddles</span></label>
+          <label><input type="radio" name="gearbox" value="manual" /><span>Lever</span></label>
+          <label><input type="radio" name="gearbox" value="clutch" /><span>Clutch</span></label>
+        </div>
+        <p class="help" data-gearbox="automatic">The car shifts for you.</p>
+        <p class="help" data-gearbox="paddles"><kbd>E</kbd> shifts up, <kbd>Q</kbd> down.</p>
+        <p class="help" data-gearbox="manual"><kbd>E</kbd> shifts up, <kbd>Q</kbd> down. The car works the clutch.</p>
+        <p class="help" data-gearbox="clutch">Hold <kbd>Shift</kbd> for the clutch, then <kbd>E</kbd> up, <kbd>Q</kbd> down. If it stalls, press <kbd>W</kbd>.</p>
+      </div>
+      <div class="slides">
+        <label for="seat-height">Seat height</label>
+        <input id="seat-height" type="range" min="-0.05" max="0.045" step="0.005" />
+        <label for="seat-reach">Seat distance</label>
+        <input id="seat-reach" type="range" min="-0.09" max="0.12" step="0.01" />
+        <label for="seat-fov">Field of view</label>
+        <input id="seat-fov" type="range" min="-16" max="12" step="1" />
+      </div>
+      <label class="check"><input id="show-readout" type="checkbox" /><span>Show frame rate and engine figures</span></label>
+      <div class="actions">
+        <button id="menu-close" class="main">Drive on</button>
+        <button id="menu-road">Back to the road</button>
+        <button id="menu-measure">Run benchmark</button>
       </div>
     </section>
 

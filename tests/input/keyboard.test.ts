@@ -59,9 +59,12 @@ describe('Keyboard', () => {
     expect(key('keydown', 'Tab').defaultPrevented).toBe(false);
   });
 
-  test('leaves Space to a focused button', () => {
-    const button = { closest: (selector: string) => (selector === 'button' ? {} : null) };
-    const event = Object.assign(new Event('keydown', { cancelable: true }), { code: 'Space', repeat: false });
+  test.each([
+    ['Space', 'button'],
+    ['ArrowLeft', 'input'],
+  ])('leaves %s to a focused %s', (code, element) => {
+    const button = { closest: (selector: string) => (selector.split(', ').includes(element) ? {} : null) };
+    const event = Object.assign(new Event('keydown', { cancelable: true }), { code, repeat: false });
     Object.defineProperty(event, 'target', { value: button });
     page.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(false);

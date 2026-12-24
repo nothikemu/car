@@ -15,6 +15,11 @@ class Sway {
     private readonly limit: number,
   ) {}
 
+  /** Gets it moving with a jolt, in meters per second. */
+  knock(speed: number): void {
+    this.speed += speed;
+  }
+
   step(push: number): void {
     const w = this.rate * 2 * Math.PI;
     this.speed += (w * w * (push - this.value) - 2 * this.damping * w * this.speed) * STEP;
@@ -62,7 +67,8 @@ export interface Look {
   right: boolean;
 }
 
-export interface SeatChange {
+/** Meters up and back from where the seat stands, and degrees wider than usual. */
+export interface SeatPlace {
   height: number;
   reach: number;
   fov: number;
@@ -93,11 +99,12 @@ export class DriverCamera {
   private readonly ahead = new Sway(1.9, 0.62, 0.05);
   private readonly side = new Sway(1.7, 0.6, 0.045);
   private readonly up = new Sway(3.4, 0.4, 0.02);
-  private readonly seat: SeatChange = { height: 0, reach: 0, fov: 0 };
+  private readonly seat: SeatPlace = { height: 0, reach: 0, fov: 0 };
   private glance = 0;
   private lean = 0;
   private late = 0;
   private time = 0;
+  private running = true;
 
   constructor(private readonly eye: Vec3) {
     this.position = { ...eye };
@@ -116,11 +123,11 @@ export class DriverCamera {
     this.letGoFor = 0;
   }
 
-  /** Moves the seat, within what the runners allow. */
-  adjust({ height, reach, fov }: SeatChange): void {
-    this.seat.height = clamp(this.seat.height + height, -0.05, 0.045);
-    this.seat.reach = clamp(this.seat.reach + reach, -0.09, 0.12);
-    this.seat.fov = clamp(this.seat.fov + fov, -16, 12);
+  /** Puts the seat where the driver likes it, within what its runners allow. */
+  sit({ height, reach, fov }: SeatPlace): void {
+    this.seat.height = clamp(height, -0.05, 0.045);
+    this.seat.reach = clamp(reach, -0.09, 0.12);
+    this.seat.fov = clamp(fov, -16, 12);
   }
 
   update(dt: number, state: VehicleState, look: Look): void {
@@ -152,9 +159,16 @@ export class DriverCamera {
     }
     const turned = this.turned.step(dt, this.drag.yaw);
 
+    // The engine rocks on its mounts as it catches, and takes the car along.
+    if (state.running && !this.running && state.rpm > 0 && dt > 0) {
+      this.side.knock(0.07);
+      this.up.knock(0.05);
+    }
+    this.running = state.running;
+
     // The idle shake of a big V8 fades as the revs rise. Rough air and tarmac take over with speed.
     const t = this.time;
-    const idle = state.running ? 0.00022 * Math.max(0, 1 - (state.rpm - 700) / 1400) : 0;
+    const idle = state.cranking ? 0.0008 : state.running ? 0.00022 * Math.max(0, 1 - (state.rpm - 700) / 1400) : 0;
     const road = 0.00055 * smoothstep(4, 70, Math.abs(speed));
     const buzz = (a: number, b: number) => Math.sin(t * a) * 0.6 + Math.sin(t * b + 1.7) * 0.4;
 
