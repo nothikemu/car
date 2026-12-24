@@ -82,9 +82,10 @@ export class GameScene {
     return this.cockpit.eye;
   }
 
-  resize(width: number, height: number): void {
+  /** Fits the picture to an area of the page. `scale` below 1 draws fewer pixels and stretches them. */
+  resize(width: number, height: number, scale = 1): void {
     if (width === 0 || height === 0) return;
-    resizePicture(this.graphics.renderer, width, height);
+    resizePicture(this.graphics.renderer, width, height, scale);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.sky.shadows.updateFrustums();

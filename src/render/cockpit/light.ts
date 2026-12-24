@@ -28,6 +28,7 @@ import {
   clamp,
   clearcoatNormalView,
   clearcoatRoughness,
+  dot,
   float,
   interleavedGradientNoise,
   lights,
@@ -41,6 +42,7 @@ import {
   positionLocal,
   positionViewDirection,
   positionWorld,
+  pow,
   pow4,
   roughness,
   screenCoordinate,
@@ -134,7 +136,8 @@ export class CabinLight {
     camera.near = 0.1;
     camera.far = 6;
     camera.layers.set(SHADE_LAYER);
-    sun.shadow.normalBias = 0.0011;
+    // More than the unevenness of padded leather, which would shade itself in patches where the sun grazes it.
+    sun.shadow.normalBias = 0.0026;
     sun.shadow.bias = 0.00012;
     sun.shadow.radius = SHADOW_BLUR;
     sun.shadow.filterNode = softEdges as never;
@@ -200,9 +203,17 @@ export class CabinLight {
     return vec4(direction, 0).mul(this.worldToCar).xyz;
   }
 
-  /** How strongly bounced sunlight fills the cabin with the sun where it is, compared to an average direction. */
+  /**
+   * How strongly bounced sunlight fills the cabin with the sun where it is, compared to an average direction. `toward`
+   * points to where the sun helps most, and is longer the more it matters. The curve is smooth and never reaches zero:
+   * a straight line through the same two values does, and leaves black patches in the shade.
+   */
   private swing(toward: Vec3Node): FloatNode {
-    return max(toward.dot(this.sunToward).mul(3).add(1), 0.05);
+    const matters = toward.length().clamp(0.001, 0.95).toConst();
+    const alike = toward.dot(this.sunToward).div(matters).mul(0.5).add(0.5).clamp(0, 1);
+    const power = matters.mul(2).add(1);
+    const even = matters.oneMinus().div(matters.add(1));
+    return even.add(even.oneMinus().mul(power.add(1)).mul(pow(alike, power))) as FloatNode;
   }
 
   /** Light arriving from all around at a fixed point, with the bake's detail. In units of brightness, not yet times pi. */
@@ -221,9 +232,14 @@ export class CabinLight {
     const smooth = this.toCar(this.toWorld(normalViewGeometry));
     const relief = clamp(shaded.dot(direction).add(0.12).div(max(smooth.dot(direction).add(0.12), 0.1)), 0.25, 1.9);
 
-    const warm = bounce.rgb.mul(bounce.rgb).mul(brightest.bounce).mul(this.sunLight).mul(this.swing(toward.xyz.mul(2).sub(1))).div(4 * Math.PI);
+    const warm = this.faded(bounce.rgb.mul(bounce.rgb)).mul(brightest.bounce).mul(this.sunLight).mul(this.swing(toward.xyz.mul(2).sub(1))).div(4 * Math.PI);
     const lamps = vec3(from.w, bounce.w, toward.w);
     return daylight.add(warm).mul(relief).add(this.glowLight(lamps));
+  }
+
+  /** Light off tan leather, a little less vivid than it left: film turns it to rust otherwise. */
+  private faded(light: Vec3Node): Vec3Node {
+    return mix(vec3(dot(light, vec3(0.2126, 0.7152, 0.0722))), light, 0.62) as Vec3Node;
   }
 
   private glowLight(roots: Vec3Node): Vec3Node {
@@ -241,8 +257,7 @@ export class CabinLight {
 
     const skyward = from.xyz.mul(2).sub(1).toVar();
     const daylight = sky.rgb.mul(sky.rgb).mul(facing(skyward)).mul(this.outside(this.carToWorld(skyward.normalize()), float(0.85)));
-    const bounced = warm.rgb
-      .mul(warm.rgb)
+    const bounced = this.faded(warm.rgb.mul(warm.rgb))
       .mul(brightest.bounce)
       .mul(facing(warmFrom.xyz.mul(2).sub(1)))
       .mul(this.sunLight)

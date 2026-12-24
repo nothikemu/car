@@ -8,6 +8,7 @@ import { SHIFT_MODES } from './sim/gearbox';
 import { loadAssets } from './render/assets';
 import { ChaseCamera } from './render/chase-camera';
 import { DriverCamera } from './render/driver-camera';
+import { PictureScale } from './render/picture-scale';
 import { GraphicsUnavailableError, createGraphics, drawnSize, graphicsCardName, timeOnGpu } from './render/renderer';
 import { GameScene } from './render/scene';
 import { Benchmark } from './ui/benchmark';
@@ -54,7 +55,8 @@ async function start(): Promise<void> {
   let inside = true;
   const gpuTimer = new GPUTimer(renderer);
 
-  const fit = () => scene.resize(canvas.clientWidth, canvas.clientHeight);
+  const picture = new PictureScale();
+  const fit = () => scene.resize(canvas.clientWidth, canvas.clientHeight, benchmark.running ? 1 : picture.value);
   new ResizeObserver(fit).observe(canvas);
   fit();
 
@@ -84,6 +86,21 @@ async function start(): Promise<void> {
     });
   }
 
+  // Seat and view: up and down, closer and back, wider and narrower.
+  const seat = (height: number, reach: number, fov: number) => () => driver.adjust({ height, reach, fov });
+  keyboard.onPress('PageUp', seat(0.01, 0, 0));
+  keyboard.onPress('PageDown', seat(-0.01, 0, 0));
+  keyboard.onPress('Home', seat(0, -0.02, 0));
+  keyboard.onPress('End', seat(0, 0.02, 0));
+  keyboard.onPress('Minus', seat(0, 0, 2));
+  keyboard.onPress('Equal', seat(0, 0, -2));
+
+  canvas.addEventListener('pointerdown', (event) => canvas.setPointerCapture(event.pointerId));
+  canvas.addEventListener('pointermove', (event) => {
+    if (canvas.hasPointerCapture(event.pointerId)) driver.look(event.movementX, event.movementY);
+  });
+  for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) canvas.addEventListener(end, () => driver.letGo());
+
   /** Hides the signs and gives the player the car. */
   function takeTheWheel(): void {
     startSign.hide();
@@ -99,6 +116,8 @@ async function start(): Promise<void> {
     drive.autopilot = { lane: BENCHMARK_LANE, speed: BENCHMARK_SPEED };
     view.snap(drive.state);
     benchmark.start();
+    // Always measured at full size, so that results can be compared.
+    fit();
     progress.hidden = false;
     canvas.focus();
   }
@@ -106,6 +125,7 @@ async function start(): Promise<void> {
   function stopBenchmark(): void {
     if (!benchmark.running) return;
     benchmark.cancel();
+    fit();
     progress.hidden = true;
     startSign.show();
   }
@@ -148,6 +168,7 @@ async function start(): Promise<void> {
       });
     } else draw();
 
+    if (!benchmark.running && !signUp && picture.update(frameMs)) fit();
     const size = drawnSize(renderer);
     overlay.update(frameMs, { car: drive.state, stepsPerFrame: drive.clock.stepsLastFrame, backend, ...size });
     const result = benchmark.update(frameMs);
@@ -155,6 +176,7 @@ async function start(): Promise<void> {
       progress.textContent = `Benchmark ${Math.round(benchmark.progress * 100)}%, press Esc to stop`;
     } else if (result) {
       progress.hidden = true;
+      fit();
       resultSign.show(result, { backend, ...size, graphicsCard: graphicsCardName() });
     }
   }
@@ -165,16 +187,20 @@ async function start(): Promise<void> {
     return;
   }
 
-  // Draw both views once before offering to drive, so the first moments are not spent compiling shaders.
+  // Draw both views, and night, once before offering to drive, so the first moments are not spent compiling shaders.
   driver.update(0, drive.state, { left: false, right: false });
   scene.advance(1, drive.state);
+  scene.setNight(true);
+  scene.render(drive.state, driver);
+  scene.setNight(false);
   scene.render(drive.state, view);
   scene.render(drive.state, driver);
   scene.drawMirrors(driver);
   overlay.toggle(true);
   startSign.ready(drive.highway.length);
   await renderer.setAnimationLoop(frame);
-  Object.assign(window, { drivingSim: { state: drive.state, benchmark } });
+  // For looking under the hood from the browser's console, and for tests/visual/play.mjs.
+  Object.assign(window, { drivingSim: { state: drive.state, benchmark, driver, picture, seen: () => ({ inside, night, headlights }) } });
 }
 
 start().catch((error: unknown) => {

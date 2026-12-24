@@ -64,6 +64,7 @@ export class DriverCamera {
   fov = 58;
   /** Extra turn from dragging the mouse. */
   readonly drag = { yaw: 0, pitch: 0 };
+  private held = false;
 
   private readonly ahead = new Sway(1.9, 0.62, 0.05);
   private readonly side = new Sway(1.7, 0.6, 0.045);
@@ -76,6 +77,18 @@ export class DriverCamera {
 
   constructor(private readonly eye: Vec3) {
     this.position = { ...eye };
+  }
+
+  /** Turns the head by a mouse movement in pixels. It stays there until `letGo`. */
+  look(dx: number, dy: number): void {
+    this.held = true;
+    this.drag.yaw = clamp(this.drag.yaw - dx * 0.0032, -2.1, 2.1);
+    this.drag.pitch = clamp(this.drag.pitch - dy * 0.0028, -0.75, 0.45);
+  }
+
+  /** Lets the eyes go back to the road. */
+  letGo(): void {
+    this.held = false;
   }
 
   /** Moves the seat, within what the runners allow. */
@@ -103,6 +116,12 @@ export class DriverCamera {
     this.lean += (corner - this.lean) * (1 - Math.exp(-3.2 * dt));
     const wanted = (look.left ? SIDE_LOOK : 0) - (look.right ? SIDE_LOOK * 0.94 : 0);
     this.glance += (wanted - this.glance) * (1 - Math.exp(-GLANCE_RATE * dt));
+
+    if (!this.held) {
+      const back = Math.exp(-5 * dt);
+      this.drag.yaw *= back;
+      this.drag.pitch *= back;
+    }
 
     // The idle shake of a big V8 fades as the revs rise. Rough air and tarmac take over with speed.
     const t = this.time;

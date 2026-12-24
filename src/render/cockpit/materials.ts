@@ -192,6 +192,13 @@ export function createCockpitMaterials(light: CabinLight, textures: CockpitTextu
       material.roughnessNode = clamp(sewn.b.add(grain.b.sub(0.57).mul(0.6)), 0.2, 1);
       return material;
     },
+    denim: () => {
+      const material = make({ color: rgb(0.055, 0.075, 0.12), grain: 'weave', bump: 0.8, dust: 0.3 });
+      material.sheen = 0.5;
+      material.sheenRoughness = 0.6;
+      material.sheenColor = rgb(0.07, 0.08, 0.1);
+      return material;
+    },
     snap: () => make({ color: rgb(0.62, 0.61, 0.59), rough: 0.18, metal: 1, dust: 0 }),
     sleeve: () => {
       const material = make({ color: rgb(0.044, 0.049, 0.06), grain: 'suede', bump: 1.6, dust: 0 });

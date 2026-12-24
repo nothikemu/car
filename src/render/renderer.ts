@@ -47,9 +47,12 @@ export function graphicsCardName(): string {
   return /^ANGLE \([^,]+, (.+?)(?: Direct3D| \(0x|, |\)$)/.exec(full)?.[1] ?? full;
 }
 
-/** Fits the picture to an area given in page pixels, as sharp as the screen and the pixel budget allow. */
-export function resizePicture(renderer: WebGPURenderer, width: number, height: number): void {
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, Math.sqrt(MAX_PIXELS / (width * height))));
+/**
+ * Fits the picture to an area given in page pixels, as sharp as the screen and the pixel budget allow, times `scale` for
+ * graphics cards that need a smaller one.
+ */
+export function resizePicture(renderer: WebGPURenderer, width: number, height: number, scale = 1): void {
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, Math.sqrt(MAX_PIXELS / (width * height))) * scale);
   renderer.setSize(width, height, false);
 }
 

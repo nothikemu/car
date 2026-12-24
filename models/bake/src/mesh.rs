@@ -119,9 +119,9 @@ pub fn load(path: &str) -> Model {
     Model { eye: header.eye, mirrors: header.mirrors, objects, parts, shell: soup(&header.shell), driver: soup(&header.driver) }
 }
 
-/// Whether a point is where the driver looks: ahead or beside, and above the footwell.
+/// Whether a point is where the driver may look with a turned head: anywhere but the footwells and the far back.
 pub fn in_view(p: V3) -> bool {
-    p[2] < 0.5 && p[1] > 0.45
+    p[2] < 0.95 && p[1] > 0.40
 }
 
 fn spot(p: V3) -> [i32; 3] {

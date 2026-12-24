@@ -21,6 +21,7 @@ import cabin
 import cluster
 import console
 import dash
+import driver as person
 import wheel
 from kit import Mesh, emit
 
@@ -31,7 +32,7 @@ EYE = tuple(cabin.EYE)
 def build():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     center, small_needles = console.build()
-    emit("cabin", [dash.build(), cluster.build(), center, cabin.build()])
+    emit("cabin", [dash.build(), cluster.build(), center, cabin.build(), person.build(), person.mat()])
     emit("windshield", [cabin.windshield()])
     emit("steering_wheel", wheel.build(), wheel.ORIGIN, wheel.BASIS)
     for side, name in ((-1, "paddle_left"), (1, "paddle_right")):
@@ -49,7 +50,7 @@ LOOKS = {
     "leather_black": ((0.036, 0.034, 0.0335), 0, 0.52), "leather_tan": ((0.46, 0.25, 0.122), 0, 0.52), "leather_grip": ((0.034, 0.032, 0.0315), 0, 0.45), "leather_mark": ((0.49, 0.265, 0.128), 0, 0.5),
     "leather_tan_pierced": ((0.40, 0.215, 0.105), 0, 0.55), "seam_black": ((0.036, 0.034, 0.0335), 0, 0.5), "seam_tan": ((0.46, 0.25, 0.122), 0, 0.5), "belt": ((0.03, 0.03, 0.031), 0, 0.8), "label_vin": ((0.4, 0.4, 0.4), 0.5, 0.4), "label_visor": ((0.6, 0.6, 0.57), 0, 0.6), "suede": ((0.03, 0.029, 0.031), 0, 0.95), "suede_light": ((0.155, 0.16, 0.166), 0, 0.95), "carbon": ((0.02, 0.02, 0.022), 0.2, 0.25), "aluminum": ((0.62, 0.62, 0.63), 1, 0.33), "aluminum_dark": ((0.10, 0.10, 0.11), 1, 0.38),
     "chrome": ((0.8, 0.8, 0.8), 1, 0.08), "anodized_red": ((0.55, 0.02, 0.015), 1, 0.3), "piano": ((0.004, 0.004, 0.005), 0, 0.05), "plastic": ((0.038, 0.037, 0.0375), 0, 0.6), "plastic_black": ((0.022, 0.022, 0.0225), 0, 0.55),
-    "plastic_white": ((0.6, 0.6, 0.58), 0, 0.4), "rubber": ((0.02, 0.02, 0.02), 0, 0.8), "carpet": ((0.035, 0.034, 0.034), 0, 1), "thread": ((0.62, 0.33, 0.14), 0, 0.7), "thread_dark": ((0.03, 0.025, 0.02), 0, 0.7), "needle": ((0.9, 0.12, 0.02), 0, 0.4),
+    "plastic_white": ((0.6, 0.6, 0.58), 0, 0.4), "rubber": ((0.02, 0.02, 0.02), 0, 0.8), "denim": ((0.055, 0.075, 0.120), 0, 0.85), "carpet": ((0.035, 0.034, 0.034), 0, 1), "thread": ((0.62, 0.33, 0.14), 0, 0.7), "thread_dark": ((0.03, 0.025, 0.02), 0, 0.7), "needle": ((0.9, 0.12, 0.02), 0, 0.4),
     "led": ((0.05, 0.05, 0.05), 0, 0.2), "icons": ((0.4, 0.4, 0.4), 0, 0.5), "speaker": ((0.02, 0.02, 0.02), 0, 0.6), "mirror_center": ((0.9, 0.9, 0.9), 1, 0.02),
 }
 
@@ -88,11 +89,11 @@ def add_body():
 
 
 def driver():
-    """A stand-in for the driver's body, which keeps light from behind off the dash and shows in reflections."""
+    """A stand-in for the driver's chest and head, which keeps light from behind off the dash and shows in reflections."""
     out = []
     a, b = np.meshgrid(np.linspace(0, np.pi, 9), np.linspace(0, 2 * np.pi, 13), indexing="ij")
     ball = np.stack([np.sin(a) * np.cos(b), np.sin(a) * np.sin(b), np.cos(a)], -1)
-    for center, size in (((-0.37, -0.665, 0.76), (0.215, 0.115, 0.31)), ((-0.37, -0.555, 1.105), (0.080, 0.100, 0.118)), ((-0.27, -0.38, 0.555), (0.080, 0.30, 0.075)), ((-0.47, -0.38, 0.555), (0.080, 0.30, 0.075))):
+    for center, size in (((-0.37, -0.665, 0.76), (0.215, 0.115, 0.31)), ((-0.37, -0.555, 1.105), (0.080, 0.100, 0.118))):
         p = ball * size + center
         for i in range(8):
             for j in range(12):

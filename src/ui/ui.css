@@ -110,6 +110,31 @@ body {
   margin-left: 5px;
 }
 
+details {
+  margin: 0 0 18px;
+}
+
+summary {
+  width: fit-content;
+  padding: 4px 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+summary:focus-visible {
+  outline: 3px solid var(--line);
+  outline-offset: 4px;
+}
+
+details .keys {
+  margin-top: 12px;
+}
+
+.sign details p {
+  margin: 0;
+}
+
 kbd {
   flex: none;
   min-width: 27px;

@@ -13,6 +13,7 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
   return {
     look,
     driver,
+    vehicle: drive.vehicle,
     night(yes: boolean) {
       scene.setNight(yes);
     },

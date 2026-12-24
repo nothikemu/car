@@ -5,14 +5,14 @@
     <title>Driving sim</title>
     <meta
       name="claude:search"
-      content="A driving simulator in the browser: a sports coupe on a four-lane highway loop through open grassland, seen from behind the car. Drive with W, A, S, D or the arrow keys, or run the built-in benchmark, which drives itself and reports the frame rate."
+      content="A driving simulator in the browser, seen from the driver's seat of a V8 sports coupe on a four-lane highway loop, by day or by night. Drive with W, A, S, D or the arrow keys, shift by hand if you like, or run the built-in benchmark, which drives itself and reports the frame rate."
     />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#0a3d31" />
     <link rel="icon" href="data:," />
   </head>
   <body>
-    <canvas id="view" tabindex="0" aria-label="View of the car from behind"></canvas>
+    <canvas id="view" tabindex="0" aria-label="View from the driver's seat"></canvas>
 
     <div id="readout" hidden>
       <canvas id="graph" width="240" height="44" aria-hidden="true"></canvas>
@@ -27,10 +27,26 @@
         <li><kbd>W</kbd><span>Accelerate</span></li>
         <li><kbd>A</kbd><kbd>D</kbd><span>Steer</span></li>
         <li><kbd>S</kbd><span>Brake, hold to reverse</span></li>
-        <li><kbd>R</kbd><span>Back to a lane</span></li>
-        <li class="wide"><kbd>`</kbd><span>Frame rate on or off</span></li>
+        <li><kbd>T</kbd><span>Night or day</span></li>
+        <li><kbd>Z</kbd><kbd>X</kbd><span>Look to the side</span></li>
+        <li><kbd>C</kbd><span>Outside view</span></li>
       </ul>
-      <p class="keyboard">Arrow keys drive too.</p>
+      <details class="keyboard">
+        <summary>All keys</summary>
+        <ul class="keys">
+          <li><kbd>E</kbd><kbd>Q</kbd><span>Shift up, down</span></li>
+          <li><kbd>M</kbd><span>Shift mode</span></li>
+          <li><kbd>1</kbd>–<kbd>6</kbd><kbd>0</kbd><span>Pick a gear</span></li>
+          <li><kbd>Shift</kbd><span>Clutch</span></li>
+          <li><kbd>I</kbd><span>Engine on or off</span></li>
+          <li><kbd>H</kbd><span>Headlights</span></li>
+          <li><kbd>R</kbd><span>Back to a lane, repaired</span></li>
+          <li><kbd>`</kbd><span>Readout</span></li>
+          <li class="wide"><kbd>PgUp</kbd><kbd>PgDn</kbd><kbd>Home</kbd><kbd>End</kbd><span>Move the seat</span></li>
+          <li class="wide"><kbd>−</kbd><kbd>=</kbd><span>Wider, narrower view</span></li>
+        </ul>
+        <p>Shift mode goes from automatic to paddles, to the gear lever, to the lever with your own clutch. Drag with the mouse to look around. Arrow keys drive too.</p>
+      </details>
       <p class="touch">Driving needs a keyboard. The benchmark drives itself.</p>
       <div class="actions">
         <button id="drive" class="main keyboard" disabled>Loading</button>

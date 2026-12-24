@@ -64,20 +64,23 @@ A fictional front-engine, rear-drive coupe. Brutal, loud, twitchy with a sloppy 
 - **Gear speeds and shift points** were never given. Targets: 62, 89, 119, 151 and 187 mph in gears 1 to 5 at
   7,500 rpm, about 205 mph drag-limited in 6th, upshifts between 7,200 and 7,500 rpm.
 
+- **The cockpit came before tires and suspension.** Milestones 4 and 5 were built together with Milestone 2, on request.
+  Milestone 3 is next. Day and night, headlights, bloom and head motion came along from Milestones 7 and 8.
+
 ## Architecture
 
 ```
 src/core/     fixed-step clock, frame statistics, shared math
 src/sim/      vehicle state and dynamics; engine, transmission, differential, tires,
               suspension, brakes, aero, assists
-src/render/   renderer, floating origin, cameras, car model, materials, post, mirrors, presets
-src/cockpit/  gauges, wheel, hands, shifter, screens
+src/render/   renderer, floating origin, cameras, car model, materials, post, night, presets
+              cockpit/: cabin light, materials, gauges, screens, glass, mirrors, hands
 src/audio/    engine, turbo, tires, wind, mixer
 src/world/    road, traffic, sky, weather
 src/input/    keyboard, gamepad, wheel
 src/ui/       settings, HUD, debug overlay, benchmark
 cars/         one data file per car
-models/       Blender and texture build scripts
+models/       Blender and texture build scripts, and the light baker
 public/       exported assets and CREDITS.md
 tests/        automated tests; tests/visual captures screenshots
 docs/         milestone reports

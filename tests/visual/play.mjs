@@ -2,10 +2,10 @@
  * Plays the built game with real key presses and clicks, and checks that it does what it is told.
  *
  *     npm run build
- *     node tests/visual/play.mjs [drive|benchmark]
+ *     node tests/visual/play.mjs [drive|cockpit|benchmark]
  *
- * Without a graphics card a frame takes a good part of a second, and the game never runs more than a tenth of a second
- * per frame, so each part needs up to a minute.
+ * Without a graphics card a frame takes a good part of a second, or several from the driver's seat, and the game never
+ * runs more than a tenth of a second per frame, so each part needs a minute or two.
  */
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -27,8 +27,12 @@ async function drive(page, url) {
 
   await page.keyboard.press('Space');
   await page.locator('#start').waitFor({ state: 'hidden', timeout: 5000 });
-  assert.match(await page.locator('#figures').innerText(), /fps[\s\S]*mph[\s\S]*Web(GPU|GL2)/);
+  assert.match(await page.locator('#figures').innerText(), /fps[\s\S]*Web(GPU|GL2)[\s\S]*mph[\s\S]*rpm/);
   step('Space presses the button, and the readout shows fps, speed and backend');
+
+  await page.keyboard.press('KeyC');
+  assert.equal((await page.evaluate(() => drivingSim.seen())).inside, false);
+  step('C goes outside');
 
   await page.keyboard.down('KeyW');
   await until('s.speed > 8');
@@ -55,7 +59,8 @@ async function drive(page, url) {
   step('S brakes to a stop, then reverses');
 
   await page.keyboard.press('KeyR');
-  await until('s.speed === 0 && Math.abs(s.orientation.y) < 1e-9');
+  // The body leans a hair with the road under it, so it is never exactly level.
+  await until('Math.abs(s.speed) < 0.01 && Math.abs(s.orientation.y) < 1e-4');
   step('R returns the car to its lane, stopped');
 
   await page.keyboard.press('Backquote');
@@ -63,6 +68,41 @@ async function drive(page, url) {
   await page.keyboard.press('Backquote');
   assert.equal(await page.locator('#readout').isVisible(), true);
   step('the backquote key hides and shows the readout');
+}
+
+async function cockpit(page, url) {
+  const seen = () => page.evaluate(() => drivingSim.seen());
+  const until = (condition) => page.waitForFunction(condition, null, { timeout: 100000 });
+  await page.goto(url);
+  await page.locator('#drive:not([disabled])').click({ timeout: 100000 });
+  assert.equal((await seen()).inside, true);
+  step('starts in the driver’s seat');
+
+  await page.keyboard.press('KeyT');
+  assert.equal((await seen()).night, true);
+  await page.keyboard.press('KeyH');
+  assert.equal((await seen()).headlights, false);
+  step('T brings the night, H switches the headlights');
+
+  await page.mouse.move(240, 60);
+  await page.mouse.down();
+  await page.mouse.move(120, 60, { steps: 3 });
+  await until('drivingSim.driver.yaw > 0.2');
+  await page.mouse.up();
+  step('dragging looks around');
+
+  await page.keyboard.press('KeyM');
+  await page.keyboard.press('KeyM');
+  await until("drivingSim.state.mode === 'manual'");
+  await page.keyboard.press('Digit2');
+  await until('drivingSim.state.gear === 2 || drivingSim.state.shift.to === 2');
+  await page.keyboard.press('KeyQ');
+  await until('drivingSim.state.shift.to === 1 || drivingSim.state.gear === 1');
+  step('M picks the gear lever, 2 and Q choose gears');
+
+  await page.keyboard.press('KeyI');
+  await until('drivingSim.state.running === false');
+  step('I stops the engine');
 }
 
 async function benchmark(page, url) {
@@ -84,7 +124,7 @@ async function benchmark(page, url) {
   step('a driving key puts the sign away');
 }
 
-const parts = { drive, benchmark };
+const parts = { drive, cockpit, benchmark };
 for (const name of process.argv[2] ? [process.argv[2]] : Object.keys(parts)) {
   const { page, url, errors, close } = await openGame({ width: 480, height: 270 });
   try {

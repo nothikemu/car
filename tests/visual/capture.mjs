@@ -11,7 +11,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openGame, out } from './browser.mjs';
 
-/** Where to put the car (distance, lane, m/s), what to run before the picture, for how long, and where to look from. */
+/** Where to put the car (distance, lane, m/s), what to run before the picture, for how long, where to sit and look, time of day, and what the hands do. */
 const SHOTS = {
   cockpit: [1500, 2, 40, 'auto', 1.5, 'inside'],
   shade: [6200, 1, 40, 'auto', 1.5, 'inside'],
@@ -22,6 +22,7 @@ const SHOTS = {
   dark: [6500, 1, 40, 'auto', 1.5, 'inside', '', 'night'],
   nightright: [1457, 2, 40, 'auto', 1.5, 'inside', 'right', 'night'],
   nightoutside: [1457, 2, 40, 'auto', 1.5, '', '', 'night'],
+  lever: [1500, 2, 24, { throttle: 0.3, brake: 0, steer: 0, clutch: 0 }, 0.8, 'inside', '', '', 'shift'],
   corner: [1000, 1, 12, { throttle: 0.2, brake: 0, steer: 0.55, clutch: 0 }, 1.6, 'inside'],
   start: [0, 2, 0, null, 0],
   straight: [1500, 2, 58, 'auto', 1],
@@ -45,12 +46,18 @@ try {
 
   for (const name of wanted.length ? wanted : Object.keys(SHOTS)) {
     const started = Date.now();
-    const shot = await page.evaluate(async ([s, lane, speed, inputs, seconds, seat, look, time]) => {
+    const shot = await page.evaluate(async ([s, lane, speed, inputs, seconds, seat, look, time, move]) => {
       drivingSim.sit(seat === 'inside');
       drivingSim.night(time === 'night');
       Object.assign(drivingSim.look, { left: look === 'left', right: look === 'right' });
       drivingSim.place(s, lane, speed);
       if (seconds) drivingSim.run(seconds, inputs);
+      drivingSim.vehicle.setMode(move === 'shift' ? 'manual' : 'automatic');
+      if (move === 'shift') {
+        // Caught halfway through a shift, with the hand on the lever.
+        drivingSim.vehicle.requestShift(1);
+        drivingSim.run(0.33, inputs);
+      }
       const { width, height, rows, drawCalls, triangles } = await drivingSim.snapshot();
       const canvas = Object.assign(document.createElement('canvas'), { width, height });
       const context = canvas.getContext('2d');

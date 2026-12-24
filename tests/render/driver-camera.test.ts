@@ -72,3 +72,19 @@ describe('the driver camera', () => {
     expect(camera.position.z).toBeCloseTo(EYE.z - 0.03, 2);
   });
 });
+
+describe('looking around with the mouse', () => {
+  test('follows the drag within what a neck can do, then drifts back once let go', () => {
+    const camera = new DriverCamera(EYE);
+    camera.look(-300, 0);
+    run(camera, createVehicleState(), 0.1);
+    expect(camera.yaw).toBeGreaterThan(0.4);
+    camera.look(-9000, 9000);
+    run(camera, createVehicleState(), 0.1);
+    expect(camera.yaw).toBeLessThan(2.3);
+    expect(camera.pitch).toBeGreaterThan(-1);
+    camera.letGo();
+    run(camera, createVehicleState(), 2);
+    expect(camera.yaw).toBeCloseTo(0, 1);
+  });
+});

@@ -35,8 +35,8 @@ import { Needles } from './needles';
 import { Screens, warningFor } from './screens';
 import { SteeringHands } from './steering-hands';
 
-/** Too fine or too clear to throw a shadow. */
-const SHADOWLESS = /^(thread|seam|icons|label|glass|windows|needle|dial|screen|led|light_line)/;
+/** Too fine, too clear or too tucked away to throw a shadow anyone would miss. */
+const SHADOWLESS = /^(thread|seam|icons|label|glass|windows|needle|dial|screen|led|light_line|carpet|piano|rubber|suede_light|anodized|speaker|plastic_white)/;
 
 /** How far the lever reaches at the gate, matching models/cockpit/console.py. */
 const PLANE = 0.027;

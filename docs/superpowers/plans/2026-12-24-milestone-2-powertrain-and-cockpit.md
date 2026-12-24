@@ -90,9 +90,9 @@ The priority changed on the way: cockpit realism now comes before the night driv
 - [x] Clean roof lining, model down to 700,000 triangles
 - [x] Gloves and sleeves built and posed on the rim and the knob: `python models/cockpit/hands.py` writes `models/hands.bin`
       and the glove texture, `--preview DIR` renders them
-- [ ] Hands in the game: read `hands.bin`, skin on the CPU, steer with re-gripping, reach for the shifter, two-bone arms
-- [ ] Hatched band on the left door's metal trim
-- [ ] The body moves on its springs and the road shakes the cabin
-- [ ] Glare, film look, exposure
-- [ ] Night: dial glow, street lamps, headlights
-- [ ] Start sign, README, credits, milestone report, private page
+- [x] Hands in the game: steering with re-gripping, reaching for the lever, two-bone arms, contact shade; legs
+- [x] Body on its springs, road roughness, steady eyes, seat and mouse look
+- [x] Glare, falloff, grain; adaptive resolution
+- [x] Night: moon, stars, lamps, headlights, retro-reflection, dial and strip glow baked by aiming at the lamps
+- [x] Start sign, README, credits, models guide, design changes, report in `docs/milestones/02-powertrain-and-cockpit.md`
+- [ ] Final bake (`models/cockpit/make.sh 560`), all checks, private page

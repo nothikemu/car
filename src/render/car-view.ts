@@ -56,9 +56,10 @@ export class CarView {
     this.root.add(model);
   }
 
-  /** From outside the windows are dark glass. From inside the cockpit brings its own. */
+  /** From outside the windows are dark glass. From inside the cockpit brings its own, and nobody sees the wheels. */
   setInside(inside: boolean): void {
     for (const pane of this.glass) pane.visible = !inside;
+    for (const { spinning, fixed } of this.wheels) spinning.visible = fixed.visible = !inside;
   }
 
   update(state: VehicleState, origin: WorldOrigin): void {
