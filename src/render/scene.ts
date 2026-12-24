@@ -38,7 +38,7 @@ export class GameScene {
     const { renderer } = graphics;
     this.sky = createSky(renderer);
     this.car = new CarView(assets);
-    this.cockpit = new CockpitView(renderer, assets.cockpit, assets.cockpitTextures, this.sky.environment, highway);
+    this.cockpit = new CockpitView(renderer, assets.cockpit, assets.hands, assets.cockpitTextures, this.sky.environment, highway);
     this.car.root.add(this.cockpit.root);
     this.camera.layers.enable(CABIN_LAYER);
 

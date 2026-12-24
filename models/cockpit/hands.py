@@ -321,6 +321,15 @@ def paint(glove, size=1024):
     rough -= 0.13 * worn
     tone -= 0.05 * worn
 
+    # A strap across the back of the wrist, sewn down at one side and snapped at the other.
+    along = where[..., 1] - 0.0545 + 0.10 * (where[..., 2] - 0.012)
+    span = smoothstep(-0.022, -0.0205, where[..., 2]) * smoothstep(0.034, 0.0325, where[..., 2]) * (facing[..., 0] > 0.05)
+    band = span * smoothstep(0.0088, 0.0080, np.abs(along))
+    height += 0.0011 * band
+    border = span * np.exp(-(((np.abs(along) - 0.0064) / 0.00034) ** 2)) * smoothstep(0.30, 0.22, np.abs((where[..., 2] / 0.0031) % 1 - 0.5))
+    height += 0.00024 * border
+    tone += 0.42 * border - 0.20 * span * np.exp(-(((np.abs(along) - 0.0094) / 0.0008) ** 2))
+
     # Hem of the cuff: two rows of stitches and a bound edge.
     cuff = (np.arange(size) + 0.5) / size
     u, v = np.meshgrid(cuff, cuff)
@@ -420,6 +429,9 @@ def export(path):
         return openness(points, vertex_normals(points, glove.faces), glove.faces, solids)[pick]
 
     nothing = np.zeros_like(glove.points)
+    # The snap sits on the strap, near the little finger's side.
+    back = np.flatnonzero((np.abs(glove.points[:, 1] - 0.053) < 0.004) & (np.abs(glove.points[:, 2] - 0.022) < 0.004) & (glove.normals[:, 0] > 0.5))
+    snap = {"place": (glove.points[back].mean(0) + unit(glove.normals[back].mean(0)) * 0.0010).tolist(), "facing": unit(glove.normals[back].mean(0)).tolist()}
     arrays = {
         "position": glove.points[pick], "normal": glove.normals[pick], "uv": uv, "index": index.ravel().astype(np.uint16), "joint": order[pick].astype(np.uint8), "weight": weight[pick],
         "gripFix": held["grip"].fix[pick], "knobFix": held["knob"].fix[pick],
@@ -433,7 +445,7 @@ def export(path):
     rim = np.column_stack([[c, s, 0], [-s, c, 0], [0, 0, 1.0]])
     h = held["grip"]
     header = {
-        "gripAt": GRIP_AT, "textureScale": scale, "rest": glove.places.tolist(),
+        "gripAt": GRIP_AT, "textureScale": scale, "snap": snap, "rest": glove.places.tolist(),
         "poses": {name: {"turns": [quaternion(m) for m in p.turns], "places": p.places.tolist()} for name, p in (("grip", h.pose), ("knob", held["knob"].pose), ("loose", loose))},
         # On the rim: axes out from the wheel, along the rim, and toward the driver, from the middle of the grip.
         "gripRoot": {"turn": quaternion(rim.T @ h.r), "place": ((h.t - wheel.rim_center(GRIP_AT)) @ rim).tolist()},

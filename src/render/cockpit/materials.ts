@@ -41,10 +41,12 @@ export interface CockpitTextures {
   carpet: Texture;
   /** Leather gathered along a double-stitched seam. */
   seam: Texture;
+  /** The driver's gloves: seams, creases and holes, on a layout of their own. */
+  glove: Texture;
   /** Fingerprints, dust, scratches and grime in the four channels. */
   wear: Texture;
 }
-const TILE = { leather: 0.2, suede: 0.12, carbon: 0.0168, brushed: 0.1, plastic: 0.04, weave: 0.012, carpet: 0.08, seam: 0.0248, wear: 0.4 };
+const TILE = { leather: 0.2, suede: 0.12, carbon: 0.0168, brushed: 0.1, plastic: 0.04, weave: 0.022, carpet: 0.08, seam: 0.0248, wear: 0.4 };
 
 /** Drawn by the game itself, see faces.ts and screens.ts. */
 export interface CockpitPictures {
@@ -58,6 +60,8 @@ export interface CockpitPictures {
 }
 
 const DUST = rgb(0.3, 0.27, 0.23);
+/** Meters across the glove's texture, from models/cockpit/hands.py. */
+const GLOVE_WIDTH = 0.34;
 /** The dials' light at full brightness, and the screens'. */
 const DIAL_GLOW = 1;
 
@@ -174,6 +178,27 @@ export function createCockpitMaterials(light: CabinLight, textures: CockpitTextu
       material.sheen = 0.6;
       material.sheenRoughness = 0.5;
       material.sheenColor = rgb(0.1, 0.1, 0.1);
+      return material;
+    },
+    glove: () => {
+      const material = new CabinMaterial();
+      const sewn = texture(textures.glove, surface);
+      const grain = texture(textures.leather, surface.mul(GLOVE_WIDTH / 0.16));
+      const slope = sewn.rg.add(grain.rg.sub(0.5).mul(0.55));
+      material.normalNode = bumps(slope as Vec2Node);
+      // Black hide with tan thread. In the packed image only thread is this bright.
+      const thread = smoothstep(0.7, 0.84, sewn.a);
+      const hide = paint(rgb(0.03, 0.0275, 0.0265)).mul(pow(sewn.a.mul(2), float(1.35))).mul(grain.a.mul(0.7).add(0.7));
+      material.colorNode = mix(hide, paint(rgb(0.5, 0.27, 0.115)), thread);
+      material.roughnessNode = clamp(sewn.b.add(grain.b.sub(0.57).mul(0.6)), 0.2, 1);
+      return material;
+    },
+    snap: () => make({ color: rgb(0.62, 0.61, 0.59), rough: 0.18, metal: 1, dust: 0 }),
+    sleeve: () => {
+      const material = make({ color: rgb(0.047, 0.051, 0.06), grain: 'weave', bump: 0.9, dust: 0 });
+      material.sheen = 1;
+      material.sheenRoughness = 0.6;
+      material.sheenColor = rgb(0.05, 0.055, 0.065);
       return material;
     },
     label_vin: () => label(pictures.labels.vin, 0.35, 0.7),
@@ -327,7 +352,7 @@ export function createCockpitMaterials(light: CabinLight, textures: CockpitTextu
       const face = name.startsWith('dial_') ? pictures.dials[name.slice(5) as keyof CockpitPictures['dials']] : undefined;
       const material = face ? dial(face) : looks[name]?.();
       if (!material) throw new Error(`The cockpit uses an unknown material "${name}"`);
-      if (material instanceof CabinMaterial) light.shine(material, moving);
+      if (material instanceof CabinMaterial) light.shine(material, moving, moving && !['glove', 'sleeve', 'snap'].includes(name));
       material.name = name;
       if (name === 'windows') material.side = DoubleSide;
       made.set(key, material);

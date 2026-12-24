@@ -13,6 +13,7 @@ import {
   RepeatWrapping,
   UnsignedByteType,
   Vector3,
+  Vector4,
   type Node,
   type NodeBuilder,
   type Object3D,
@@ -36,11 +37,13 @@ import {
   normalView,
   normalViewGeometry,
   pmremTexture,
+  positionLocal,
   positionViewDirection,
   positionWorld,
   pow4,
   roughness,
   screenCoordinate,
+  smoothstep,
   texture,
   texture3D,
   uniform,
@@ -74,6 +77,8 @@ const SHADOW_TAPS = 12;
 
 /** Share of light that gets through the car's glass. */
 const GLASS = 0.8;
+/** Direct sun needs less help than the shade around it, or black leather turns gray in it. */
+const SUN_GAIN = 0.62;
 
 /**
  * Light inside the car.
@@ -89,6 +94,8 @@ export class CabinLight {
   /** Light on the cabin compared to the view outside. A camera set for the road shows the cabin too dark; eyes do not. */
   readonly gain = uniform(1);
   /** Light from the lit dials, the screen and the strips. */
+  /** Where the hands hold the rim, as angles in its own frame, and how firmly: right, then left. */
+  readonly grips = uniform(new Vector4(0, 0, Math.PI, 0));
   readonly glow = [uniform(new Color(0)), uniform(new Color(0)), uniform(new Color(0))] as const;
 
   private readonly worldToCar = uniform(new Matrix4());
@@ -150,17 +157,20 @@ export class CabinLight {
 
     const { sun } = this;
     sun.color.copy(light);
-    sun.intensity = GLASS * this.gain.value;
+    sun.intensity = GLASS * this.gain.value * SUN_GAIN;
     sun.target.position.copy(SHADOW_CENTER).applyMatrix4(car.matrixWorld);
     sun.position.copy(toward).multiplyScalar(3).add(sun.target.position);
     sun.target.updateMatrixWorld();
     sun.updateMatrixWorld();
   }
 
-  /** Gives a material this light instead of the scene's. `moving` parts read the light in the air around them. */
-  shine(material: CabinMaterial, moving: boolean): void {
+  /**
+   * Gives a material this light instead of the scene's. `moving` parts read the light in the air around them, and
+   * `held` ones are shaded by the driver's hands.
+   */
+  shine(material: CabinMaterial, moving: boolean, held = false): void {
     material.lightsNode = this.lightsNode;
-    material.cabinLight = new CabinLightNode(this, moving);
+    material.cabinLight = new CabinLightNode(this, moving, held);
     material.fog = false;
     material.shadowSide = FrontSide;
   }
@@ -239,6 +249,18 @@ export class CabinLight {
     return daylight.add(bounced).add(this.glowLight(vec3(from.w, warm.w, warmFrom.w)));
   }
 
+  /** Shade that the hands throw on the rim where they hold it. Baked light cannot know where they are. */
+  underHands(): FloatNode {
+    const at = positionLocal;
+    const around = at.y.atan(at.x);
+    const shade = (grip: FloatNode, firm: FloatNode) => {
+      const off = around.sub(grip).add(Math.PI).div(2 * Math.PI).fract().sub(0.5).mul(2 * Math.PI).abs();
+      return smoothstep(0.42, 0.2, off).mul(firm);
+    };
+    const hidden = max(shade(this.grips.x, this.grips.y), shade(this.grips.z, this.grips.w));
+    return float(1).sub(hidden.mul(smoothstep(0.115, 0.15, at.xy.length())).mul(0.62));
+  }
+
   /**
    * What a shiny surface mirrors along `ray` (in the current camera's view): the cabin where it is in the way, and the
    * world outside where there is a window.
@@ -286,18 +308,20 @@ class CabinLightNode extends LightingNode {
   constructor(
     private readonly light: CabinLight,
     private readonly moving: boolean,
+    private readonly held: boolean,
   ) {
     super();
   }
 
   override setup(builder: NodeBuilder): null {
-    const { light, moving } = this;
+    const { light, moving, held } = this;
     const { material } = builder as unknown as { material: MeshPhysicalNodeMaterial & { useAnisotropy?: boolean } };
     const context = builder.context as { irradiance: Vec3Node; radiance: Vec3Node; lightingModel: { clearcoatRadiance?: Vec3Node } };
     const sky = attribute<'vec4'>('sky', 'vec4');
+    const covered = held ? light.underHands().toVar() : float(1);
 
     if (moving) {
-      const shade = sky.r.mul(sky.r);
+      const shade = sky.r.mul(sky.r).mul(covered);
       const normal = light.toCar(light.toWorld(normalView));
       context.irradiance.addAssign(light.airLight(normal).mul(shade).mul(Math.PI));
     } else {
@@ -305,7 +329,7 @@ class CabinLightNode extends LightingNode {
     }
 
     // Deep in a crease there is nothing to mirror but the crease.
-    const open = clamp(sky.a.mul(1.25).sub(0.12), 0, 1);
+    const open = clamp(sky.a.mul(1.25).sub(0.12), 0, 1).mul(covered);
     const mirrored = (normal: Vec3Node, blur: FloatNode) => {
       const ray = pow4(blur).mix(positionViewDirection.negate().reflect(normal), normal).normalize();
       return light.reflection(ray, blur).mul(open);

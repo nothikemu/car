@@ -23,8 +23,8 @@ def top_pad():
     rows = [row(0.612, 0.900, 0.018), row(0.560, 0.9075, 0.016), row(0.480, 0.9095, 0.014), row(0.400, 0.9060, 0.012),
             row(0.345, 0.8990, 0.010), row(0.312, 0.8900, 0.009), row(0.299, 0.8785, 0.008), row(0.300, 0.8700, 0.007)]
     s = Surface(rows)
-    main = panel("leather_black", s, roll=0.005, step=0.013, seams_u=[0.735], open_edges="top bottom", dip=0.0017)
-    parts = [main, *seam(s, (0.735, 0), (0.735, 1), count=420, dip=0.0017, roll=0.005, plain=True)]
+    main = panel("leather_black", s, roll=0.005, step=0.013, seams_u=[0.735], open_edges="top bottom", dip=0.0017, flip=False)
+    parts = [main, *seam(s, (0.735, 0), (0.735, 1), count=420, dip=0.0017, roll=0.005, plain=True, flip=False)]
 
     # Defroster outlet along the glass: a black channel with thin slats.
     parts.append(slab_along(row(0.588, 0.9075, 0.016), 0.030, "plastic_black", lift=0.0012))

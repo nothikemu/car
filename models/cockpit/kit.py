@@ -87,6 +87,10 @@ def _lengths(points, axis):
     return total
 
 
+# Points in the open air of the cabin: two heads, between the seats, and both footwells.
+AIR = np.array([[-0.37, -0.42, 1.1], [0.37, -0.42, 1.1], [0, -0.1, 0.95], [-0.42, 0.1, 0.5], [0.42, 0.1, 0.5]])
+
+
 class Surface:
     """A smooth surface through a grid of control points, given as rows of (x, y, z)."""
 
@@ -110,6 +114,14 @@ class Surface:
         du = self.at(np.clip(u + e, 0, 1), v) - self.at(np.clip(u - e, 0, 1), v)
         dv = self.at(u, np.clip(v + e, 0, 1)) - self.at(u, np.clip(v - e, 0, 1))
         return unit(np.cross(du, dv))
+
+    def faces_away(self):
+        """Whether its normals point into the bodywork instead of at the people in the car."""
+        t = np.linspace(0.1, 0.9, 7)
+        points, normal = self.at(t, t).reshape(-1, 3), self.normals(t, t).reshape(-1, 3)
+        look = AIR[:, None] - points[None]
+        far = np.linalg.norm(look, axis=-1)
+        return ((look * normal[None]).sum(-1) / far**3).sum() < 0
 
     def line(self, start, end, count):
         """Points and normals along a straight line in parameter space, from start = (u, v) to end."""
@@ -140,17 +152,20 @@ def _spread(length, step, edges, roll):
     return np.array(sorted(lines))
 
 
-def panel(material, rows, roll=0.006, step=0.012, flange=0.012, seams_u=(), seams_v=(), flip=False, open_edges="", dip=0.0016, ribs=None, center=None):
+def panel(material, rows, roll=0.006, step=0.012, flange=0.012, seams_u=(), seams_v=(), flip=None, open_edges="", dip=0.0016, ribs=None, center=None):
     """An upholstered panel: a smooth surface whose edges roll over and disappear, with sewn seams pulled in.
 
     `seams_u` and `seams_v` are parameters where a seam crosses. `open_edges` names edges that stay flat because they
     run into something else: any of "top" (u=0), "bottom" (u=1), "left" (v=0), "right" (v=1).
+    Edges roll away from the side people see, which is worked out unless `flip` says whether to turn the surface around.
     `ribs` = (count, depth, v0, v1) pads a strip into channels. `center` = (material, v0, v1) covers a strip differently.
     """
     s = rows if isinstance(rows, Surface) else Surface(rows)
     u = _spread(s.length_u, step, [0, 1, *seams_u], roll)
     v = _spread(s.length_v, step, [0, 1, *seams_v], roll)
     points, normal = s.at(u, v), s.normals(u, v)
+    if flip is None:
+        flip = s.faces_away()
     if flip:
         normal = -normal
 
@@ -395,11 +410,11 @@ def stitches(material, points, normals, pitch=0.0062, length=0.0043, thick=0.000
     return Mesh(material, points, uv, every, 80)
 
 
-def seam(surface, start, end, material="thread", rows=(-0.0032, 0.0032), flip=False, count=160, dip=0.0016, roll=0.0055, **how):
+def seam(surface, start, end, material="thread", rows=(-0.0032, 0.0032), flip=None, count=160, dip=0.0016, roll=0.0055, **how):
     """A sewn seam along a line in a surface's parameters: a row of stitches on each side, and the leather gathering
     between them, as a strip that lies over the panel and fades into it. Follows the panel over its rolled edges."""
     points, normal = surface.line(start, end, count)
-    if flip:
+    if surface.faces_away() if flip is None else flip:
         normal = -normal
     run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(points, axis=0), axis=1))])
     edge = np.clip(roll - np.minimum(run, run[-1] - run), 0, roll)

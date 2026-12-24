@@ -15,8 +15,11 @@ def door(side):
 
     # Upper roll along the window, black leather.
     top = Surface([line(0.795, 0.862, dz=lift), line(0.770, 0.8725, dz=lift), line(0.748, 0.866, dz=lift), line(0.736, 0.845, dz=lift), line(0.738, 0.818, dz=lift), line(0.745, 0.802, dz=lift)])
-    parts.append(panel("leather_black", top, roll=0.004, step=0.014, open_edges="top left right", flip=True, seams_u=[0.60]))
-    parts.extend(seam(top, (0.60, 0), (0.60, 1), flip=True, count=280, roll=0.0001, plain=True))
+    parts.append(panel("leather_black", top, roll=0.004, step=0.014, open_edges="top left right", seams_u=[0.60]))
+    parts.extend(seam(top, (0.60, 0), (0.60, 1), count=280, roll=0.0001, plain=True))
+
+    # Dark backing behind the joint, so no daylight shows through it.
+    parts.append(panel("plastic_black", [line(0.7580, 0.838, dz=lift), line(0.7600, 0.810, dz=lift), line(0.7600, 0.770, dz=lift), line(0.7680, 0.700)], roll=0.001, step=0.05, flange=0))
 
     # The blade continues from the dash.
     blade = smooth_path(line(0.7415, 0.7925, dz=lift), step=0.014)
@@ -27,16 +30,16 @@ def door(side):
 
     # Tan insert, dished behind the armrest.
     insert = Surface([line(0.7440, 0.785, dz=lift), line(0.7480, 0.760, dz=lift), line(0.7620, 0.715, dz=lift * 0.6), line(0.7640, 0.670), line(0.7520, 0.640)])
-    parts.append(panel("leather_tan", insert, roll=0.005, step=0.014, open_edges="left right", flip=True, seams_v=[0.36, 0.66]))
+    parts.append(panel("leather_tan", insert, roll=0.005, step=0.014, open_edges="left right", seams_v=[0.36, 0.66]))
     for v in (0.36, 0.66):
-        parts.extend(seam(insert, (0, v), (1, v), material="thread_dark", flip=True, count=60, plain=True))
+        parts.extend(seam(insert, (0, v), (1, v), material="thread_dark", count=60, plain=True))
 
     # Armrest: a long black shelf.
     out = np.array([0.050, 0.020, 0.0, -0.004, -0.004, 0.0, 0.020, 0.050])
     rest = Surface([line(0.7560, 0.642), line(0.7300, 0.6450, dx=out * 0.4), line(0.6900, 0.6430, dx=out * 0.8), line(0.6700, 0.6330, dx=out), line(0.6680, 0.6100, dx=out), line(0.6900, 0.5900, dx=out * 0.6), line(0.7300, 0.5780, dx=out * 0.3)])
-    parts.append(panel("leather_black", rest, roll=0.005, step=0.014, open_edges="left right", flip=True, seams_u=[0.36]))
-    parts.extend(seam(rest, (0.36, 0), (0.36, 1), flip=True, count=260, roll=0.0001, plain=True))
-    parts.append(panel("plastic", [line(0.7340, 0.580), line(0.7440, 0.540), line(0.7520, 0.440), line(0.7520, 0.340), line(0.7600, 0.300)], roll=0.003, step=0.03, open_edges="left right", flip=True))
+    parts.append(panel("leather_black", rest, roll=0.005, step=0.014, open_edges="left right", seams_u=[0.36]))
+    parts.extend(seam(rest, (0.36, 0), (0.36, 1), count=260, roll=0.0001, plain=True))
+    parts.append(panel("plastic", [line(0.7340, 0.580), line(0.7440, 0.540), line(0.7520, 0.440), line(0.7520, 0.340), line(0.7600, 0.300)], roll=0.003, step=0.03, open_edges="left right"))
 
     # Speaker: a metal grille of real holes would cost a fortune in triangles, so it is a dark disc under fine bars.
     o, n = np.array([0.7490, 0.330, 0.470]), unit([-1, -0.05, 0.05])
@@ -80,7 +83,7 @@ def roof():
     xs = np.array([-0.575, -0.420, -0.200, 0.0, 0.200, 0.420, 0.575])
     line = lambda y, z, drop: [(x, y, z - drop * (abs(x) / 0.575) ** 2.6) for x in xs]
     lining = Surface([line(0.010, 1.2090, 0.060), line(-0.060, 1.2250, 0.062), line(-0.200, 1.2420, 0.066), line(-0.400, 1.2480, 0.070), line(-0.650, 1.2360, 0.072), line(-0.850, 1.2080, 0.066), line(-0.990, 1.1680, 0.055)])
-    parts.append(panel("suede_light", lining, roll=0.006, step=0.03, flip=True, open_edges="bottom left right"))
+    parts.append(panel("suede_light", lining, roll=0.006, step=0.03, open_edges="bottom left right"))
     for s in (-1, 1):
         rail = smooth_path([(s * 0.588, 0.005, 1.146), (s * 0.592, -0.150, 1.163), (s * 0.588, -0.400, 1.170), (s * 0.582, -0.700, 1.158), (s * 0.590, -1.000, 1.110), (s * 0.640, -1.220, 1.030), (s * 0.700, -1.340, 0.950)], count=60)
         parts.append(sweep("suede_light", rail, rounded_rect(0.058, 0.040, 0.016, 6), scale=np.interp(np.linspace(0, 1, 60), [0, 0.5, 0.8, 1], [0.9, 1.0, 1.9, 2.6]), sharp=70))
@@ -202,24 +205,24 @@ def seat(x):
                              (0.258, 0.108, -0.742, 0.575), (0.250, 0.100, -0.712, 0.475), (0.245, 0.080, -0.700, 0.415)):
         back.append([(x + v * wide, y, z) + lean * rise * side for v, rise in zip(vs, wings)])
     s = Surface(back)
-    parts.append(panel("leather_tan", s, roll=0.012, step=0.018, flip=True, seams_v=[0.265, 0.735], ribs=(9, 0.0060, 0.265, 0.735), center=("leather_tan_pierced", 0.265, 0.735)))
+    parts.append(panel("leather_tan", s, roll=0.012, step=0.018, seams_v=[0.265, 0.735], ribs=(9, 0.0060, 0.265, 0.735), center=("leather_tan_pierced", 0.265, 0.735)))
     for v in (0.265, 0.735):
-        parts.extend(seam(s, (0, v), (1, v), material="thread_dark", flip=True, count=160, roll=0.012, plain=True))
+        parts.extend(seam(s, (0, v), (1, v), material="thread_dark", count=160, roll=0.012, plain=True))
 
     base = []
     for wide, side, y, z in ((0.235, 0.060, -0.700, 0.398), (0.252, 0.082, -0.580, 0.386), (0.262, 0.088, -0.420, 0.396), (0.258, 0.070, -0.290, 0.416), (0.246, 0.040, -0.205, 0.420), (0.238, 0.020, -0.178, 0.402), (0.236, 0.012, -0.170, 0.370)):
         base.append([(x + v * wide, y, z + rise * side) for v, rise in zip(vs, wings)])
     s = Surface(base)
-    parts.append(panel("leather_tan", s, roll=0.012, step=0.018, flip=True, seams_v=[0.265, 0.735], ribs=(7, 0.0055, 0.265, 0.735), center=("leather_tan_pierced", 0.265, 0.735)))
+    parts.append(panel("leather_tan", s, roll=0.012, step=0.018, seams_v=[0.265, 0.735], ribs=(7, 0.0055, 0.265, 0.735), center=("leather_tan_pierced", 0.265, 0.735)))
     for v in (0.265, 0.735):
-        parts.extend(seam(s, (0, v), (1, v), material="thread_dark", flip=True, count=130, roll=0.012, plain=True))
+        parts.extend(seam(s, (0, v), (1, v), material="thread_dark", count=130, roll=0.012, plain=True))
 
     # Headrest, with openings for a harness on either side of its neck.
     xs = np.linspace(-1, 1, 7)
     row = lambda half, y, z, bulge: [(x + a * half, y + bulge * (1 - a * a), z - 0.018 * abs(a) ** 3) for a in xs]
     head = Surface([row(0.095, -0.975, 1.196, 0.0), row(0.112, -0.945, 1.192, 0.014), row(0.122, -0.925, 1.165, 0.026), row(0.126, -0.918, 1.120, 0.030), row(0.122, -0.920, 1.085, 0.022), row(0.112, -0.930, 1.064, 0.006)])
-    parts.append(panel("leather_black", head, roll=0.010, step=0.014, flip=True, seams_u=[0.80]))
-    parts.extend(seam(head, (0.80, 0), (0.80, 1), flip=True, count=60, roll=0.010, plain=True))
+    parts.append(panel("leather_black", head, roll=0.010, step=0.014, seams_u=[0.80]))
+    parts.extend(seam(head, (0.80, 0), (0.80, 1), count=60, roll=0.010, plain=True))
     shell = Surface([[(px, py - 0.060, pz + 0.012) for px, py, pz in line] for line in back])
     parts.append(panel("carbon", shell, roll=0.004, step=0.035))
     return parts
@@ -261,20 +264,20 @@ def floor():
     xs = np.linspace(-0.745, 0.745, 9)
     line = lambda y, z: [(x, y, z) for x in xs]
     parts.append(panel("carpet", [line(1.050, 0.520), line(0.980, 0.360), line(0.850, 0.260), line(0.600, 0.232), line(0.0, 0.225), line(-0.700, 0.230), line(-0.980, 0.260)], roll=0.001, step=0.05, flange=0))
-    parts.append(panel("carpet", [line(-1.100, 0.960), line(-1.060, 0.880), line(-1.020, 0.600), line(-0.980, 0.260)], roll=0.001, step=0.05, flange=0, flip=True))
+    parts.append(panel("carpet", [line(-1.100, 0.960), line(-1.060, 0.880), line(-1.020, 0.600), line(-0.980, 0.260)], roll=0.001, step=0.05, flange=0))
     parts.append(panel("suede", [line(-1.760, 0.985), line(-1.500, 0.965), line(-1.250, 0.955), line(-1.100, 0.955)], roll=0.001, step=0.05, flange=0))
     # Side walls ahead of and behind the doors.
     for s in (-1, 1):
         wall = lambda x, ys, z: [(s * x, y, z) for y in ys]
         front = np.array([1.05, 0.85, 0.65, 0.55])
-        parts.append(panel("carpet", [wall(0.750, front, 0.72), wall(0.750, front, 0.50), wall(0.745, front, 0.23)], roll=0.001, step=0.05, flange=0, flip=s > 0))
+        parts.append(panel("carpet", [wall(0.750, front, 0.72), wall(0.750, front, 0.50), wall(0.745, front, 0.23)], roll=0.001, step=0.05, flange=0))
         rear = np.array([-0.94, -1.10, -1.30])
-        parts.append(panel("leather_black", [wall(0.755, rear, 0.93), wall(0.745, rear, 0.60), wall(0.745, rear, 0.24)], roll=0.001, step=0.04, flange=0, flip=s > 0))
+        parts.append(panel("leather_black", [wall(0.755, rear, 0.93), wall(0.745, rear, 0.60), wall(0.745, rear, 0.24)], roll=0.001, step=0.04, flange=0))
     # Sills between the doors and the floor.
     for s in (-1, 1):
         ys = np.array([0.60, 0.30, 0.0, -0.30, -0.60, -0.96])
         run = lambda x, z: [(s * x, y, z) for y in ys]
-        parts.append(panel("leather_black", [run(0.775, 0.330), run(0.752, 0.322), run(0.730, 0.300), run(0.722, 0.262), run(0.718, 0.222)], roll=0.001, step=0.04, flange=0, flip=s > 0))
+        parts.append(panel("leather_black", [run(0.775, 0.330), run(0.752, 0.322), run(0.730, 0.300), run(0.722, 0.262), run(0.718, 0.222)], roll=0.001, step=0.04, flange=0))
     # Pedals.
     for x, w, material in ((-0.262, 0.062, "aluminum"), (-0.360, 0.074, "aluminum"), (-0.462, 0.066, "aluminum")):
         n = unit([0, -0.80, 0.60])

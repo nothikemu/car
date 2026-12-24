@@ -46,8 +46,8 @@ def gauges():
     xs = np.linspace(-0.093, 0.147, 7)
     hump = lambda y, z, k: [(x, y + 0.010 * x, z - k * ((x - 0.027) / 0.12) ** 4) for x in xs]
     s = Surface([hump(0.445, 0.9060, 0.001), hump(0.400, 0.9180, 0.010), hump(0.360, 0.9240, 0.017), hump(0.338, 0.9180, 0.014), hump(0.327, 0.9040, 0.006), hump(0.324, 0.8960, 0.001)])
-    parts.append(panel("leather_black", s, roll=0.004, step=0.009, flange=0.004, open_edges="top bottom", seams_u=[0.30]))
-    parts.extend(seam(s, (0.30, 0), (0.30, 1), count=100, roll=0.004, plain=True))
+    parts.append(panel("leather_black", s, roll=0.004, step=0.009, flange=0.004, open_edges="top bottom", seams_u=[0.30], flip=False))
+    parts.extend(seam(s, (0.30, 0), (0.30, 1), count=100, roll=0.004, plain=True, flip=False))
     return parts, needles
 
 
@@ -114,8 +114,8 @@ def tunnel():
         for t, drop in ((0.0, 0.0), (0.12, 0.012), (0.45, 0.075), (0.8, 0.19), (1.0, 0.30)):
             rows.append([(x0 + (x1 - x0) * t, y, z - drop) for y, z in ((0.300, 0.655), (0.190, 0.6635), (0.100, 0.6570), (0.010, 0.6430), (-0.050, 0.6240), (-0.095, 0.5840), (-0.200, 0.5760), (-0.420, 0.5760), (-0.620, 0.5700))])
         surface = Surface(rows)
-        parts.append(panel("leather_tan", surface, roll=0.0055, step=0.014, flip=s < 0, seams_u=[0.10]))
-        parts.extend(seam(surface, (0.10, 0), (0.10, 1), material="thread_dark", flip=s < 0, count=260, plain=True))
+        parts.append(panel("leather_tan", surface, roll=0.0055, step=0.014, seams_u=[0.10]))
+        parts.extend(seam(surface, (0.10, 0), (0.10, 1), material="thread_dark", count=260, plain=True))
     # Hairlines of metal where carbon meets leather.
     for x in (-0.0722, 0.1322):
         edge = smooth_path([(x, y, z) for y, z in ((0.2560, 0.6445), (0.2350, 0.6560), (0.1900, 0.6655), (0.1000, 0.6592), (0.0100, 0.6452), (-0.0380, 0.6325), (-0.0700, 0.6085), (-0.0950, 0.5835), (-0.1300, 0.5722))], step=0.008)

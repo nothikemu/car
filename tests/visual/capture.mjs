@@ -17,6 +17,7 @@ const SHOTS = {
   shade: [6200, 1, 40, 'auto', 1.5, 'inside'],
   right: [1500, 2, 40, 'auto', 1.5, 'inside', 'right'],
   left: [1500, 2, 40, 'auto', 1.5, 'inside', 'left'],
+  corner: [1000, 1, 12, { throttle: 0.2, brake: 0, steer: 0.55, clutch: 0 }, 1.6, 'inside'],
   start: [0, 2, 0, null, 0],
   straight: [1500, 2, 58, 'auto', 1],
   braking: [2400, 1, 60, { throttle: 0, brake: 1, steer: 0, clutch: 0 }, 0.8],

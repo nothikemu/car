@@ -1,6 +1,7 @@
 import { ImageBitmapLoader, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture, TextureLoader, type Group } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { CockpitTextures } from './cockpit/materials';
+import { unpackHands, type HandsModel } from './cockpit/hands-model';
 import { unpackCockpit, type CockpitModel } from './cockpit/model';
 
 export interface Assets {
@@ -12,6 +13,7 @@ export interface Assets {
   undercarOcclusion: Texture;
   coupe: Group;
   cockpit: CockpitModel;
+  hands: HandsModel;
   cockpitTextures: CockpitTextures;
 }
 
@@ -34,7 +36,12 @@ async function loadCockpit(): Promise<CockpitModel> {
   return unpackCockpit(decode(address));
 }
 
-const COCKPIT_GRAINS = ['leather', 'suede', 'carbon', 'brushed', 'plastic', 'weave', 'carpet', 'seam', 'wear'] as const satisfies readonly (keyof CockpitTextures)[];
+const COCKPIT_GRAINS = ['leather', 'suede', 'carbon', 'brushed', 'plastic', 'weave', 'carpet', 'seam', 'glove', 'wear'] as const satisfies readonly (keyof CockpitTextures)[];
+
+async function loadHands(): Promise<HandsModel> {
+  const { default: address } = await import('../../models/hands.bin?inline');
+  return unpackHands(decode(address));
+}
 
 /** Loads everything the scene needs. `onProgress` gets a share from 0 to 1. */
 export async function loadAssets(maxAnisotropy: number, onProgress: (share: number) => void): Promise<Assets> {
@@ -59,14 +66,14 @@ export async function loadAssets(maxAnisotropy: number, onProgress: (share: numb
   };
 
   let arrived = 0;
-  const total = 17;
+  const total = 19;
   const count = <T>(part: Promise<T>): Promise<T> =>
     part.then((value) => {
       onProgress(++arrived / total);
       return value;
     });
 
-  const [asphaltColor, asphaltDetail, groundColor, groundDetail, noise, undercarOcclusion, coupe, cockpit, ...grains] = await Promise.all([
+  const [asphaltColor, asphaltDetail, groundColor, groundDetail, noise, undercarOcclusion, coupe, cockpit, hands, ...grains] = await Promise.all([
     count(surface('asphalt_color.webp', true)),
     count(surface('asphalt_detail.webp', false)),
     count(surface('ground_color.webp', true)),
@@ -76,8 +83,9 @@ export async function loadAssets(maxAnisotropy: number, onProgress: (share: numb
     count(surface('undercar_ao.png', false, 1)),
     count(loadCoupe()),
     count(loadCockpit()),
+    count(loadHands()),
     ...COCKPIT_GRAINS.map((name) => count(packed(name))),
   ]);
   const cockpitTextures = Object.fromEntries(COCKPIT_GRAINS.map((name, i) => [name, grains[i]])) as unknown as CockpitTextures;
-  return { asphaltColor, asphaltDetail, groundColor, groundDetail, noise, undercarOcclusion, coupe, cockpit, cockpitTextures };
+  return { asphaltColor, asphaltDetail, groundColor, groundDetail, noise, undercarOcclusion, coupe, cockpit, hands, cockpitTextures };
 }

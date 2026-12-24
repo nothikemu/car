@@ -24,6 +24,8 @@ import type { VehicleState } from '../../sim/vehicle-state';
 import type { RoadPath } from '../../world/road-path';
 import { paintDials, paintIcons, paintLabels } from './faces';
 import type { GaugeName } from './gauges';
+import type { HandsModel } from './hands-model';
+import { HandsView } from './hands-view';
 import { createGlass } from './glass';
 import { CABIN_LAYER, CabinLight, SHADE_LAYER } from './light';
 import { LIGHT_ATTRIBUTES, createCockpitMaterials, type CockpitMaterials, type CockpitTextures } from './materials';
@@ -31,6 +33,7 @@ import { Mirrors, REAR_LAYER } from './mirrors';
 import type { CockpitModel, CockpitObject, CockpitPart, MirrorName } from './model';
 import { Needles } from './needles';
 import { Screens, warningFor } from './screens';
+import { SteeringHands } from './steering-hands';
 
 /** Too fine or too clear to throw a shadow. */
 const SHADOWLESS = /^(thread|seam|icons|label|glass|windows|needle|dial|screen|led|light_line)/;
@@ -46,6 +49,8 @@ const SLOTS: Record<number, [number, number]> = { [-1]: [2, -1], 0: [0, 0], 1: [
 const SEEN_BEHIND = new Set(['suede_light', 'windows']);
 
 const PADDLE_PULL = 0.075;
+/** Seconds the lever takes from gear to gear once the hand is on it. */
+const LEVER_TIME = 0.24;
 
 /** Warning lights by cell of the icon sheet, and the color each shines in. */
 const LAMP_COLORS = { amber: [255, 120, 8], red: [255, 22, 10], green: [20, 230, 70], blue: [40, 90, 255] } as const;
@@ -64,11 +69,20 @@ export class CockpitView {
   private readonly paddles: { left: Object3D; right: Object3D };
   private readonly pulls = { left: 0, right: 0 };
   private readonly lamps: DataTexture;
+  private readonly steering: SteeringHands;
+  private readonly hands: HandsView;
+  private readonly wheelFrame = new Matrix4();
+  private readonly leverFrame = new Matrix4();
+  /** Seconds the right hand still stays on the gear knob. */
+  private stay = 0;
+  /** Where the lever is, and the gear it is on its way to. */
+  private readonly stick = { from: 0, to: 0, time: 1 };
   private time = 0;
 
   constructor(
     renderer: WebGPURenderer,
     private readonly model: CockpitModel,
+    hands: HandsModel,
     textures: CockpitTextures,
     sky: Texture,
     highway: RoadPath,
@@ -140,6 +154,11 @@ export class CockpitView {
     this.paddles = { left, right };
     this.lever = find('lever');
     this.lever.rotation.order = 'YXZ';
+    this.wheelFrame.copy(frameOf(model, 'steering_wheel'));
+    this.leverFrame.copy(frameOf(model, 'lever'));
+    this.steering = new SteeringHands(hands.gripAt);
+    this.hands = new HandsView(hands, this.materials.get('glove', true), this.materials.get('sleeve', true), this.materials.get('snap', true));
+    this.root.add(this.hands.root);
     for (const name of ['speed', 'tach', 'boost', 'fuel', 'oil', 'pressure', 'water'] as const) this.pointers.push([name, find(`needle_${name}`)]);
   }
 
@@ -159,13 +178,33 @@ export class CockpitView {
     };
     pull('right', paddling && shift.to > shift.from);
     pull('left', paddling && shift.to < shift.from);
+    this.moveHands(dt, state);
+  }
+
+  /** Steers, and works the gear lever where the driver has to. */
+  private moveHands(dt: number, state: VehicleState): void {
+    const { stick, steering } = this;
+    const byHand = state.mode === 'manual' || state.mode === 'clutch';
+    const wanted = !byHand ? 0 : state.shift.active ? state.shift.to : state.gear;
+    if (wanted !== stick.to) {
+      Object.assign(stick, { from: stick.to, to: wanted, time: 0 });
+      if (byHand) this.stay = 1.1;
+    }
+    this.stay = Math.max(0, this.stay - dt);
+    steering.update(dt, state.steeringWheel, this.stay > 0);
+    // The lever waits for the hand. The gears themselves do not, so the picture is a moment behind.
+    if (steering.right.away === 1 || !byHand) stick.time = Math.min(1, stick.time + dt / LEVER_TIME);
   }
 
   /** Sets everything that must match this exact moment. Call after the car has its place. */
   update(state: VehicleState, car: Object3D, toSun: Vector3, sunlight: Color): void {
     this.wheel.rotation.z = state.steeringWheel;
-    const [x, y] = leverPlace(state);
+    const [x, y] = leverPlace(this.stick.from, this.stick.to, this.stick.time);
     this.lever.rotation.set(-Math.atan((y * THROW) / LEVER), Math.atan((x * PLANE) / LEVER), 0);
+    this.lever.updateMatrix();
+    const { right, left } = this.steering;
+    this.hands.update(right, left, state.steeringWheel, this.wheelFrame, scratch.multiplyMatrices(this.leverFrame, this.lever.matrix));
+    this.light.grips.value.set(right.angle - state.steeringWheel, 1 - Math.max(right.lift, right.away), left.angle - state.steeringWheel, 1 - left.lift);
     this.light.update(car, toSun, sunlight);
   }
 
@@ -208,14 +247,11 @@ export class CockpitView {
   }
 }
 
-/** Where the lever is, in planes across and throws ahead. It only moves when the driver moves it. */
-export function leverPlace({ mode, gear, shift }: VehicleState): [number, number] {
-  if (mode === 'automatic' || mode === 'paddles') return [0, 0];
-  if (!shift.active) return SLOTS[gear]!;
-  const [from, to] = [SLOTS[shift.from]!, SLOTS[shift.to]!];
+/** Where the lever is on its way from one gear to another, in planes across and throws ahead. */
+export function leverPlace(fromGear: number, toGear: number, p: number): [number, number] {
+  const [from, to] = [SLOTS[fromGear]!, SLOTS[toGear]!];
   // Out of one slot, across the gate, into the next.
   const ease = (t: number) => t * t * (3 - 2 * t);
-  const p = shift.progress;
   if (p < 0.36) return [from[0], from[1] * (1 - ease(p / 0.36))];
   if (p > 0.64) return [to[0], to[1] * ease((p - 0.64) / 0.36)];
   return [from[0] + (to[0] - from[0]) * ease((p - 0.36) / 0.28), 0];
@@ -226,9 +262,19 @@ function cellAt(cell: number): number {
   return (15 - Math.floor(cell / 16)) * 16 + (cell % 16);
 }
 
-function place(holder: Object3D, { origin, axes }: CockpitObject): void {
+const scratch = new Matrix4();
+
+function frame({ origin, axes }: CockpitObject): Matrix4 {
   const [x, y, z] = axes.map((axis) => new Vector3(...axis)) as [Vector3, Vector3, Vector3];
-  new Matrix4().makeBasis(x, y, z).setPosition(...origin).decompose(holder.position, holder.quaternion, holder.scale);
+  return new Matrix4().makeBasis(x, y, z).setPosition(...origin);
+}
+
+function frameOf(model: CockpitModel, name: string): Matrix4 {
+  return frame(model.objects.find((object) => object.name === name)!);
+}
+
+function place(holder: Object3D, object: CockpitObject): void {
+  frame(object).decompose(holder.position, holder.quaternion, holder.scale);
 }
 
 /** One mesh of everything solid, drawn only into the cabin's shadow map: one draw instead of dozens. */
