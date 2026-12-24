@@ -26,7 +26,8 @@ export class StartSign {
     byId('distance').textContent = `${(roadLength / MILE).toFixed(1)} mi`;
     this.drive.textContent = 'Start driving';
     this.drive.disabled = this.measure.disabled = false;
-    this.drive.focus({ preventScroll: true });
+    // A page embedded in another one may not take the focus before it has been clicked.
+    if (window.self === window.top) this.drive.focus({ preventScroll: true });
   }
 
   show(): void {

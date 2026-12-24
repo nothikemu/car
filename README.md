@@ -52,8 +52,8 @@ src/render/   renderer, camera, car model, materials, film curve
 src/input/    keyboard and driver controls
 src/ui/       signs, debug readout, benchmark
 cars/         one data file per car
-models/       scripts that build the 3D models and textures
-public/       the built models and textures, with credits
+models/       the 3D models, and the scripts that build them and the textures
+public/       the built textures, with credits
 tests/        automated tests, and visual checks in tests/visual
 ```
 

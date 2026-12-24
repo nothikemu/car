@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { coupe } from '../../cars/coupe';
 
-const file = resolve(import.meta.dirname, '../../public/models/coupe.glb');
+const file = resolve(import.meta.dirname, '../../models/coupe.glb');
 
 interface Gltf {
   nodes: { name: string; mesh?: number; translation?: [number, number, number] }[];

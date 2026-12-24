@@ -1,7 +1,7 @@
 # Models and textures
 
-These scripts build every model and texture in `public/`. The results are committed, so you only need this if you want
-to change them.
+These scripts build the car model here and every texture in `public/textures`. The results are committed, so you only
+need this if you want to change them.
 
 Python 3.13:
 
