@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { quatFromHeading } from '../../src/core/math';
-import { ChaseCamera } from '../../src/render/chase-camera';
+import { ChaseCamera, fitFov } from '../../src/render/chase-camera';
 import { createVehicleState, type VehicleState } from '../../src/sim/vehicle-state';
 
 /** Exact state of a car circling at constant speed. */
@@ -102,5 +102,23 @@ describe('ChaseCamera', () => {
     };
     expect(at(80)).toBeGreaterThan(at(10) + 5);
     expect(at(90)).toBeLessThan(75);
+  });
+});
+
+describe('fitFov', () => {
+  /** Width of the view in degrees. */
+  const across = (fov: number, aspect: number) => (2 * Math.atan(Math.tan((fov * Math.PI) / 360) * aspect) * 180) / Math.PI;
+
+  test('leaves widescreen alone', () => {
+    expect(fitFov(50, 16 / 9)).toBe(50);
+    expect(fitFov(62, 21 / 9)).toBe(62);
+  });
+
+  test('opens up on narrow screens so the car is not cropped', () => {
+    expect(across(fitFov(48, 0.6), 0.6)).toBeCloseTo(across(48, 1.4), 6);
+  });
+
+  test('stays below a fisheye on very tall screens', () => {
+    expect(fitFov(62, 0.3)).toBeLessThanOrEqual(100);
   });
 });

@@ -1,8 +1,8 @@
 import { followRamp, headingOf, lerp, smoothstep, wrapAngle, type Vec3 } from '../core/math';
 import type { VehicleState } from '../sim/vehicle-state';
 
-const DISTANCE = 5.6;
-const HEIGHT = 1.5;
+const DISTANCE = 6.1;
+const HEIGHT = 1.62;
 const LOOK_AHEAD = 4;
 const LOOK_HEIGHT = 0.95;
 
@@ -15,6 +15,17 @@ const ACCEL_RATE = 2.5;
 const FOV_SLOW = 48;
 /** Vertical field of view at full speed, in degrees. Never wider than this. */
 export const WIDEST_FOV = 62;
+
+/** Below this width-to-height ratio the view opens up, so a narrow window does not crop the car. */
+const NARROW = 1.4;
+const TALLEST_FOV = 100;
+
+/** Vertical field of view for a window of the given shape. */
+export function fitFov(fov: number, aspect: number): number {
+  if (aspect >= NARROW) return fov;
+  const half = Math.atan((Math.tan((fov * Math.PI) / 360) * NARROW) / aspect);
+  return Math.min((half * 360) / Math.PI, TALLEST_FOV);
+}
 
 /**
  * Follows the car from behind. Only the direction lags. The distance is rigid apart from a small pull under

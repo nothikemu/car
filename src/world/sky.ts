@@ -56,7 +56,7 @@ export function createSky(renderer: WebGPURenderer): Sky {
     -Math.cos(azimuth) * Math.cos(elevation),
   );
 
-  const configure = (node: Pick<SkyNode, 'sunPosition' | 'rayleigh' | 'mieCoefficient' | 'mieDirectionalG' | 'cloudCoverage' | 'cloudDensity' | 'cloudElevation' | 'cloudScale'>) => {
+  const configure = (node: Pick<SkyNode, 'sunPosition' | 'rayleigh' | 'mieCoefficient' | 'mieDirectionalG' | 'cloudCoverage' | 'cloudDensity' | 'cloudElevation' | 'cloudScale' | 'cloudSpeed'>) => {
     node.sunPosition.value.copy(sunDirection);
     node.rayleigh.value = 1.1;
     node.mieCoefficient.value = 0.0045;
@@ -65,6 +65,7 @@ export function createSky(renderer: WebGPURenderer): Sky {
     node.cloudDensity.value = 0.42;
     node.cloudElevation.value = 0.55;
     node.cloudScale.value = 0.00022;
+    node.cloudSpeed.value = 0.0000012;
   };
 
   const mesh = new SkyMesh();

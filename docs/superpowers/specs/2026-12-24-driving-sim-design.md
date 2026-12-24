@@ -21,7 +21,8 @@ milestone is called finished while something in it still looks fake.
 - Anything that looks or feels fake is rebuilt before moving on. Never claim something is finished if it is not.
 - If a feature cannot be done realistically in the browser, say so and propose the best alternative.
 - Fictional brands only: no real manufacturer names, logos or copied designs.
-- Every third-party asset needs a CC0, CC-BY, MIT or commercial license, and is listed in `public/CREDITS.md`.
+- Every third-party asset needs a CC0, CC-BY, MIT or commercial license (fonts may be OFL), and is listed in
+  `public/CREDITS.md`.
 
 ## Platform
 

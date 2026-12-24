@@ -1,3 +1,5 @@
+import '@fontsource-variable/overpass';
+import { GPUTimer } from 'three/webgpu';
 import { coupe } from '../cars/coupe';
 import { Drive } from './core/drive';
 import { createTestHook } from './core/test-hook';
@@ -5,21 +7,45 @@ import { DriverControls } from './input/driver-controls';
 import { Keyboard } from './input/keyboard';
 import { loadAssets } from './render/assets';
 import { ChaseCamera } from './render/chase-camera';
-import { createGraphics } from './render/renderer';
+import { GraphicsUnavailableError, createGraphics, drawnSize, graphicsCardName, timeOnGpu } from './render/renderer';
 import { GameScene } from './render/scene';
+import { Benchmark } from './ui/benchmark';
+import { DebugOverlay } from './ui/debug-overlay';
+import { byId } from './ui/dom';
+import { ResultSign, StartSign, showTrouble } from './ui/signs';
+import './ui/ui.css';
 import { createHighway } from './world/highway';
 
+/** The benchmark covers the end of the main straight and the first bend at 130 mph. */
+const BENCHMARK_START = 2800;
+const BENCHMARK_SPEED = 58;
+const BENCHMARK_LANE = 2;
+
+const DRIVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'];
+
 async function start(): Promise<void> {
-  const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
+  const canvas = byId<HTMLCanvasElement>('view');
   const options = new URLSearchParams(location.search);
 
+  const startSign = new StartSign(takeTheWheel, startBenchmark);
+  const resultSign = new ResultSign(takeTheWheel, startBenchmark);
+  const overlay = new DebugOverlay();
+  const benchmark = new Benchmark();
+  const progress = byId('progress');
+
   const graphics = await createGraphics(canvas, options.has('webgl'));
-  const assets = await loadAssets(graphics.renderer.getMaxAnisotropy(), () => {});
+  const { renderer, backend } = graphics;
+  renderer.onDeviceLost = () => {
+    void renderer.setAnimationLoop(null);
+    showTrouble('Graphics stopped', 'The graphics driver restarted, so the picture is gone. Reload to keep driving.');
+  };
+  const assets = await loadAssets(renderer.getMaxAnisotropy(), (share) => startSign.loading(share));
 
   const drive = new Drive(createHighway(), coupe);
   const view = new ChaseCamera();
   view.snap(drive.state);
   const scene = new GameScene(graphics, assets, drive.highway);
+  const gpuTimer = new GPUTimer(renderer);
 
   const fit = () => scene.resize(canvas.clientWidth, canvas.clientHeight);
   new ResizeObserver(fit).observe(canvas);
@@ -27,17 +53,55 @@ async function start(): Promise<void> {
 
   const keyboard = new Keyboard(window);
   const controls = new DriverControls(coupe);
+  keyboard.onPress('Backquote', () => overlay.toggle());
+  keyboard.onPress('Escape', stopBenchmark);
   keyboard.onPress('KeyR', () => {
+    if (benchmark.running) return;
     drive.backToRoad();
     view.snap(drive.state);
   });
 
+  /** Hides the signs and gives the player the car. */
+  function takeTheWheel(): void {
+    startSign.hide();
+    resultSign.hide();
+    drive.autopilot = null;
+    canvas.focus();
+  }
+
+  function startBenchmark(): void {
+    startSign.hide();
+    resultSign.hide();
+    drive.place(BENCHMARK_START, BENCHMARK_LANE, BENCHMARK_SPEED);
+    drive.autopilot = { lane: BENCHMARK_LANE, speed: BENCHMARK_SPEED };
+    view.snap(drive.state);
+    benchmark.start();
+    progress.hidden = false;
+    canvas.focus();
+  }
+
+  function stopBenchmark(): void {
+    if (!benchmark.running) return;
+    benchmark.cancel();
+    progress.hidden = true;
+    startSign.show();
+  }
+
+  // A page in the background gets no frames, which would ruin the measurement.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopBenchmark();
+  });
+
   let last: number | undefined;
-  const frame = (now: number) => {
-    const seconds = last === undefined ? 0 : (now - last) / 1000;
+  function frame(now: number): void {
+    const frameMs = last === undefined ? 0 : now - last;
     last = now;
+
+    const signUp = startSign.visible || resultSign.visible;
+    if (signUp && keyboard.isDown(...DRIVE_KEYS)) takeTheWheel();
+
     const inputs = controls.update(
-      seconds,
+      frameMs / 1000,
       {
         forward: keyboard.isDown('KeyW', 'ArrowUp'),
         back: keyboard.isDown('KeyS', 'ArrowDown'),
@@ -46,13 +110,50 @@ async function start(): Promise<void> {
       },
       drive.state.speed,
     );
-    drive.advance(seconds, inputs);
-    view.update(seconds, drive.state);
-    scene.render(drive.state, view);
-  };
+    drive.advance(frameMs / 1000, inputs);
+    view.update(frameMs / 1000, drive.state);
 
-  if (options.has('hold')) Object.assign(window, { drivingSim: createTestHook(graphics, drive, view, scene) });
-  else await graphics.renderer.setAnimationLoop(frame);
+    const draw = () => scene.render(drive.state, view);
+    if (overlay.visible || benchmark.running) {
+      timeOnGpu(gpuTimer, draw, (ms) => {
+        overlay.addGpuTime(ms);
+        benchmark.addGpuTime(ms);
+      });
+    } else draw();
+
+    const size = drawnSize(renderer);
+    overlay.update(frameMs, { speed: drive.state.speed, stepsPerFrame: drive.clock.stepsLastFrame, backend, ...size });
+    const result = benchmark.update(frameMs);
+    if (benchmark.running) {
+      progress.textContent = `Benchmark ${Math.round(benchmark.progress * 100)}%, press Esc to stop`;
+    } else if (result) {
+      progress.hidden = true;
+      resultSign.show(result, { backend, ...size, graphicsCard: graphicsCardName() });
+    }
+  }
+
+  if (options.has('hold')) {
+    startSign.hide();
+    Object.assign(window, { drivingSim: createTestHook(graphics, drive, view, scene) });
+    return;
+  }
+
+  // Draw once before offering to drive, so the first moments are not spent compiling shaders.
+  scene.render(drive.state, view);
+  overlay.toggle(true);
+  startSign.ready();
+  await renderer.setAnimationLoop(frame);
+  Object.assign(window, { drivingSim: { state: drive.state, benchmark } });
 }
 
-void start();
+start().catch((error: unknown) => {
+  console.error(error);
+  if (error instanceof GraphicsUnavailableError) {
+    showTrouble(
+      'No 3D graphics',
+      'This browser cannot draw 3D here. Turn on hardware acceleration in its settings, or open the page in a current version of Chrome, Edge, Firefox or Safari.',
+    );
+  } else {
+    showTrouble('Loading stopped', 'Part of the game did not arrive. Check the connection, then reload.');
+  }
+});

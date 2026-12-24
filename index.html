@@ -2,15 +2,58 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Driving sim</title>
-    <style>
-      html, body { margin: 0; height: 100%; background: #0b0d10; }
-      #view { display: block; width: 100%; height: 100%; }
-    </style>
+    <meta
+      name="claude:search"
+      content="A driving simulator in the browser: a sports coupe on a four-lane highway loop through open grassland, seen from behind the car. Drive with W, A, S, D or the arrow keys, or run the built-in benchmark, which drives itself and reports the frame rate."
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0a3d31" />
+    <link rel="icon" href="data:," />
   </head>
   <body>
-    <canvas id="view"></canvas>
+    <canvas id="view" tabindex="0" aria-label="View of the car from behind"></canvas>
+
+    <div id="readout" hidden>
+      <canvas id="graph" width="240" height="44" aria-hidden="true"></canvas>
+      <p id="figures"></p>
+    </div>
+
+    <p id="progress" role="status" hidden></p>
+
+    <section id="start" class="sign guide" aria-labelledby="start-title">
+      <h1 id="start-title">Open highway <span>8.5 mi</span></h1>
+      <ul class="keys">
+        <li><kbd>W</kbd><span>Accelerate</span></li>
+        <li><kbd>A</kbd><kbd>D</kbd><span>Steer</span></li>
+        <li><kbd>S</kbd><span>Brake, hold to reverse</span></li>
+        <li><kbd>R</kbd><span>Back to a lane</span></li>
+        <li class="wide"><kbd>`</kbd><span>Frame rate on or off</span></li>
+      </ul>
+      <p class="keyboard">Arrow keys drive too.</p>
+      <p class="touch">Driving needs a keyboard. The benchmark drives itself.</p>
+      <div class="actions">
+        <button id="drive" class="main keyboard" disabled>Loading</button>
+        <button id="measure" disabled>Run benchmark</button>
+      </div>
+    </section>
+
+    <section id="result" class="sign service" aria-labelledby="result-title" hidden>
+      <h2 id="result-title"></h2>
+      <dl id="result-figures"></dl>
+      <div class="actions">
+        <button id="resume" class="main keyboard">Start driving</button>
+        <button id="again">Run again</button>
+        <button id="copy">Copy result</button>
+      </div>
+    </section>
+
+    <section id="trouble" class="sign warning" role="alert" hidden>
+      <h2 id="trouble-title"></h2>
+      <p id="trouble-text"></p>
+      <div class="actions"><button id="reload" class="main">Reload the page</button></div>
+    </section>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

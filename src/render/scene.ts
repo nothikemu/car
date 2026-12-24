@@ -7,7 +7,7 @@ import type { RoadPath } from '../world/road-path';
 import { createSky, type Sky } from '../world/sky';
 import type { Assets } from './assets';
 import { CarView } from './car-view';
-import type { ChaseCamera } from './chase-camera';
+import { fitFov, type ChaseCamera } from './chase-camera';
 import { develop } from './film';
 import type { Graphics } from './renderer';
 import { WorldOrigin } from './world-origin';
@@ -61,8 +61,9 @@ export class GameScene {
 
     camera.position.set(view.position.x - origin.x, view.position.y, view.position.z - origin.z);
     camera.lookAt(view.target.x - origin.x, view.target.y, view.target.z - origin.z);
-    if (camera.fov !== view.fov) {
-      camera.fov = view.fov;
+    const fov = fitFov(view.fov, camera.aspect);
+    if (camera.fov !== fov) {
+      camera.fov = fov;
       camera.updateProjectionMatrix();
     }
     this.sky.mesh.position.copy(camera.position);

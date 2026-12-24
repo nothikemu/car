@@ -1,0 +1,257 @@
+/*
+ * The interface speaks the road's own language: green guide signs to get going, blue service signs for information,
+ * yellow warning signs for trouble, all in a typeface drawn from US highway lettering.
+ */
+
+:root {
+  --guide: #00614a;
+  --service: #0b3f87;
+  --warning: #ffcc00;
+  --paint: #ffffff;
+  --ink: #111111;
+  --slow: #ff5a3c;
+  font: 500 16px/1.35 'Overpass Variable', 'Highway Gothic', system-ui, sans-serif;
+  color: var(--paint);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #6d8296;
+}
+
+#view {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+
+/* Signs */
+
+.sign {
+  position: absolute;
+  left: 28px;
+  bottom: 28px;
+  width: min(430px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: 24px 26px 26px;
+  border-radius: 16px;
+  /* Real signs have their white border set in from the edge. */
+  box-shadow:
+    inset 0 0 0 5px var(--face),
+    inset 0 0 0 8px var(--line);
+  background: var(--face);
+  color: var(--line);
+}
+
+.guide {
+  --face: var(--guide);
+  --line: var(--paint);
+}
+
+.service {
+  --face: var(--service);
+  --line: var(--paint);
+}
+
+.warning {
+  --face: var(--warning);
+  --line: var(--ink);
+}
+
+.sign h1,
+.sign h2 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 24px;
+  margin: 0 0 16px;
+  font-size: 30px;
+  font-weight: 650;
+  line-height: 1.1;
+}
+
+.sign p {
+  margin: 0 0 18px;
+}
+
+.keys {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 10px 14px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.keys li {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.keys .wide {
+  grid-column: 1 / -1;
+}
+
+.keys span {
+  margin-left: 5px;
+}
+
+kbd {
+  flex: none;
+  min-width: 27px;
+  padding: 3px 7px 1px;
+  border-radius: 5px;
+  background: var(--line);
+  color: var(--face);
+  font: inherit;
+  font-weight: 750;
+  text-align: center;
+}
+
+.sign .touch {
+  display: none;
+}
+
+/* Phones and tablets: nothing to press, so offer only what works. */
+@media (hover: none) and (pointer: coarse) {
+  .keys,
+  .sign .keyboard {
+    display: none;
+  }
+  .sign .touch {
+    display: block;
+  }
+}
+
+/* Buttons */
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+button {
+  min-height: 44px;
+  padding: 10px 20px 8px;
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--line);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+button.main {
+  background: var(--line);
+  color: var(--face);
+}
+
+button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--line) 18%, var(--face));
+}
+
+button.main:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--line) 84%, var(--face));
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+button:focus-visible {
+  outline: 3px solid var(--focus, var(--warning));
+  outline-offset: 3px;
+}
+
+.warning button {
+  --focus: var(--ink);
+}
+
+/* Benchmark figures */
+
+#result-figures {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 7px 20px;
+  margin: 0 0 20px;
+}
+
+#result-figures dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+#result-figures .wide {
+  grid-column: 1 / -1;
+  text-align: left;
+  font-weight: 500;
+}
+
+/* Debug readout */
+
+#readout {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  padding: 8px 12px 6px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.55);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+#readout p {
+  margin: 4px 0 0;
+  white-space: pre;
+}
+
+#graph {
+  display: block;
+  width: 240px;
+  height: 44px;
+}
+
+#progress {
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  margin: 0;
+  padding: 11px 20px 8px;
+  border-radius: 8px;
+  background: var(--service);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  transform: translateX(-50%);
+}
+
+@media (max-width: 520px) {
+  .sign {
+    left: 16px;
+    bottom: 16px;
+    padding: 22px;
+  }
+  .sign h1,
+  .sign h2 {
+    font-size: 25px;
+  }
+}

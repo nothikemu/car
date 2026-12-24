@@ -1,6 +1,6 @@
 import type { DirectionalLight, PerspectiveCamera } from 'three/webgpu';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
-import { WIDEST_FOV } from './chase-camera';
+import { WIDEST_FOV, fitFov } from './chase-camera';
 
 /** How far from the camera each shadow map reaches, in meters: the first one just holds the car. */
 const REACH = [10, 40, 160];
@@ -28,7 +28,7 @@ export class SunShadows extends CSMShadowNode {
 
     // Fit the maps to the widest view the camera ever takes. Refitting as it zooms would make every shadow edge crawl.
     const { fov } = camera;
-    camera.fov = WIDEST_FOV;
+    camera.fov = fitFov(WIDEST_FOV, camera.aspect);
     super.updateFrustums();
     camera.fov = fov;
     camera.updateProjectionMatrix();
