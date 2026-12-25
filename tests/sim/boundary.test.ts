@@ -12,7 +12,7 @@ function sources(dir: string): string[] {
 }
 
 describe('driving logic and road geometry never import the renderer', () => {
-  const files = [...sources('src/core'), ...['road-path', 'highway', 'ribbon', 'autopilot'].map((f) => join(root, `src/world/${f}.ts`))];
+  const files = [...sources('src/core'), ...['autopilot', 'island/data', 'island/road', 'island/land', 'island/tiles', 'island/ribbons', 'island/spots', 'island/lamps', 'island/light-map'].map((f) => join(root, `src/world/${f}.ts`))];
 
   test.each(files.map((f) => [relative(root, f), f]))('%s', (_name, file) => {
     expect(readFileSync(file, 'utf8')).not.toMatch(/from\s+'(three|.*\/render\/|.*\/ui\/)/);

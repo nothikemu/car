@@ -4,6 +4,7 @@ import { coupe } from '../cars/coupe';
 import { Drive } from './core/drive';
 import { nextFrame } from './core/next-frame';
 import { DriverControls } from './input/driver-controls';
+import { createGroundPoint } from './sim/ground';
 import { Keyboard } from './input/keyboard';
 import { DRIVE_KEYS, GO_KEYS, PlayerInput } from './input/player-input';
 import { loadAssets } from './render/assets';
@@ -19,12 +20,10 @@ import { Menu, defaultSettings } from './ui/menu';
 import { ResultSign, StartSign, showTrouble } from './ui/signs';
 import { createTestHook } from './test-hook';
 import './ui/ui.css';
-import { createHighway } from './world/highway';
+import { Land } from './world/island/land';
 
-/** The benchmark covers the end of the main straight and the first bend at 130 mph. */
-const BENCHMARK_START = 2800;
-const BENCHMARK_SPEED = 58;
-const BENCHMARK_LANE = 2;
+/** The benchmark comes into the harbor along the coast, in the right lane, as fast as the bends allow. */
+const BENCHMARK = { road: 'Ring Road', start: 20_000, lateral: 1.85, speed: 38 };
 
 /** The longest frame the car, camera and controls react to. After a stall they carry on instead of catching up. */
 const LONGEST_FRAME = 0.1;
@@ -51,10 +50,13 @@ async function start(): Promise<void> {
   };
   const assets = await loadAssets(renderer.getMaxAnisotropy(), (share) => startSign.loading(share));
 
-  const drive = new Drive(createHighway(), coupe);
-  const view = new ChaseCamera();
+  const land = new Land(assets.island);
+  const drive = new Drive(land, coupe);
+  const scene = new GameScene(graphics, assets, land);
+  const spot = createGroundPoint();
+  const view = new ChaseCamera((x, z, near) => land.at(x, z, near, spot).height);
   view.snap(drive.state);
-  const scene = new GameScene(graphics, assets, drive.highway);
+  scene.arrive(drive.state);
   const driver = new DriverCamera(scene.driverEye);
   const { vehicle } = drive;
   const gpuTimer = new GPUTimer(renderer);
@@ -94,6 +96,7 @@ async function start(): Promise<void> {
     drive.backToRoad();
     view.snap(drive.state);
     driver.snap();
+    scene.arrive(drive.state);
     closeMenu();
   }
 
@@ -149,9 +152,11 @@ async function start(): Promise<void> {
     chosen = structuredClone(settings);
     Object.assign(settings, defaultSettings());
     apply();
-    drive.place(BENCHMARK_START, BENCHMARK_LANE, BENCHMARK_SPEED);
-    drive.autopilot = { lane: BENCHMARK_LANE, speed: BENCHMARK_SPEED };
+    const road = land.road(BENCHMARK.road);
+    drive.place(road, BENCHMARK.start, BENCHMARK.lateral, BENCHMARK.speed);
+    drive.autopilot = { road, lateral: BENCHMARK.lateral, speed: BENCHMARK.speed };
     view.snap(drive.state);
+    scene.arrive(drive.state);
     benchmark.start();
     fit();
     progress.hidden = false;
@@ -192,6 +197,7 @@ async function start(): Promise<void> {
 
     const inputs = controls.update(passed, player.read(!menu.visible), drive.state);
     drive.advance(passed, inputs);
+    if (drive.stuck && !benchmark.running) backToRoad();
     view.update(passed, drive.state);
     driver.update(passed, drive.state, { left: down('KeyZ'), right: down('KeyX') });
     scene.advance(passed, drive.state);
@@ -235,7 +241,7 @@ async function start(): Promise<void> {
     await nextFrame();
   }
   scene.drawMirrors(driver);
-  startSign.ready(drive.highway.length);
+  startSign.ready(land.roads.reduce((sum, road) => sum + road.length, 0));
   await renderer.setAnimationLoop(frame);
   // For looking under the hood from the browser's console, and for tests/visual/play.mjs.
   Object.assign(window, { drivingSim: { state: drive.state, benchmark, driver, picture, settings } });

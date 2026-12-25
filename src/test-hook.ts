@@ -31,14 +31,21 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
     get state() {
       return drive.state;
     },
-    place(s: number, lane: number, speed: number) {
-      drive.place(s, lane, speed);
+    drive,
+    view,
+    /** On a road by its name: meters along it (or a share of it below 1), meters right of its middle, m/s, and which way. */
+    place(name: string, at: number, lateral: number, speed: number, way: 1 | -1 = 1) {
+      const road = drive.land.road(name);
+      drive.place(road, at < 1 ? at * road.length : at, lateral * way, speed, way);
       view.snap(drive.state);
       driver.snap();
+      scene.arrive(drive.state);
     },
     /** Runs the car and camera without drawing. Pass inputs, or `auto` for the autopilot. */
     run(seconds: number, inputs: Partial<DriverInputs> | 'auto') {
-      drive.autopilot = inputs === 'auto' ? { lane: 2, speed: drive.state.speed } : null;
+      const { x, z } = drive.state.position;
+      const hit = drive.land.nearestRoad(x, z);
+      drive.autopilot = inputs === 'auto' && hit ? { road: hit.road, lateral: hit.lateral, speed: drive.state.speed } : null;
       const player = { ...createDriverInputs(), ...(inputs === 'auto' ? {} : inputs) };
       for (let t = 0; t < seconds; t += 1 / 60) {
         drive.advance(1 / 60, player);

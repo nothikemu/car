@@ -11,32 +11,51 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openGame, out } from './browser.mjs';
 
-/** Where to put the car (distance, lane, m/s), what to run before the picture, for how long, where to sit and look, time of day, and what the hands do. */
+/**
+ * Where to put the car (road, meters or share of the road, meters right of its middle, m/s, way), what to run before the
+ * picture, for how long, where to sit and look, time of day, and what the hands do. A seat given as three numbers is a
+ * camera in the car's frame: meters right, up and back, looking the way `look` says.
+ */
+const AUTO = 'auto';
 const SHOTS = {
-  cockpit: [1500, 2, 40, 'auto', 1.5, 'inside'],
-  shade: [6200, 1, 40, 'auto', 1.5, 'inside'],
-  right: [1500, 2, 40, 'auto', 1.5, 'inside', 'right'],
-  left: [1500, 2, 40, 'auto', 1.5, 'inside', 'left'],
+  cockpit: [['Ring Road', 20200, 1.85, 25], AUTO, 1.5, 'inside'],
+  right: [['Ring Road', 20200, 1.85, 25], AUTO, 1.5, 'inside', 'right'],
+  left: [['Ring Road', 20200, 1.85, 25], AUTO, 1.5, 'inside', 'left'],
   // The driver, as seen by the driver: turned by these angles, as with the mouse.
-  lap: [1500, 2, 40, 'auto', 1.5, 'inside', [0, -0.75]],
-  overright: [1500, 2, 40, 'auto', 1.5, 'inside', [-1.9, -0.45]],
-  overleft: [1500, 2, 40, 'auto', 1.5, 'inside', [1.9, -0.45]],
-  sun: [4215, 1, 40, 'auto', 1.2, 'inside'],
-  night: [1457, 2, 40, 'auto', 1.5, 'inside', '', 'night'],
-  dark: [6500, 1, 40, 'auto', 1.5, 'inside', '', 'night'],
-  nightright: [1457, 2, 40, 'auto', 1.5, 'inside', 'right', 'night'],
-  nightoutside: [1457, 2, 40, 'auto', 1.5, '', '', 'night'],
-  lever: [1500, 2, 24, { throttle: 0.3, brake: 0, steer: 0, clutch: 0 }, 0.8, 'inside', '', '', 'shift'],
-  corner: [1000, 1, 12, { throttle: 0.2, brake: 0, steer: 0.55, clutch: 0 }, 1.6, 'inside'],
-  start: [0, 2, 0, null, 0],
-  straight: [1500, 2, 58, 'auto', 1],
-  braking: [2400, 1, 60, { throttle: 0, brake: 1, steer: 0, clutch: 0 }, 0.8],
-  bend: [3700, 1, 50, 'auto', 4],
-  turning: [1000, 1, 12, { throttle: 0.2, brake: 0, steer: 0.7, clutch: 0 }, 1.2],
-  backroad: [7000, 0, 55, 'auto', 2],
-  far: [11000, 3, 55, 'auto', 2],
+  lap: [['Ring Road', 20200, 1.85, 25], AUTO, 1.5, 'inside', [0, -0.75]],
+  overright: [['Ring Road', 20200, 1.85, 25], AUTO, 1.5, 'inside', [-1.9, -0.45]],
+  overleft: [['Ring Road', 20200, 1.85, 25], AUTO, 1.5, 'inside', [1.9, -0.45]],
+  lever: [['Ring Road', 20200, 1.85, 20], { throttle: 0.3 }, 0.8, 'inside', '', '', 'shift'],
+  corner: [['Vesper Pass', 0.4, 1.6, 12], AUTO, 1.6, 'inside'],
+  night: [['Ring Road', 300, 1.85, 20], AUTO, 1.5, 'inside', '', 'night'],
+  dark: [['Vesper Pass', 0.5, 1.6, 14], AUTO, 1.5, 'inside', '', 'night'],
+  nightoutside: [['Main Street East', 0.3, 1.7, 9], AUTO, 1.5, '', '', 'night'],
+  start: [['Ring Road', 640, 1.85, 0], null, 0],
+  town: [['Main Street East', 0.25, 1.7, 9], AUTO, 1.2],
+  quay: [['Ring Road', 250, 1.85, 18], AUTO, 1.2],
+  coast: [['Ring Road', 2600, 1.85, 30], AUTO, 1.5],
+  cliffs: [['Ring Road', 0.545, 1.85, 30], AUTO, 1.5],
+  east: [['Ring Road', 0.72, 1.85, 30], AUTO, 1.5],
+  pass: [['Vesper Pass', 0.45, 1.6, 14], AUTO, 1.5],
+  hairpin: [['Vesper Pass', 0.3, 1.6, 12], AUTO, 1.5],
+  summit: [['Vesper Pass', 0.56, 1.6, 14, -1], null, 0],
+  highway: [['Valley Highway', 0.4, 5.2, 50], AUTO, 1.5],
+  crater: [['Crater Road', 0.9, 1.6, 12], AUTO, 1.2],
+  dirt: [['Cinder Track', 0.3, 0, 14], AUTO, 1.2],
+  runway: [['Runway', 0.9, 0, 30, -1], { throttle: 0.4 }, 1],
+  bridge: [['Lighthouse Road', 60, 1.4, 14], AUTO, 1.5],
+  lighthouse: [['Lighthouse Road', 0.85, 1.4, 12], AUTO, 1],
+  drift: [['Runway', 0.5, 4, 24], { throttle: 1, steer: 0.5, handbrake: 0 }, 1.2],
 };
 
+/** A shot by its name, or one described in the same way as JSON. */
+function shotOf(name) {
+  if (name.startsWith('[')) return JSON.parse(name);
+  if (!SHOTS[name]) throw new Error(`Pick from: ${Object.keys(SHOTS).join(', ')}`);
+  return SHOTS[name];
+}
+
+let unnamed = 0;
 const [backend = 'webgl', ...wanted] = process.argv.slice(2);
 const [width, height] = (process.env.SIZE ?? '960x540').split('x').map(Number);
 const { page, url, errors, close } = await openGame({ backend, width, height });
@@ -50,7 +69,7 @@ try {
 
   for (const name of wanted.length ? wanted : Object.keys(SHOTS)) {
     const started = Date.now();
-    const shot = await page.evaluate(async ([s, lane, speed, inputs, seconds, seat, look, time, move]) => {
+    const shot = await page.evaluate(async ([place, inputs, seconds, seat, look, time, move]) => {
       drivingSim.sit(seat === 'inside');
       drivingSim.night(time === 'night');
       Object.assign(drivingSim.look, { left: look === 'left', right: look === 'right' });
@@ -59,7 +78,7 @@ try {
         drivingSim.driver.look(0, 0);
         Object.assign(drivingSim.driver.drag, { yaw: look[0], pitch: look[1] });
       }
-      drivingSim.place(s, lane, speed);
+      drivingSim.place(...place);
       if (seconds) drivingSim.run(seconds, inputs);
       drivingSim.vehicle.setMode(move === 'shift' ? 'manual' : 'automatic');
       if (move === 'shift') {
@@ -75,9 +94,10 @@ try {
       for (let i = 3; i < image.data.length; i += 4) image.data[i] = 255;
       context.putImageData(image, 0, 0);
       return { png: canvas.toDataURL('image/png').split(',')[1], drawCalls, triangles };
-    }, SHOTS[name]);
-    writeFileSync(join(out, `${backend}-${name}${process.env.TAG ?? ''}.png`), Buffer.from(shot.png, 'base64'));
-    console.log(`${name}: ${shot.drawCalls} draw calls, ${shot.triangles} triangles, ${((Date.now() - started) / 1000).toFixed(1)} s`);
+    }, shotOf(name));
+    const label = name.startsWith('[') ? `free${++unnamed}` : name;
+    writeFileSync(join(out, `${backend}-${label}${process.env.TAG ?? ''}.png`), Buffer.from(shot.png, 'base64'));
+    console.log(`${label}: ${shot.drawCalls} draw calls, ${shot.triangles} triangles, ${((Date.now() - started) / 1000).toFixed(1)} s`);
   }
 } finally {
   await close();

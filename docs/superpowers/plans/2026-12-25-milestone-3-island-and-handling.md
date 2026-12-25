@@ -34,12 +34,16 @@
 
 ## Where this stands
 
-- [ ] Handling on a test ground, with tests
-- [ ] The island's land and roads as data
-- [ ] Land and sea drawn, and driven on
-- [ ] Roads, junctions, rails, signs
-- [ ] Forests, grass, rocks
-- [ ] Harbor town, airfield, lighthouse
-- [ ] Map, start, menu, gamepad
-- [ ] Night, lamps, quality steps
+- [x] Handling on a test ground, with tests (`src/sim/{chassis,tire,crash,rigid-body,ground,vehicle}.ts`, `src/input`)
+- [x] The island's land and roads as data (`models/island`, a Rust program, writes `models/island.bin`)
+- [ ] Land and sea drawn, and driven on (`src/world/island`, `src/render/materials/{land,roads}.ts`): first pictures look right.
+      Open: wheels are missing from the car, coarse land pokes through roads after a jump, sand reaches too far inland
+- [x] Roads, junctions, rails
+- [ ] Signs
+- [ ] Forests, grass, rocks (leaf and bark pictures: npm `@dgreenheck/ez-tree` 1.1.0, MIT and CC0)
+- [ ] Harbor town, airfield, lighthouse (lots are planned in `island.bin`, nothing draws them yet)
+- [ ] Map, start, menu, gamepad (the gamepad works, the rest is untouched)
+- [ ] Night, lamps, quality steps (lamps are placed, not checked at night)
 - [ ] Films, all tests, docs, private page
+
+Three tests fail for now: rolling over, a full lap without a hit, stopping at a road's end.

@@ -33,9 +33,9 @@ export interface Sky {
   nightEnvironment: Texture;
 }
 
-/** Late afternoon, with the sun ahead and to the left of the main straight. */
-const SUN_ELEVATION = 21;
-const SUN_AZIMUTH = 62;
+/** Late afternoon, with the sun over the sea to the west-southwest: the town and the south coast lie in its light. */
+const SUN_ELEVATION = 24;
+const SUN_AZIMUTH = 114;
 
 /** Light the sky alone puts on level ground, measured from the sky below with this sun and these clouds. */
 const SKY_LIGHT = 3.5;
@@ -45,8 +45,8 @@ const SUN_LIGHT = 7 * SKY_LIGHT;
 const SUN_COLOR = new Color().setRGB(1, 0.8, 0.54);
 const SUN_COLOR_LUMINANCE = 0.2126 * SUN_COLOR.r + 0.7152 * SUN_COLOR.g + 0.0722 * SUN_COLOR.b;
 
-/** Share of light lost per meter of air, for a clear day with about 40 km of visibility. */
-const HAZE_DENSITY = 0.0001;
+/** Share of light lost per meter of air, for a clear day by the sea with about 65 km of visibility. */
+const HAZE_DENSITY = 0.00006;
 
 /**
  * Sun glints are cut to this brightness, already pure white in the picture. Left alone they are hundreds of times
@@ -73,14 +73,16 @@ type SkySettings = Pick<
   | 'cloudSpeed'
 >;
 
+const [elevation, azimuth] = [(SUN_ELEVATION * Math.PI) / 180, (SUN_AZIMUTH * Math.PI) / 180];
+/** The way to the afternoon sun. */
+export const TO_SUN: Readonly<{ x: number; y: number; z: number }> = {
+  x: -Math.sin(azimuth) * Math.cos(elevation),
+  y: Math.sin(elevation),
+  z: -Math.cos(azimuth) * Math.cos(elevation),
+};
+
 export function createSky(renderer: WebGPURenderer, night: NightLights): Sky {
-  const elevation = (SUN_ELEVATION * Math.PI) / 180;
-  const azimuth = (SUN_AZIMUTH * Math.PI) / 180;
-  const sunDirection = new Vector3(
-    -Math.sin(azimuth) * Math.cos(elevation),
-    Math.sin(elevation),
-    -Math.cos(azimuth) * Math.cos(elevation),
-  );
+  const sunDirection = new Vector3(TO_SUN.x, TO_SUN.y, TO_SUN.z);
 
   const configure = (node: SkySettings) => {
     node.sunPosition.value.copy(sunDirection);

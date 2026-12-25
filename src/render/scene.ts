@@ -1,13 +1,12 @@
-import { Color, Group, PerspectiveCamera, RenderPipeline, Scene, Vector3, type Mesh, type RenderTarget } from 'three/webgpu';
-import { pass, pmremTexture, uniform, vec4 } from 'three/tsl';
+import { Color, Group, PerspectiveCamera, RenderPipeline, Scene, Vector3, type Node, type RenderTarget } from 'three/webgpu';
+import { mix, pass, pmremTexture, texture, uniform, vec4 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { VehicleState } from '../sim/vehicle-state';
-import { createGround, createHills } from '../world/ground-scene';
-import { createLampScene } from '../world/lamp-scene';
-import { LAMP_LIGHT, LampRow, passingLight } from '../world/lamps';
-import { createRoadScene } from '../world/road-scene';
-import type { RoadPath } from '../world/road-path';
-import { createSky, type Sky } from '../world/sky';
+import { IslandView } from '../world/island/island-view';
+import { LAMP_LIGHT, passingLight } from '../world/island/lamps';
+import type { Land } from '../world/island/land';
+import { createLandMaps, sunAt } from '../world/island/maps';
+import { createSky, TO_SUN, type Sky } from '../world/sky';
 import type { Assets } from './assets';
 import { CarView } from './car-view';
 import { fitFov, type ChaseCamera } from './chase-camera';
@@ -15,7 +14,8 @@ import { CockpitView } from './cockpit/cockpit-view';
 import { CABIN_LAYER } from './cockpit/light';
 import { DriverCamera } from './driver-camera';
 import { develop, exposeForNight } from './film';
-import { LAMPS_AHEAD, LAMPS_BEHIND, LAMP_COLOR, NightLights } from './night';
+import { mapUv } from './materials/land';
+import { LAMPS, LAMPS_REACH, LAMP_COLOR, NightLights } from './night';
 import { resizePicture, type Graphics } from './renderer';
 import { WorldOrigin } from './world-origin';
 
@@ -32,17 +32,17 @@ export class GameScene {
   private readonly origin = new WorldOrigin();
   /** Holds everything that stands still in the world. Moves opposite to the origin. */
   private readonly world = new Group();
-  private readonly ground: Mesh;
   private readonly sky: Sky;
   private readonly car: CarView;
   private readonly cockpit: CockpitView;
   private readonly night = new NightLights();
-  private readonly lamps: LampRow;
+  readonly island: IslandView;
+  private readonly maps;
   private readonly environment;
   private readonly glareFrom = uniform(GLARE_FROM);
   private isNight = false;
-  /** Distance along the road, kept to find it again quickly. */
-  private along = 0;
+  /** Seconds since the last picture. */
+  private passed = 0;
   private readonly pipeline: RenderPipeline;
   private readonly toSun = new Vector3();
   private readonly sunlight = new Color();
@@ -50,20 +50,21 @@ export class GameScene {
   constructor(
     private readonly graphics: Graphics,
     assets: Assets,
-    private readonly highway: RoadPath,
+    land: Land,
   ) {
     const { renderer } = graphics;
     this.sky = createSky(renderer, this.night);
     this.car = new CarView(assets, this.night);
-    this.lamps = new LampRow(highway);
-    this.cockpit = new CockpitView(renderer, assets.cockpit, assets.hands, assets.cockpitTextures, this.sky.environment, highway);
+    this.maps = createLandMaps(land.data, assets, TO_SUN);
+    // Mountains shade whatever is behind them. At night the moon stands elsewhere, and higher.
+    this.sky.shadows.mountains = mix(texture(this.maps.cover, mapUv(this.maps)).b, 1, this.night.on) as unknown as Node<'float'>;
+    this.cockpit = new CockpitView(renderer, assets.cockpit, assets.hands, assets.cockpitTextures, this.sky.environment, land);
     this.car.root.add(this.cockpit.root);
     this.camera.layers.enable(CABIN_LAYER);
 
-    const middle = centerOf(highway);
-    this.world.add(createRoadScene(highway, assets, this.night), createHills(middle.x, middle.z), createLampScene(this.lamps, this.night));
-    this.ground = createGround(assets, this.night);
-    this.scene.add(this.world, this.ground, this.car.root, this.car.shade, this.sky.mesh, this.sky.nightDome, this.sky.sun, this.sky.sun.target);
+    this.island = new IslandView(land, assets, this.maps, this.night);
+    this.world.add(this.island.group);
+    this.scene.add(this.world, this.island.sea.mesh, this.car.root, this.car.shade, this.sky.mesh, this.sky.nightDome, this.sky.sun, this.sky.sun.target);
     // One node whose picture changes, so that nightfall does not rebuild every shader.
     this.environment = pmremTexture(this.sky.environment);
     this.scene.environmentNode = this.environment;
@@ -110,6 +111,12 @@ export class GameScene {
   /** Moves everything in the cockpit that has a life of its own on by `dt` seconds. */
   advance(dt: number, state: VehicleState): void {
     this.cockpit.advance(dt, state);
+    this.passed += dt;
+  }
+
+  /** Makes the land around the car at once, for when it was put somewhere. */
+  arrive(state: VehicleState): void {
+    this.island.settle({ ...state.position, y: state.position.y + 1 });
   }
 
   render(state: VehicleState, view: ChaseCamera | DriverCamera, target: RenderTarget | null = null): void {
@@ -120,8 +127,7 @@ export class GameScene {
     this.car.root.updateMatrixWorld();
     if (this.isNight) {
       const { x, z } = state.position;
-      this.along = this.highway.project(x, z, this.along).s;
-      this.night.update(this.lamps.around(this.along, LAMPS_BEHIND, LAMPS_AHEAD), origin, this.car.root, x, z);
+      this.night.update(this.island.lamps.around(x, z, LAMPS, LAMPS_REACH), origin, this.car.root, x, z);
     }
 
     const inside = view instanceof DriverCamera;
@@ -145,8 +151,9 @@ export class GameScene {
     }
     this.sky.mesh.position.copy(camera.position);
     this.sky.nightDome.position.copy(camera.position);
-    this.ground.position.x = camera.position.x;
-    this.ground.position.z = camera.position.z;
+    const { x: ex, y: ey, z: ez } = camera.position;
+    this.island.update({ x: ex + origin.x, y: ey, z: ez + origin.z }, origin, this.passed);
+    this.passed = 0;
 
     const { renderer } = this.graphics;
     renderer.setRenderTarget(target);
@@ -160,10 +167,11 @@ export class GameScene {
     const { sun } = this.sky;
     if (!this.isNight) {
       this.toSun.copy(sun.position).normalize();
-      this.sunlight.copy(sun.color).multiplyScalar(sun.intensity);
+      const { sun: reaches, span } = this.maps;
+      this.sunlight.copy(sun.color).multiplyScalar(sun.intensity * sunAt(reaches, span, position.x, position.z));
       return;
     }
-    const { toward, strength } = passingLight(this.lamps.around(this.along, 2, 3), position.x, position.y + 1, position.z);
+    const { toward, strength } = passingLight(this.island.lamps.around(position.x, position.z, 2, 200), position.x, position.y + 1, position.z);
     this.toSun.set(toward.x, toward.y, toward.z);
     this.sunlight.copy(LAMP_COLOR).multiplyScalar(LAMP_LIGHT * strength);
   }
@@ -179,13 +187,4 @@ export class GameScene {
     const { x, y, z } = view.position;
     this.cockpit.mirrors.update(this.scene, this.car.root, new Vector3(x, y, z), this.camera, shadows);
   }
-}
-
-function centerOf(path: RoadPath): { x: number; z: number } {
-  let [minX, maxX, minZ, maxZ] = [Infinity, -Infinity, Infinity, -Infinity];
-  for (let s = 0; s < path.length; s += 50) {
-    const { x, z } = path.pointAt(s);
-    [minX, maxX, minZ, maxZ] = [Math.min(minX, x), Math.max(maxX, x), Math.min(minZ, z), Math.max(maxZ, z)];
-  }
-  return { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2 };
 }

@@ -1,0 +1,53 @@
+import { Group } from 'three/webgpu';
+import type { Vec3 } from '../../core/math';
+import type { Assets } from '../../render/assets';
+import { createLandMaterial, eyePlace, type LandTextures } from '../../render/materials/land';
+import type { NightLights } from '../../render/night';
+import type { WorldOrigin } from '../../render/world-origin';
+import { originPlace } from '../../render/world-place';
+import { Lamps } from './lamps';
+import { createLampsView } from './lamps-view';
+import type { Land } from './land';
+import { LandView } from './land-view';
+import { RoadsView } from './roads-view';
+import { SeaView } from './sea-view';
+
+/** Milliseconds per frame that new patches of land may take. */
+const BUDGET = 3;
+
+/** Everything of the island that is drawn, in world meters inside `group`. */
+export class IslandView {
+  readonly group = new Group();
+  readonly lamps: Lamps;
+  readonly sea: SeaView;
+  private readonly patches: LandView;
+  readonly roads: RoadsView;
+
+  constructor(
+    readonly land: Land,
+    assets: Assets,
+    readonly maps: LandTextures,
+    night: NightLights,
+  ) {
+    this.group.name = 'island';
+    this.patches = new LandView(land, createLandMaterial(maps, night));
+    this.roads = new RoadsView(land, assets, maps, createLandMaterial(maps, night, { patches: false }), night);
+    this.lamps = new Lamps(land, this.roads.ribbons.mouths);
+    this.sea = new SeaView(assets.water, maps, night);
+    this.group.add(this.patches.group, this.roads.group, createLampsView(this.lamps, night));
+  }
+
+  /** Moves everything that depends on where the camera is. Its position is in world meters. */
+  update(eye: Vec3, origin: WorldOrigin, dt: number): void {
+    originPlace.value.set(origin.x, origin.z);
+    eyePlace.value.set(eye.x - origin.x, eye.y, eye.z - origin.z);
+    this.sea.update(eye.x - origin.x, eye.z - origin.z, dt);
+    this.patches.update(eye, BUDGET);
+  }
+
+  /** Makes everything around a camera at once, however long it takes. For loading and for jumps. */
+  settle(eye: Vec3): void {
+    for (let i = 0; i < 40 && this.patches.update(eye, Infinity) > 0; i++);
+    this.patches.update(eye, 0);
+  }
+}

@@ -1,7 +1,8 @@
 import { CanvasTexture, SRGBColorSpace, type Texture } from 'three/webgpu';
 import { MILE, MPH, headingOf, smoothstep } from '../../core/math';
 import type { VehicleState } from '../../sim/vehicle-state';
-import type { RoadPath } from '../../world/road-path';
+import type { Land } from '../../world/island/land';
+import type { Road } from '../../world/island/road';
 import { FONT, blank, drawSymbol, write } from './faces';
 
 type Pen = CanvasRenderingContext2D;
@@ -39,13 +40,15 @@ export class Screens {
   readonly round: Texture;
   private readonly mainPen: Pen;
   private readonly roundPen: Pen;
-  private readonly road: { x: number; z: number }[] = [];
+  /** Every road as a line to draw, with the box it fits in. */
+  private readonly lines: { road: Road; path: Path2D; box: [number, number, number, number] }[] = [];
+  private place = '';
   private mainAge = Infinity;
   private roundAge = Infinity;
   private shownGear = '';
 
   constructor(
-    private readonly highway: RoadPath,
+    private readonly land: Land,
     anisotropy: number,
   ) {
     const screen = (width: number, height: number) => {
@@ -58,9 +61,18 @@ export class Screens {
     const main = screen(1152, 384);
     const round = screen(512, 512);
     [this.main, this.mainPen, this.round, this.roundPen] = [main.picture, main.pen, round.picture, round.pen];
-    for (let s = 0; s < highway.length; s += 25) {
-      const { x, z } = highway.pointAt(s);
-      this.road.push({ x, z });
+    // Tests have no canvas to draw on.
+    if (typeof Path2D === 'undefined') return;
+    for (const road of land.roads) {
+      const path = new Path2D();
+      const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+      for (let s = 0; s <= road.length; s += 12) {
+        const { x, z } = road.pointAt(s);
+        path.lineTo(x, z);
+        [box[0], box[1], box[2], box[3]] = [Math.min(box[0], x), Math.min(box[1], z), Math.max(box[2], x), Math.max(box[3], z)];
+      }
+      if (road.record.closed) path.closePath();
+      this.lines.push({ road, path, box });
     }
   }
 
@@ -100,17 +112,15 @@ export class Screens {
     pen.beginPath();
     pen.rect(0, 0, split, height);
     pen.clip();
-    pen.fillStyle = '#10130f';
+    pen.fillStyle = '#0c1a22';
     pen.fillRect(0, 0, split, height);
     pen.translate(split / 2, height * 0.68);
-    const scale = 0.24;
+    const scale = 0.32;
     pen.rotate(headingOf(state.orientation));
     pen.scale(scale, scale);
     pen.translate(-state.position.x, -state.position.z);
     this.drawLand(pen, state, split / scale);
-    this.drawRoad(pen, 34, '#3a3d3c');
-    this.drawRoad(pen, 22, '#d9d2c3');
-    this.drawRoute(pen, state);
+    this.drawRoads(pen, state, split / scale);
     pen.restore();
 
     // The car.
@@ -139,14 +149,16 @@ export class Screens {
     pen.fillStyle = fade;
     pen.fillRect(split - 60, 0, 60, height);
 
-    // Distance around the loop.
-    const { s } = this.highway.project(state.position.x, state.position.z);
+    // The road it is on, and how high up.
+    const { x, y, z } = state.position;
+    const hit = this.land.nearestRoad(x, z, 12);
+    if (hit) this.place = hit.road.record.name;
     pen.fillStyle = 'rgba(5,6,7,0.78)';
     pen.beginPath();
-    pen.roundRect(22, 22, 190, 74, 12);
+    pen.roundRect(22, 22, 270, 74, 12);
     pen.fill();
-    text(pen, `${((this.highway.length - s) / MILE).toFixed(1)} mi`, 42, 60, 34, IVORY, 'left', 700);
-    text(pen, 'to the start', 42, 84, 18, DIM, 'left');
+    text(pen, this.place, 42, 58, 28, IVORY, 'left', 700);
+    text(pen, `${Math.round(y * 3.281).toLocaleString('en-US')} ft`, 42, 84, 18, DIM, 'left');
 
     // Speed, clock and what is playing on the right.
     const left = split + 34;
@@ -184,52 +196,36 @@ export class Screens {
     pen.fillRect(left + 186, 316, (width - left - 244) * ((now.getTime() / 1000 / 214) % 1), 5);
   }
 
-  /** Faint field edges, so the map has something to move past. */
+  /** Land against sea, darker where it is wooded, in coarse squares. */
   private drawLand(pen: Pen, state: VehicleState, reach: number): void {
     const { x, z } = state.position;
-    const step = 420;
-    pen.strokeStyle = '#1d231b';
-    pen.lineWidth = 9;
-    pen.beginPath();
+    const step = 64;
     for (let i = Math.floor((x - reach) / step); i <= (x + reach) / step; i++) {
       for (let j = Math.floor((z - reach) / step); j <= (z + reach) / step; j++) {
-        const wobble = (a: number, b: number) => (Math.sin(a * 127.1 + b * 311.7) * 43758.5453) % 1;
-        const at = (a: number, b: number): [number, number] => [(a + 0.35 * wobble(a, b)) * step, (b + 0.35 * wobble(b, a + 7)) * step];
-        if (wobble(i + 3, j) > -0.35) {
-          pen.moveTo(...at(i, j));
-          pen.lineTo(...at(i + 1, j));
-        }
-        if (wobble(i, j + 5) > -0.2) {
-          pen.moveTo(...at(i, j));
-          pen.lineTo(...at(i, j + 1));
-        }
+        const [cx, cz] = [(i + 0.5) * step, (j + 0.5) * step];
+        const { n, cell, heights } = this.land.data.land;
+        const height = heights[(Math.floor(cz / cell) + n / 2) * n + Math.floor(cx / cell) + n / 2] ?? -1;
+        if (height < 0.4) continue;
+        const woods = this.land.woodsAt(cx, cz);
+        const light = 17 + Math.min(height / 30, 16);
+        pen.fillStyle = `rgb(${light - woods * 6},${light + 5 - woods * 3},${light - 3 - woods * 5})`;
+        pen.fillRect(i * step - 0.5, j * step - 0.5, step + 1, step + 1);
       }
     }
-    pen.stroke();
   }
 
-  private drawRoad(pen: Pen, width: number, color: string): void {
-    pen.strokeStyle = color;
-    pen.lineWidth = width;
+  private drawRoads(pen: Pen, state: VehicleState, reach: number): void {
+    const { x, z } = state.position;
     pen.lineJoin = pen.lineCap = 'round';
-    pen.beginPath();
-    for (const { x, z } of this.road) pen.lineTo(x, z);
-    pen.closePath();
-    pen.stroke();
-  }
-
-  private drawRoute(pen: Pen, state: VehicleState): void {
-    const { s } = this.highway.project(state.position.x, state.position.z);
-    pen.strokeStyle = AMBER;
-    pen.lineWidth = 24;
-    pen.beginPath();
-    pen.moveTo(state.position.x, state.position.z);
-    const first = Math.ceil(s / 25);
-    for (let i = first; i < first + 70; i++) {
-      const { x, z } = this.road[i % this.road.length]!;
-      pen.lineTo(x, z);
+    const near = this.lines.filter(({ box }) => box[0] < x + reach && box[2] > x - reach && box[1] < z + reach && box[3] > z - reach);
+    const wide: Record<Road['kind'], number> = { highway: 26, coast: 19, pass: 16, lane: 13, street: 12, dirt: 11, runway: 44 };
+    for (const [grow, edge] of [[9, true], [0, false]] as const) {
+      for (const { road, path } of near) {
+        pen.lineWidth = wide[road.kind] + grow;
+        pen.strokeStyle = edge ? '#07090a' : road.kind === 'dirt' ? '#94714a' : road.kind === 'highway' ? '#f0c667' : '#d9d2c3';
+        pen.stroke(path);
+      }
     }
-    pen.stroke();
   }
 }
 

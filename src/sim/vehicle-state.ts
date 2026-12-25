@@ -26,6 +26,8 @@ export interface VehicleState {
   /** Point on the ground midway between the axles, on the centerline. */
   position: Vec3;
   orientation: Quat;
+  /** Which way is straight out of the ground that the car stands on. */
+  slope: Vec3;
   /** Forward speed in m/s, negative in reverse. */
   speed: number;
   /** Speed to the car's right in m/s: how much it slides. */
@@ -131,6 +133,7 @@ export function createVehicleState(): VehicleState {
   return {
     position: { x: 0, y: 0, z: 0 },
     orientation: { x: 0, y: 0, z: 0, w: 1 },
+    slope: { x: 0, y: 1, z: 0 },
     speed: 0,
     sideways: 0,
     yawRate: 0,
@@ -170,9 +173,10 @@ export function createVehicleState(): VehicleState {
 }
 
 export function copyVehicleState(out: VehicleState, from: VehicleState): VehicleState {
-  const { position, orientation, wheels, shift } = out;
-  Object.assign(out, from, { position, orientation, wheels, shift });
+  const { position, orientation, slope, wheels, shift } = out;
+  Object.assign(out, from, { position, orientation, slope, wheels, shift });
   Object.assign(position, from.position);
+  Object.assign(slope, from.slope);
   Object.assign(orientation, from.orientation);
   Object.assign(shift, from.shift);
   for (let i = 0; i < 4; i++) Object.assign(wheels[i]!, from.wheels[i]!);
@@ -185,6 +189,7 @@ export function blendVehicleState(out: VehicleState, a: VehicleState, b: Vehicle
   out.position.y = lerp(a.position.y, b.position.y, t);
   out.position.z = lerp(a.position.z, b.position.z, t);
   blendQuat(out.orientation, a.orientation, b.orientation, t);
+  for (const axis of ['x', 'y', 'z'] as const) out.slope[axis] = lerp(a.slope[axis], b.slope[axis], t);
   for (const key of SMOOTH) out[key] = lerp(a[key], b[key], t);
   for (const key of SUDDEN) out[key] = b[key] as never;
   Object.assign(out.shift, b.shift);

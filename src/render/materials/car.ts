@@ -15,6 +15,8 @@ export interface CarMaterials {
   /** By the names used in models/coupe.py. */
   byName: Record<string, Material>;
   setBrake(amount: number): void;
+  /** Height of the road under the car. */
+  setGround(height: number): void;
 }
 
 /** The model file only carries names. How each part looks is decided here. */
@@ -26,7 +28,8 @@ export function createCarMaterials(night: NightLights): CarMaterials {
   // Baked per vertex by models/coupe.py: the share of open sky each point can see.
   const openSky = attribute<'vec4'>('color', 'vec4').r;
   // Wheels turn inside their arches, so the shade of the arch depends on height rather than on the wheel.
-  const underArch = mix(1, 0.3, smoothstep(0.28, 0.66, positionWorld.y));
+  const ground = uniform(0);
+  const underArch = mix(1, 0.3, smoothstep(0.28, 0.66, positionWorld.y.sub(ground)));
 
   const byName: Record<string, MeshStandardNodeMaterial> = {
     paint: new MeshPhysicalNodeMaterial({ color: rgb(0.014, 0.05, 0.13), metalness: 0.82, roughness: 0.36, clearcoat: 1, clearcoatRoughness: 0.025 }),
@@ -52,7 +55,7 @@ export function createCarMaterials(night: NightLights): CarMaterials {
     material.emissiveNode = LACQUERED.has(name) ? matte.add(night.glints(normalWorldGeometry as Node<'vec3'>).mul(openSky)) : matte;
   }
 
-  return { byName, setBrake: (amount) => void (brake.value = amount) };
+  return { byName, setBrake: (amount) => void (brake.value = amount), setGround: (height) => void (ground.value = height) };
 }
 
 /** Darkens the road under the car, where hardly any sky is visible. Baked from the model itself. */

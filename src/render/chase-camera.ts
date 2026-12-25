@@ -11,6 +11,9 @@ const YAW_RATE = 4.5;
 /** Meters the camera falls back per m/s² of acceleration, and how quickly. */
 const ACCEL_PULL = 0.035;
 const ACCEL_RATE = 2.5;
+/** How quickly it takes up the slope of the road, per second, and how far it keeps from the ground, in meters. */
+const CLIMB_RATE = 3.2;
+const CLEARANCE = 0.55;
 
 const FOV_SLOW = 48;
 /** Vertical field of view at full speed, in degrees. Never wider than this. */
@@ -27,6 +30,12 @@ export function fitFov(fov: number, aspect: number): number {
   return Math.min((half * 360) / Math.PI, TALLEST_FOV);
 }
 
+/** Rise per meter of the ground that the car stands on, along the way it points. */
+function climbOf({ slope, orientation }: VehicleState): number {
+  const heading = headingOf(orientation);
+  return (slope.x * Math.sin(heading) + slope.z * Math.cos(heading)) / Math.max(slope.y, 0.3);
+}
+
 /**
  * Follows the car from behind. Only the direction lags. The distance is rigid apart from a small pull under
  * acceleration, so high speed adds no rubber-banding. Positions are in world meters.
@@ -41,11 +50,18 @@ export class ChaseCamera {
   private carHeading = 0;
   private pull = 0;
   private carAccel = 0;
+  /** Rise of the road per meter, as the camera has it and as the car has it. */
+  private climb = 0;
+  private carClimb = 0;
+
+  /** `groundAt` tells how high the ground is, so that the camera stays above it. */
+  constructor(private readonly groundAt: (x: number, z: number, near: number) => number = () => -Infinity) {}
 
   /** Jumps straight to its resting place behind the car. */
   snap(state: VehicleState): void {
     this.heading = this.carHeading = headingOf(state.orientation);
     this.pull = this.carAccel = state.accelForward;
+    this.climb = this.carClimb = climbOf(state);
     this.place(state);
   }
 
@@ -57,6 +73,10 @@ export class ChaseCamera {
     this.pull = followRamp(this.pull, this.carAccel, state.accelForward, ACCEL_RATE, dt);
     this.carAccel = state.accelForward;
 
+    const climb = climbOf(state);
+    this.climb = followRamp(this.climb, this.carClimb, climb, CLIMB_RATE, dt);
+    this.carClimb = climb;
+
     this.place(state);
   }
 
@@ -66,10 +86,10 @@ export class ChaseCamera {
     const back = DISTANCE + this.pull * ACCEL_PULL;
 
     this.position.x = x + sin * back;
-    this.position.y = y + HEIGHT;
+    this.position.y = Math.max(y + HEIGHT - this.climb * back, this.groundAt(x + sin * back, z + cos * back, y + HEIGHT) + CLEARANCE);
     this.position.z = z + cos * back;
     this.target.x = x - sin * LOOK_AHEAD;
-    this.target.y = y + LOOK_HEIGHT;
+    this.target.y = y + LOOK_HEIGHT + this.climb * LOOK_AHEAD;
     this.target.z = z - cos * LOOK_AHEAD;
     this.fov = lerp(FOV_SLOW, WIDEST_FOV, smoothstep(5, 90, Math.abs(state.speed)));
   }

@@ -25,7 +25,7 @@ import { clamp, smoothstep } from '../../core/math';
 import { Spring } from '../../core/spring';
 import { HAND_STAYS } from '../../sim/gearbox';
 import type { VehicleState } from '../../sim/vehicle-state';
-import type { RoadPath } from '../../world/road-path';
+import type { Land } from '../../world/island/land';
 import { paintDials, paintIcons, paintLabels } from './faces';
 import { Feet, SWING, type PedalName } from './feet';
 import type { GaugeName } from './gauges';
@@ -121,14 +121,14 @@ export class CockpitView {
     hands: HandsModel,
     textures: CockpitTextures,
     sky: Texture,
-    highway: RoadPath,
+    land: Land,
   ) {
     const anisotropy = renderer.getMaxAnisotropy();
     this.root.name = 'cockpit';
     this.light = new CabinLight(model, sky);
     this.light.gain.value = DAY_GAIN;
     this.light.sunGain = SUN_GAIN;
-    this.screens = new Screens(highway, anisotropy);
+    this.screens = new Screens(land, anisotropy);
     this.lamps = new DataTexture(new Uint8Array(16 * 16 * 4), 16, 16, RGBAFormat, UnsignedByteType);
     this.lamps.minFilter = this.lamps.magFilter = NearestFilter;
     // The sheet's first row is at the top.

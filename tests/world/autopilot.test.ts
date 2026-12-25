@@ -1,57 +1,57 @@
-import { describe, expect, test } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { beforeAll, describe, expect, test } from 'vitest';
 import { coupe } from '../../cars/coupe';
-import { MPH } from '../../src/core/math';
 import { createDriverInputs } from '../../src/sim/driver-inputs';
 import { Vehicle } from '../../src/sim/vehicle';
 import { Autopilot } from '../../src/world/autopilot';
-import { createHighway, laneCenter } from '../../src/world/highway';
+import { unpackIsland } from '../../src/world/island/data';
+import { Land } from '../../src/world/island/land';
 
-const highway = createHighway();
+let land: Land;
+beforeAll(async () => {
+  land = new Land(await unpackIsland(readFileSync('models/island.bin')));
+});
 
-function lap(lane: number, mph: number) {
-  const car = new Vehicle(coupe);
-  const pilot = new Autopilot(highway, coupe);
-  const start = highway.offsetAt(0, laneCenter(lane));
-  car.reset(start.x, start.z, start.heading, mph * MPH);
-
-  const inputs = createDriverInputs();
-  let traveled = 0;
-  let worst = 0;
-  let s = 0;
-  let seconds = 0;
-  while (traveled < highway.length && seconds < 600) {
-    for (let i = 0; i < 100; i++) car.step(0.001, pilot.drive(car.state, lane, mph * MPH, inputs));
-    seconds += 0.1;
-    const now = highway.project(car.state.position.x, car.state.position.z, s);
-    traveled += highway.wrap(now.s - s + highway.length / 2) - highway.length / 2;
-    s = now.s;
-    worst = Math.max(worst, Math.abs(now.lateral - laneCenter(lane)));
+function drive(name: string, lateral: number, speed: number, from: number, seconds: number, startAt = lateral) {
+  const road = land.road(name);
+  const [car, pilot, inputs] = [new Vehicle(coupe, land), new Autopilot(coupe), createDriverInputs()];
+  const start = road.offsetAt(from, startAt);
+  car.reset(start.x, start.z, start.heading, Math.min(speed, 12));
+  let [s, worst] = [from, 0];
+  for (let i = 0; i < seconds * 100; i++) {
+    pilot.drive(car.state, road, lateral, speed, inputs);
+    for (let k = 0; k < 10; k++) car.step(0.001, inputs);
+    const at = road.project(car.state.position.x, car.state.position.z, s);
+    s = at.s;
+    if (i > 200) worst = Math.max(worst, Math.abs(at.lateral - lateral));
   }
-  return { traveled, worst, seconds, speed: car.state.speed };
+  return { s, worst, speed: car.state.speed, length: road.length, car };
 }
 
 describe('Autopilot', () => {
-  test('holds its lane for a full lap at 130 mph', () => {
-    const { traveled, worst, seconds } = lap(2, 130);
-    expect(traveled).toBeGreaterThanOrEqual(highway.length);
-    expect(worst).toBeLessThan(0.5);
-    expect(highway.length / seconds / MPH).toBeGreaterThan(120);
+  test('climbs the pass, hairpins and all, in its lane', () => {
+    const { s, worst } = drive('Vesper Pass', 1.6, 24, 20, 75);
+    expect(s).toBeGreaterThan(1000);
+    expect(worst).toBeLessThan(1.3);
   });
 
-  test('slows for bends it cannot take at the speed it was asked for', () => {
-    const { traveled, worst } = lap(1, 190);
-    expect(traveled).toBeGreaterThanOrEqual(highway.length);
+  test('goes as fast as asked where the road allows it', () => {
+    const { speed, worst } = drive('Valley Highway', 5.4, 60, 1500, 14);
+    expect(speed).toBeGreaterThan(56);
     expect(worst).toBeLessThan(0.8);
   });
 
   test('settles into its lane from another one', () => {
-    const car = new Vehicle(coupe);
-    const pilot = new Autopilot(highway, coupe);
-    const start = highway.offsetAt(500, laneCenter(0));
-    car.reset(start.x, start.z, start.heading, 30);
-    const inputs = createDriverInputs();
-    for (let i = 0; i < 12000; i++) car.step(0.001, pilot.drive(car.state, 3, 30, inputs));
-    const { lateral } = highway.project(car.state.position.x, car.state.position.z);
-    expect(Math.abs(lateral - laneCenter(3))).toBeLessThan(0.1);
+    const { car, worst } = drive('Valley Highway', 5.4, 30, 1500, 12, -1.8);
+    expect(worst).toBeGreaterThan(1);
+    const { lateral } = land.road('Valley Highway').project(car.state.position.x, car.state.position.z);
+    expect(Math.abs(lateral - 5.4)).toBeLessThan(0.2);
+  });
+
+  test('stops where the road ends', () => {
+    const road = land.road('Crater Road');
+    const { s, speed } = drive('Crater Road', 1.6, 20, road.length - 180, 40);
+    expect(Math.abs(speed)).toBeLessThan(1);
+    expect(s).toBeLessThan(road.length - 4);
   });
 });

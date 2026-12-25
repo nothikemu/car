@@ -329,6 +329,7 @@ export class Vehicle {
     const { forward, right } = chassis.speeds(this.pace);
     chassis.middleInto(state.position);
     Object.assign(state.orientation, body.orientation);
+    Object.assign(state.slope, slope);
     state.speed = Math.abs(forward) < 1e-4 ? 0 : forward;
     state.sideways = right;
     state.yawRate = body.spin.x * body.up.x + body.spin.y * body.up.y + body.spin.z * body.up.z;

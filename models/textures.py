@@ -189,7 +189,23 @@ def noise(size=512):
     save("noise.webp", np.dstack([n * 0.5 + 0.5 for n in layers]), 95)
 
 
+def water(size=512, meters=60.0):
+    """Wind waves on open water, all heading roughly one way: slope in red and green, height in blue."""
+    rng = np.random.default_rng(29)
+    fy, fx = np.meshgrid(np.fft.fftfreq(size) * size, np.fft.rfftfreq(size) * size, indexing="ij")
+    f = np.hypot(fx, fy)
+    way = np.arctan2(fy, fx)
+    spread = np.maximum(np.cos(way - 0.35), 0) ** 2 + 0.12
+    amplitude = np.where((f >= 3) & (f < size * 0.4), np.maximum(f, 1e-6) ** -1.75, 0) * spread
+    height = np.fft.irfft2(amplitude * np.exp(2j * np.pi * rng.random(f.shape)), s=(size, size))
+    height /= height.std()
+    # Real waves have sharp crests and flat troughs.
+    height = np.where(height > 0, np.abs(height) ** 1.25, height)
+    n = normals(gaussian_filter(height, 0.6, mode="wrap") * 0.75, meters)
+    save("water.webp", np.dstack([n[..., 0] * 0.5 + 0.5, n[..., 1] * 0.5 + 0.5, np.clip(height * 0.16 + 0.42, 0, 1)]), 92)
+
+
 if __name__ == "__main__":
-    makers = {"asphalt": asphalt, "ground": ground, "noise": noise}
+    makers = {"asphalt": asphalt, "ground": ground, "noise": noise, "water": water}
     for name in sys.argv[1:] or makers:
         makers[name]()

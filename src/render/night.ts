@@ -1,15 +1,14 @@
 import { Color, Vector3, Vector4, type Node, type Object3D } from 'three/webgpu';
 import { Fn, If, Loop, abs, cameraPosition, clamp, cross, dot, exp, float, max, min, normalWorld, positionWorld, pow, smoothstep, uniform, uniformArray, vec3 } from 'three/tsl';
-import { LAMP_HEIGHT, LAMP_LIGHT, type Lamp } from '../world/lamps';
+import { LAMP_HEIGHT, LAMP_LIGHT, type Lamp } from '../world/island/lamps';
 import type { WorldOrigin } from './world-origin';
 
 type FloatNode = Node<'float'>;
 type Vec3Node = Node<'vec3'>;
 
-/** Lamps that light the road at once. The next one ahead fades in at the far end. */
-export const LAMPS_BEHIND = 3;
-export const LAMPS_AHEAD = 7;
-const LAMPS = LAMPS_BEHIND + LAMPS_AHEAD;
+/** Lamps that light the road at once, and how far from the car the last of them fade out, in meters. */
+export const LAMPS = 10;
+export const LAMPS_REACH = 420;
 
 /** Warm street light and cool headlights. */
 export const LAMP_COLOR = new Color().setRGB(1, 0.62, 0.3);
@@ -35,14 +34,21 @@ export class NightLights {
   private readonly right = uniform(new Vector3(1, 0, 0));
 
   /** Call each frame with the lamps around the car. */
-  update(lamps: Lamp[], origin: WorldOrigin, car: Object3D, carX: number, carZ: number): void {
+  update(lamps: readonly Lamp[], origin: WorldOrigin, car: Object3D, carX: number, carZ: number): void {
     const places = this.lamps.array as Vector4[];
-    lamps.forEach(({ x, z }, i) => {
-      // The farthest ones come and go. At that distance their light is small, and it eases in.
-      const distance = Math.hypot(x - carX, z - carZ);
-      const share = Math.min(Math.max((LAMPS_AHEAD * 60 - distance) / 60, 0), 1);
-      places[i]!.set(x - origin.x, LAMP_HEIGHT, z - origin.z, share);
-    });
+    const away = (lamp: Lamp | undefined) => (lamp ? Math.hypot(lamp.x - carX, lamp.z - carZ) : LAMPS_REACH);
+    // The farthest ones come and go. At that distance their light is small, and it eases in.
+    const last = Math.min(away(lamps[LAMPS - 1]), LAMPS_REACH);
+    for (let i = 0; i < LAMPS; i++) {
+      const lamp = lamps[i];
+      if (!lamp) {
+        places[i]!.set(0, -1000, 0, 0);
+        continue;
+      }
+      // Smaller lamps hang lower and shine less, so that the ground below is as bright.
+      const share = Math.min(Math.max((last - away(lamp)) / (last * 0.18), 0), 1) * lamp.scale ** 2;
+      places[i]!.set(lamp.x - origin.x, lamp.y, lamp.z - origin.z, share);
+    }
     const { elements } = car.matrixWorld;
     this.right.value.set(elements[0], elements[1], elements[2]);
     this.ahead.value.set(-elements[8], -elements[9], -elements[10]);

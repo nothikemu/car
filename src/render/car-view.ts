@@ -1,4 +1,4 @@
-import { Group, Mesh, PlaneGeometry, type Object3D } from 'three/webgpu';
+import { Group, Mesh, PlaneGeometry, Quaternion, Vector3, type Object3D } from 'three/webgpu';
 import { headingOf } from '../core/math';
 import type { VehicleState } from '../sim/vehicle-state';
 import type { Assets } from './assets';
@@ -12,6 +12,10 @@ const CORNERS = ['FL', 'FR', 'RL', 'RR'] as const;
 /** Size of the baked shading under the car, in meters. Must match models/coupe.py. */
 const OCCLUSION_WIDTH = 4;
 const OCCLUSION_LENGTH = 8;
+
+const UP = new Vector3(0, 1, 0);
+const up = new Vector3();
+const turn = new Quaternion();
 
 /** The car on screen. Reads the vehicle state and nothing else. */
 export class CarView {
@@ -66,9 +70,12 @@ export class CarView {
     const { position: p, orientation: q } = state;
     this.root.position.set(p.x - origin.x, p.y, p.z - origin.z);
     this.root.quaternion.set(q.x, q.y, q.z, q.w);
-    this.shade.position.set(this.root.position.x, 0.006, this.root.position.z);
-    this.shade.rotation.y = headingOf(q);
+    // Flat on the road, a finger above it.
+    const { slope } = state;
+    this.shade.position.copy(this.root.position).addScaledVector(up.set(slope.x, slope.y, slope.z), 0.012);
+    this.shade.quaternion.setFromUnitVectors(UP, up).multiply(turn.setFromAxisAngle(UP, headingOf(q)));
     this.materials.setBrake(state.brake);
+    this.materials.setGround(p.y);
 
     this.wheels.forEach(({ spinning, fixed, height }, i) => {
       const wheel = state.wheels[i]!;
