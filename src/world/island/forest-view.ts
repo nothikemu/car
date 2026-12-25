@@ -10,6 +10,9 @@ const BUSH = KINDS.indexOf('bush');
 /** Trees in the distance are drawn in blocks of this size, in meters, and up to this far away. */
 const BLOCK = 512;
 const FARTHEST = 3000;
+/** Distances at which the finer model and then the lighter one give way, with everything turned up. */
+const NEAR = 48;
+const MIDDLE = 165;
 /** Behind the camera, trees this close are drawn as well, for the mirrors. */
 const ALL_AROUND = 48;
 /** How far from the camera trees throw shadows, in meters. */
@@ -73,6 +76,7 @@ export class ForestView {
   private readonly shadows: Crowd;
   private readonly blocks: { mesh: Mesh; x: number; z: number }[] = [];
   private readonly frustum = new Frustum();
+  private farthest = FARTHEST;
   private readonly ball = new Sphere();
 
   constructor(
@@ -100,6 +104,13 @@ export class ForestView {
     this.shadows.mesh.castShadow = true;
     this.shadows.mesh.layers.set(SHADOW_LAYER);
     this.group.add(this.shadows.mesh);
+  }
+
+  /** Shares of the full distances: for models, and for trees at all. */
+  setReach(models: number, all: number): void {
+    treeLimits.near.value = NEAR * models;
+    treeLimits.middle.value = MIDDLE * models;
+    this.farthest = FARTHEST * all;
   }
 
   /** Every tree except bushes as a picture, in blocks that never change. */
@@ -165,7 +176,7 @@ export class ForestView {
     });
     for (const pair of crowds) for (const crowd of pair) crowd.send();
     shadows.send();
-    for (const { mesh, x, z } of this.blocks) mesh.visible = Math.hypot(x - eye.x, z - eye.z) < FARTHEST;
+    for (const { mesh, x, z } of this.blocks) mesh.visible = Math.hypot(x - eye.x, z - eye.z) < this.farthest;
   }
 }
 

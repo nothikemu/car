@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Vec3 } from '../../core/math';
 import { createPaintedMaterial, createRoofMaterial, createWallMaterial } from '../../render/materials/buildings';
 import type { NightLights } from '../../render/night';
+import { NEAR_LAYER } from '../../render/world-place';
 import type { Obstacle } from '../../sim/ground';
 import type { Land } from './land';
 import { createPiles, Mason, type Pile, type Piles } from './mason';
@@ -52,7 +53,10 @@ export class TownView {
         mesh.receiveShadow = true;
         mesh.castShadow = name !== 'detail';
         this.group.add(mesh);
-        if (name === 'detail') this.details.push({ mesh, x: ox + BLOCK / 2, z: oz + BLOCK / 2 });
+        if (name === 'detail') {
+          mesh.layers.set(NEAR_LAYER);
+          this.details.push({ mesh, x: ox + BLOCK / 2, z: oz + BLOCK / 2 });
+        }
       }
     }
     for (const extra of mason.extras) {

@@ -42,6 +42,9 @@ export class Mirrors {
   private readonly panes: Record<MirrorName, { camera: PaneCamera; target: RenderTarget }>;
   private readonly center = new Vector3();
   private turn = 0;
+  /** Frames per picture. */
+  every = 1;
+  private waited = 0;
 
   constructor(
     private readonly renderer: WebGPURenderer,
@@ -52,7 +55,7 @@ export class Mirrors {
     this.panes = Object.fromEntries(
       Object.entries(PANES).map(([name, { width, height }]) => {
         const target = new RenderTarget(width, height, { type: HalfFloatType, samples: 4 });
-        const camera = new PaneCamera(20, width / height, 0.5, 30000);
+        const camera = new PaneCamera(20, width / height, 0.5, 6000);
         camera.layers.enable(REAR_LAYER);
         camera.matrixAutoUpdate = false;
 
@@ -75,7 +78,9 @@ export class Mirrors {
    * Draws the next picture. Call after the main view: the shadows are fitted to that and only borrowed here. `eye` is in
    * the car's frame.
    */
-  update(scene: Scene, car: Object3D, eye: Vector3, main: Camera, shadows: Shadow[]): void {
+  update(scene: Scene, car: Object3D, eye: Vector3, main: Camera, shadows: Shadow[], now = false): void {
+    if (!now && ++this.waited < this.every) return;
+    this.waited = 0;
     for (let tries = 0; tries < TURNS.length; tries++) {
       const name = TURNS[this.turn++ % TURNS.length]!;
       const pane = this.model.mirrors[name];

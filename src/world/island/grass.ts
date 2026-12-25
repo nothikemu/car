@@ -14,12 +14,15 @@ export interface Beds {
   reach: number;
   /** How big a tuft is compared to a normal one. */
   scale: number;
+  /** Blades per tuft, and joints that let each of them bend. */
+  blades: number;
+  joints: number;
 }
 
 /** Thick grass right by the car, and coarser tufts farther out. */
 export const BEDS: readonly Beds[] = [
-  { size: 3.6, tufts: 118, reach: 5, scale: 0.85 },
-  { size: 10, tufts: 96, reach: 6, scale: 1.35 },
+  { size: 3.6, tufts: 104, reach: 4, scale: 0.85, blades: 8, joints: 1 },
+  { size: 10, tufts: 92, reach: 6, scale: 1.4, blades: 5, joints: 0 },
 ];
 /** Numbers per tuft: x, height, z, size, then sine and cosine of its turn, kind, and a dice roll from 0 to 1. */
 export const STRIDE = 8;
@@ -57,7 +60,7 @@ export function plantBed(land: Land, { size: bed, tufts, scale }: Beds, i: numbe
     let size = 0.75 + 0.6 * roll(5);
     if (crop === 1) [kind, size] = [PLANT.vine, 0.95 + 0.3 * roll(5)];
     else if (crop === 2) [kind, size] = [PLANT.wheat, 1.5 + 0.35 * roll(5)];
-    else if (crop === 4) [kind, size] = [PLANT.green, 0.6 + 0.35 * roll(5)];
+    else if (crop === 4) [kind, size] = [PLANT.green, 0.7 + 0.4 * roll(5)];
     else if (crop === 5) [kind, size] = [PLANT.lavender, 1.05 + 0.3 * roll(5)];
     else if (woods > 0.42) {
       if (chance > 0.42 + 0.5 * smoothstep(6, 1, clear)) continue;
@@ -72,7 +75,7 @@ export function plantBed(land: Land, { size: bed, tufts, scale }: Beds, i: numbe
       if (chance < 0.02 + 0.05 * lush) kind = PLANT.flower;
     }
     // Mown beside the road, longer farther out.
-    size *= (0.55 + 0.45 * smoothstep(0.3, 5, clear)) * scale;
+    size *= (0.62 + 0.38 * smoothstep(0.3, 5, clear)) * scale;
     const turn = roll(7) * Math.PI * 2;
     out.set([x, y - 0.03, z, size, Math.sin(turn), Math.cos(turn), kind, roll(8)], start + count * STRIDE);
     count++;

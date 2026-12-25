@@ -13,12 +13,14 @@ import { fitFov, type ChaseCamera } from './chase-camera';
 import { CockpitView } from './cockpit/cockpit-view';
 import { CABIN_LAYER } from './cockpit/light';
 import { DriverCamera } from './driver-camera';
+import { DETAILS, type Detail } from './picture-scale';
 import { develop, exposeForNight } from './film';
 import { mapUv } from './materials/land';
 import { sunThrough } from './materials/trees';
 import { LAMPS, LAMPS_REACH, LAMP_COLOR, NightLights } from './night';
 import { resizePicture, type Graphics } from './renderer';
 import { WorldOrigin } from './world-origin';
+import { NEAR_LAYER } from './world-place';
 
 /** Share of light that spills, how far, and the brightness it starts from. White paint in the sun is about 3. */
 const GLARE = 0.11;
@@ -62,6 +64,7 @@ export class GameScene {
     this.cockpit = new CockpitView(renderer, assets.cockpit, assets.hands, assets.cockpitTextures, this.sky.environment, land);
     this.car.root.add(this.cockpit.root);
     this.camera.layers.enable(CABIN_LAYER);
+    this.camera.layers.enable(NEAR_LAYER);
 
     this.island = new IslandView(land, assets, this.maps, this.night);
     this.world.add(this.island.group);
@@ -107,6 +110,13 @@ export class GameScene {
     this.cockpit.setNight(night, sky);
     exposeForNight(night);
     this.glareFrom.value = night ? GLARE_FROM_AT_NIGHT : GLARE_FROM;
+  }
+
+  /** How much there is to draw: grass, how far trees are models, and how often the mirrors catch up. */
+  setDetail(detail: Detail): void {
+    const { grass, trees, forest, mirrors } = DETAILS[detail];
+    this.island.setDetail(grass, trees, forest);
+    this.cockpit.mirrors.every = mirrors;
   }
 
   setHeadlights(on: boolean): void {
@@ -184,13 +194,13 @@ export class GameScene {
 
   /** Draws every mirror now instead of one per frame. For loading, and for pictures that must be complete. */
   drawMirrors(view: DriverCamera): void {
-    for (let i = 0; i < 4; i++) this.drawMirror(view);
+    for (let i = 0; i < 4; i++) this.drawMirror(view, true);
   }
 
   /** Draws the next mirror's picture, for the coming frame. */
-  private drawMirror(view: DriverCamera): void {
+  private drawMirror(view: DriverCamera, now = false): void {
     const shadows = [this.sky.sun, this.cockpit.light.sun, ...this.sky.shadows.lights].flatMap(({ shadow }) => shadow ?? []);
     const { x, y, z } = view.position;
-    this.cockpit.mirrors.update(this.scene, this.car.root, new Vector3(x, y, z), this.camera, shadows);
+    this.cockpit.mirrors.update(this.scene, this.car.root, new Vector3(x, y, z), this.camera, shadows, now);
   }
 }

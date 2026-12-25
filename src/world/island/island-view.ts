@@ -51,6 +51,12 @@ export class IslandView {
     this.group.add(this.patches.group, this.roads.group, this.trees.group, this.town.group, ...this.grass.map(({ mesh }) => mesh), createLampsView(this.lamps, night));
   }
 
+  /** Share of the grass, and how far away trees stay models and stay visible at all, compared to the full picture. */
+  setDetail(grass: number, trees: number, forest: number): void {
+    for (const view of this.grass) view.thin(grass);
+    this.trees.setReach(trees, forest);
+  }
+
   /** Moves everything that depends on where the camera is. Its position is in world meters. */
   update(eye: Vec3, origin: WorldOrigin, dt: number, camera: PerspectiveCamera): void {
     originPlace.value.set(origin.x, origin.z);

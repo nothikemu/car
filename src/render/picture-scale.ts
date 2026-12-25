@@ -1,5 +1,26 @@
-/** Sizes to choose from, as shares of the full width and height. */
-const STEPS = [1, 0.88, 0.78, 0.68, 0.6, 0.5];
+export type Detail = 'high' | 'medium' | 'low';
+
+/**
+ * What each level of detail draws: share of the grass, how far trees stay models and how far they are seen at all as
+ * shares of the full distances, and frames per mirror picture.
+ */
+export const DETAILS: Record<Detail, { grass: number; trees: number; forest: number; mirrors: number }> = {
+  high: { grass: 1, trees: 1, forest: 1, mirrors: 1 },
+  medium: { grass: 0.55, trees: 0.72, forest: 0.8, mirrors: 2 },
+  low: { grass: 0.2, trees: 0.45, forest: 0.55, mirrors: 3 },
+};
+
+/** From the full picture down: size as a share of the full width and height, and detail. */
+const STEPS: readonly (readonly [size: number, detail: Detail])[] = [
+  [1, 'high'],
+  [0.9, 'high'],
+  [0.9, 'medium'],
+  [0.8, 'medium'],
+  [0.72, 'medium'],
+  [0.72, 'low'],
+  [0.62, 'low'],
+  [0.5, 'low'],
+];
 /** Judged on the typical frame of this many, so a single hiccup means nothing. */
 const FRAMES = 40;
 /** Longer than this and a 60 Hz screen is missing frames. */
@@ -14,11 +35,11 @@ const LONGER = 3;
 const TRIAL = 4;
 
 /**
- * Finds the largest picture the graphics card can draw smoothly. A browser only tells how long frames took, not how much
+ * Finds the largest and richest picture the graphics card can draw smoothly. A browser only tells how long frames took, not how much
  * time was left, so the only way to know whether a larger size would do is to try it now and then.
  */
 export class PictureScale {
-  static readonly SMALLEST = STEPS.at(-1)!;
+  static readonly SMALLEST = STEPS.at(-1)![0];
 
   private step = 0;
   private readonly times: number[] = [];
@@ -28,7 +49,11 @@ export class PictureScale {
   private trial: number | null = null;
 
   get value(): number {
-    return STEPS[this.step]!;
+    return STEPS[this.step]![0];
+  }
+
+  get detail(): Detail {
+    return STEPS[this.step]![1];
   }
 
   /** Call once per frame with its length. Returns whether the size changed. */

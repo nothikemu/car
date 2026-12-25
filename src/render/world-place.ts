@@ -1,6 +1,9 @@
 import { Vector2 } from 'three/webgpu';
 import { positionWorld, uniform } from 'three/tsl';
 
+/** Small things near the camera. Only the main view draws them, not the mirrors. */
+export const NEAR_LAYER = 5;
+
 /** Where the renderer's coordinates start, in world meters. Set each frame by the scene. */
 export const originPlace = uniform(new Vector2());
 
