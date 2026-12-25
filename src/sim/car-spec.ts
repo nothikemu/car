@@ -1,4 +1,5 @@
 import type { GearboxSpec } from './gearbox';
+import type { TireSpec } from './tire';
 
 export interface EngineSpec {
   idleRpm: number;
@@ -11,7 +12,21 @@ export interface EngineSpec {
   boostTarget: number;
 }
 
-/** The measurements that describe one car. Later milestones add the powertrain, tires, suspension and aero. */
+/** Springs of one axle, as felt at one of its wheels. */
+export interface AxleSpec {
+  /** In newtons per meter. */
+  spring: number;
+  /** Damping in newton seconds per meter while the wheel goes up into the body, and while it comes back down. */
+  bump: number;
+  rebound: number;
+  /** Anti-roll bar: newtons for each meter that one wheel is higher than the other. */
+  antiRoll: number;
+  /** Meters up to the bump stop, and down to where the wheel hangs free. */
+  up: number;
+  down: number;
+}
+
+/** The measurements that describe one car. */
 export interface CarSpec {
   id: string;
 
@@ -37,19 +52,28 @@ export interface CarSpec {
 
   /** Height of the center of mass, in meters. */
   massHeight: number;
-  /** Friction of warm tires on dry asphalt. */
-  tireGrip: number;
+  /** How hard it is to turn the car nose up, about its height, and sideways over, in kg m². */
+  inertia: { pitch: number; yaw: number; roll: number };
+  tires: { front: TireSpec; rear: TireSpec };
+  /** Turning mass of one wheel with its tire and brake disc, in kg m². */
+  wheelInertia: { front: number; rear: number };
+  suspension: { front: AxleSpec; rear: AxleSpec };
+  /** Most torque of each brake, in newton meters. */
+  brakes: { front: number; rear: number; hand: number };
+  /** Torque in newton meters that always ties the rear wheels together, and how much more for each one that drives them. */
+  differential: { preload: number; lock: number };
+  /** Half the length and half the width of the body, and how high it reaches, in meters. */
+  size: { halfLength: number; halfWidth: number; height: number };
 
   /** Drag coefficient times frontal area, in square meters. */
   dragArea: number;
-  /** Downforce coefficient times area, in square meters. */
+  /** Downforce coefficient times area, in square meters, and the front axle's share of it. */
   liftArea: number;
+  liftFront: number;
   rollingResistance: number;
 
   /** Steering wheel angle divided by road wheel angle. */
   steeringRatio: number;
   /** How far the steering wheel turns each way from center, in radians. */
   steeringLock: number;
-  /** Extra steering the front wheels need per m/s² of cornering, as the tangent of the angle. */
-  understeer: number;
 }

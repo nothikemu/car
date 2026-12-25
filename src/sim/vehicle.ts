@@ -1,59 +1,86 @@
-import { clamp, moveToward, quatFromAngles } from '../core/math';
-import { Body } from './body';
+import { clamp, lerp, smoothstep, type Vec3 } from '../core/math';
 import type { CarSpec } from './car-spec';
+import { Chassis, type Wheel } from './chassis';
 import type { DriverInputs } from './driver-inputs';
 import { Driveline } from './driveline';
 import { Engine } from './engine';
 import { EngineHeat } from './engine-heat';
 import { Gearbox, type ShiftMode } from './gearbox';
+import { LevelGround, type Ground } from './ground';
 import { copyVehicleState, createVehicleState, type VehicleState } from './vehicle-state';
 
-const G = 9.80665;
-const AIR_DENSITY = 1.2;
 const RPM = (2 * Math.PI) / 60;
-
-/** Grip for braking and cornering in g. Stand-ins until Milestone 3's tire model. */
-const BRAKE_GRIP = 1.25;
-const CORNER_GRIP = 1.1;
-/** How quickly the car takes up a new turning rate, in seconds. */
-const YAW_LAG = 0.1;
-
-/** Turning parts add to the mass the engine has to move. */
-const ROTATING_MASS = 1.03;
 
 const REVERSE_DELAY = 0.35;
 const REVERSE_TOP_SPEED = 12;
 /** Backing up needs a light foot, and an on/off key does not have one. */
 const REVERSE_PEDAL = 0.4;
+/** Slower than this, in m/s, counts as standing. */
+const STANDING = 0.12;
+/** Share of the brakes that holds the automatic still on a hill when no pedal is touched. */
+const HILL_HOLD = 0.35;
 
 /** Engine speed that launch control holds with brake and throttle down, in rpm. */
 const LAUNCH_RPM = 3800;
 
-/**
- * The car. Its powertrain is a full simulation; its cornering is still Milestone 1's stand-in, which Milestone 3
- * replaces with tires and suspension.
- */
+/** Slip of the rear tires that traction control lets through, in multiples of the peak: gripping, and in a slide. */
+const CLEAN_SLIP = 1.05;
+const DRIFT_SLIP = 3.4;
+/** Past these angles, in radians, a slide is deep enough and gets less power again. */
+const DEEP_FROM = 0.5;
+const DEEP_TO = 0.85;
+/** The angles at which the car counts as sliding, in radians, between which traction control loosens its hold. */
+const SLIDING_FROM = 0.1;
+const SLIDING_TO = 0.26;
+/** Stability control lets the car slide up to here, in radians, and stops it from going round beyond. */
+const CATCH = { slow: { from: 0.5, to: 0.85 }, fast: { from: 0.09, to: 0.24 } };
+const CATCH_SLOW = 18;
+const CATCH_FAST = 48;
+const CATCH_TORQUE = 13_000;
+/** What it does against a slide that swings, in newton meters per rad/s. */
+const CALM_TORQUE = 2600;
+/** Anti-lock brakes hold a tire just short of its peak, and give the pedal a buzz while they work. */
+const ABS_SLIP = 0.92;
+const ABS_BUZZ = 0.05;
+const ABS_RATE = 2 * Math.PI * 14;
+
+/** What helps the driver. All of it is on unless the player says otherwise. */
+export interface Aids {
+  /** Keeps braked wheels turning. */
+  antiLock: boolean;
+  /** Keeps driven wheels from spinning more than is useful. Lets go in a slide, or nobody could drift. */
+  traction: boolean;
+  /** Catches the car before it spins around. */
+  stability: boolean;
+}
+
+export const ALL_AIDS: Readonly<Aids> = { antiLock: true, traction: true, stability: true };
+
+/** The car: engine, gears and what the driver does with them, on top of the chassis that stands on the road. */
 export class Vehicle {
   readonly state: VehicleState = createVehicleState();
   readonly engine: Engine;
   readonly heat = new EngineHeat();
   readonly gearbox: Gearbox;
-  private readonly body: Body;
+  readonly chassis: Chassis;
+  readonly aids: Aids = { ...ALL_AIDS };
   private readonly driveline: Driveline;
 
-  /** Ground position of the middle of the rear axle, which always moves straight along the car's heading. */
-  private rearX = 0;
-  private rearZ = 0;
-  private heading = 0;
   private stoppedOnBrake = 0;
-  private smoothAccel = 0;
   private clutchPedal = 0;
-  private readonly lastInputs: DriverInputs = { throttle: 0, brake: 0, steer: 0, clutch: 0 };
+  private clock = 0;
+  /** How far the car is into a slide, 0 to 1. */
+  private sliding = 0;
+  private readonly lastInputs: DriverInputs = { throttle: 0, brake: 0, steer: 0, clutch: 0, handbrake: 0 };
+  private readonly pace = { forward: 0, right: 0 };
 
-  constructor(readonly car: CarSpec) {
+  constructor(
+    readonly car: CarSpec,
+    ground: Ground = new LevelGround(),
+  ) {
     this.engine = new Engine(car.engine);
     this.gearbox = new Gearbox(car);
-    this.body = new Body(car);
+    this.chassis = new Chassis(car, ground);
     this.driveline = new Driveline(car.engine.inertia);
     this.engine.startRunning();
     this.reset(0, 0, 0);
@@ -61,20 +88,15 @@ export class Vehicle {
 
   /** Puts the car somewhere, moving straight ahead at `speed`, in a fitting gear. The engine stays as it is. */
   reset(x: number, z: number, heading: number, speed = 0): void {
-    this.heading = heading;
-    this.stoppedOnBrake = this.smoothAccel = this.clutchPedal = 0;
-    this.rearX = x + (Math.sin(heading) * this.car.wheelbase) / 2;
-    this.rearZ = z + (Math.cos(heading) * this.car.wheelbase) / 2;
-
+    this.stoppedOnBrake = this.clutchPedal = this.sliding = 0;
     copyVehicleState(this.state, createVehicleState());
+    this.chassis.place(x, z, heading, speed);
     this.state.speed = speed;
     this.gearbox.put(speed > 1 ? this.gearbox.gearFor(speed) : this.gearbox.mode === 'clutch' ? 0 : 1);
     const wheelSpeed = speed / this.car.rollingRadius;
     const rolling = speed > 1;
     const idle = this.engine.running ? this.car.engine.idleRpm * RPM : 0;
     this.driveline.settle(rolling ? wheelSpeed * this.gearbox.ratio() : idle, wheelSpeed, rolling);
-    this.body.settle(0);
-    this.place(x, z);
     this.report();
   }
 
@@ -123,42 +145,47 @@ export class Vehicle {
   }
 
   step(dt: number, inputs: DriverInputs): void {
-    const { state, gearbox, engine, driveline, car } = this;
+    const { state, gearbox, engine, driveline, car, chassis } = this;
     const pedals = this.readPedals(dt, inputs);
+    this.clock += dt;
 
     const demand = gearbox.step(dt, this.driving(pedals));
-    this.clutchPedal = demand.clutch;
+    this.clutchPedal = Math.max(demand.clutch, gearbox.mode === 'clutch' ? 0 : smoothstep(0.1, 0.4, pedals.handbrake));
     const ratio = gearbox.ratio();
-    const grip = this.driveGrip();
-    // Torque at the crankshaft that would take the driven tires to their limit in this gear.
-    const usable = ratio === 0 ? Infinity : (grip * car.rollingRadius) / (Math.abs(ratio) * 0.88);
+    const drift = Math.atan2(Math.abs(state.sideways), Math.abs(state.speed) + 2);
+    this.sliding = smoothstep(SLIDING_FROM, SLIDING_TO, drift);
+    const loose = this.aids.traction ? this.sliding * (1 - 0.75 * smoothstep(DEEP_FROM, DEEP_TO, drift)) : 1;
+    // Torque at the crankshaft that takes the driven tires to their limit in this gear. In a slide that is their whole
+    // grip, not just what cornering leaves of it, because spinning them is what keeps the slide going.
+    const usable = ratio === 0 ? Infinity : (this.driveGrip(loose) * car.rollingRadius) / (Math.abs(ratio) * 0.88);
 
     const launching = this.isLaunching(pedals);
-    const capacity = launching ? 0 : Math.min(this.clutchCapacity(demand.clutch), this.automaticClutch(demand.throttle, pedals.brake, ratio, usable));
+    const capacity = launching ? 0 : Math.min(this.clutchCapacity(this.clutchPedal), this.automaticClutch(demand.throttle, pedals.brake, ratio, usable * lerp(1.02, 1.3, loose)));
     const rpm = driveline.engineSpeed / RPM;
-    // Part of the torque goes into spinning up the engine itself and never reaches the tires.
-    const spinUp = (car.engine.inertia * Math.max(this.smoothAccel, 0) * Math.abs(ratio)) / car.rollingRadius;
-    let limit = usable * 1.01 + spinUp;
-    if (launching) limit = (LAUNCH_RPM - rpm) * 1.5;
-    else if (!driveline.locked && gearbox.mode !== 'clutch' && !gearbox.settling && ratio !== 0) limit = Math.max(capacity, usable) + (launchRpm(demand.throttle) + 200 - rpm) * 1.5;
+    const limit = launching ? (LAUNCH_RPM - rpm) * 1.5 : this.tractionLimit(usable, loose, ratio, demand.throttle, capacity, rpm);
 
     if (this.heat.fuel === 0) engine.stop();
     const torque = engine.step(dt, demand.throttle, driveline.engineSpeed, limit);
-    const wheelTorque = driveline.step(dt, torque, capacity, ratio, state.speed / car.rollingRadius);
+    const [rearLeft, rearRight] = [chassis.wheels[2], chassis.wheels[3]];
+    const push = driveline.step(dt, torque, capacity, ratio, (rearLeft.speed + rearRight.speed) / 2);
+    this.shareTorque(push, rearLeft, rearRight);
+    this.brake(pedals);
 
-    this.changeSpeed(dt, clamp(wheelTorque / car.rollingRadius, -grip, grip), pedals.brake);
-    this.turn(dt, clamp(inputs.steer, -1, 1));
+    state.steeringWheel = -clamp(inputs.steer, -1, 1) * car.steeringLock;
+    chassis.wheels[0].steer = chassis.wheels[1].steer = state.steeringWheel / car.steeringRatio;
+    if (this.aids.stability) this.catchSpin();
+    chassis.step(dt);
+
     state.trip += Math.abs(state.speed) * dt;
-    this.body.step(dt, state.trip, state.accelForward, state.accelRight);
-    this.move(dt);
     this.heat.step(dt, {
       power: torque * driveline.engineSpeed,
       rpm: driveline.engineSpeed / RPM,
       running: engine.running,
       airSpeed: Math.abs(state.speed),
     });
-
-    state.traction = !launching && driveline.locked && engine.held;
+    state.brake = pedals.brake;
+    state.handbrake = pedals.handbrake;
+    state.traction = !launching && this.aids.traction && ratio !== 0 && engine.held;
     this.report();
   }
 
@@ -172,7 +199,7 @@ export class Vehicle {
     let brake = clamp(inputs.brake, 0, 1);
 
     if (gearbox.mode === 'automatic') {
-      const stopped = Math.abs(state.speed) < 0.05;
+      const stopped = Math.abs(state.speed) < STANDING;
       const reversing = gearbox.gear === -1 || (gearbox.shift.active && gearbox.shift.to === -1);
       if (!reversing) {
         this.stoppedOnBrake = stopped && brake > 0.5 && throttle < 0.05 ? this.stoppedOnBrake + dt : 0;
@@ -184,16 +211,18 @@ export class Vehicle {
       } else {
         [throttle, brake] = [brake * REVERSE_PEDAL * clamp((REVERSE_TOP_SPEED - Math.abs(state.speed)) / 2, 0, 1), throttle];
       }
+      if (stopped && throttle < 0.02) brake = Math.max(brake, HILL_HOLD);
     }
 
     this.lastInputs.throttle = throttle;
     this.lastInputs.brake = brake;
     this.lastInputs.clutch = gearbox.mode === 'clutch' ? clamp(inputs.clutch, 0, 1) : 0;
+    this.lastInputs.handbrake = clamp(inputs.handbrake, 0, 1);
     return this.lastInputs;
   }
 
   private driving(pedals: DriverInputs) {
-    return { ...pedals, engineSpeed: this.driveline.engineSpeed, speed: this.state.speed };
+    return { ...pedals, engineSpeed: this.driveline.engineSpeed, speed: this.state.speed, sliding: Math.max(this.sliding, pedals.handbrake) };
   }
 
   /** Brake and throttle together at a stop: the engine holds its revs and builds boost until the brake is let go. */
@@ -219,98 +248,106 @@ export class Vehicle {
     if (!engine.running) return 0;
     if (throttle < 0.02 || brake > 0.1) return input > idle * 1.1 ? Infinity : 0;
     const wanted = Math.max(engine.available, 60) * (1 + (rpm - launchRpm(throttle)) / 500);
-    return clamp(wanted, 0, Math.min(usable * 1.02, car.clutchTorque));
+    return clamp(wanted, 0, Math.min(usable, car.clutchTorque));
   }
 
-  /** Most force the rear tires can pass on right now. */
-  private driveGrip(): number {
-    const { car, state } = this;
-    const weight = car.massKg * G * (1 - car.frontWeight);
-    const shifted = (car.massKg * this.smoothAccel * car.massHeight) / car.wheelbase;
-    const pressed = 0.5 * AIR_DENSITY * car.liftArea * state.speed * state.speed * 0.55;
-    // Grip used for cornering is not there for driving.
-    const corner = clamp(state.accelRight / (car.tireGrip * G), -0.98, 0.98);
-    return car.tireGrip * Math.max(weight + shifted + pressed, 0) * Math.sqrt(1 - corner * corner);
+  /** Most force the rear tires can pass on right now, after what cornering takes. `loose` ignores the cornering. */
+  private driveGrip(loose: number): number {
+    let grip = 0;
+    for (const { tire } of this.chassis.wheels.slice(2)) grip += lerp(Math.sqrt(Math.max(tire.most * tire.most - tire.right * tire.right, 0)), tire.most, loose);
+    return Math.max(grip, this.car.massKg * 0.6);
   }
 
-  private changeSpeed(dt: number, push: number, brake: number): void {
-    const { car, state } = this;
-    const mass = car.massKg * ROTATING_MASS;
-    const before = state.speed;
-    const drag = 0.5 * AIR_DENSITY * car.dragArea * before * before;
-    const rolling = car.rollingResistance * car.massKg * G;
-    const resisting = (drag + rolling) / mass + brake * BRAKE_GRIP * G;
-
-    // Resistance can stop the car but never push it, so it moves the speed toward zero and no further.
-    state.speed = moveToward(before + (push / mass) * dt, 0, resisting * dt);
-    state.accelForward = (state.speed - before) / dt;
-    state.brake = brake;
-    this.smoothAccel += (state.accelForward - this.smoothAccel) * (1 - Math.exp(-dt / 0.03));
+  /** Torque that traction control lets the engine make. `loose` is how far the car is into a slide, 0 to 1. */
+  private tractionLimit(usable: number, loose: number, ratio: number, throttle: number, capacity: number, rpm: number): number {
+    const { driveline, gearbox, car, chassis, aids } = this;
+    if (ratio === 0) return Infinity;
+    // A slipping clutch lets the engine run away. Holding its revs down is part of pulling away well.
+    if (!driveline.locked && gearbox.mode !== 'clutch' && !gearbox.settling) return Math.max(capacity, usable) + (launchRpm(throttle) + 200 - rpm) * 1.5;
+    if (!aids.traction || gearbox.mode === 'clutch') return Infinity;
+    // Part of the torque goes into spinning up the engine itself and never reaches the tires.
+    const spinUp = (car.engine.inertia * Math.max(chassis.felt.forward, 0) * Math.abs(ratio)) / car.rollingRadius;
+    let slip = 0;
+    for (const { tire, surface } of chassis.wheels.slice(2)) slip = Math.max(slip, tire.along / (tire.spec.peakAlong * surface.slip));
+    const over = slip - lerp(CLEAN_SLIP, DRIFT_SLIP, loose);
+    return (usable * lerp(1.04, 1.3, loose) + spinUp) * clamp(1 - over * 0.8, 0.1, 1.1);
   }
 
-  private turn(dt: number, steer: number): void {
-    const { car, state } = this;
-    const v = state.speed;
-
-    state.steeringWheel = -steer * car.steeringLock;
-    const angle = state.steeringWheel / car.steeringRatio;
-
-    const wanted = (v * Math.tan(angle)) / (car.wheelbase + car.understeer * v * v);
-    const most = (CORNER_GRIP * G) / Math.max(Math.abs(v), 0.1);
-
-    state.yawRate += (wanted - state.yawRate) * (1 - Math.exp(-dt / YAW_LAG));
-    state.yawRate = clamp(state.yawRate, -most, most);
-    state.accelRight = -v * state.yawRate;
+  /** The differential turns both rear wheels, and holds on to the one that wants to run away. */
+  private shareTorque(push: number, left: Wheel, right: Wheel): void {
+    const { preload, lock } = this.car.differential;
+    const most = preload + lock * Math.abs(push);
+    const tie = clamp((left.speed - right.speed) * 320, -most, most);
+    left.drive = push / 2 - tie;
+    right.drive = push / 2 + tie;
   }
 
-  private move(dt: number): void {
-    const { car, state } = this;
-    const v = state.speed;
-    const r = state.yawRate;
-
-    const middle = this.heading + (r * dt) / 2;
-    this.rearX -= Math.sin(middle) * v * dt;
-    this.rearZ -= Math.cos(middle) * v * dt;
-    this.heading += r * dt;
-
-    const half = car.wheelbase / 2;
-    this.place(this.rearX - Math.sin(this.heading) * half, this.rearZ - Math.cos(this.heading) * half);
-
-    const angle = state.steeringWheel / car.steeringRatio;
+  private brake({ brake, handbrake }: DriverInputs): void {
+    const { brakes } = this.car;
+    const moving = this.aids.antiLock && Math.abs(this.state.speed) > 2;
     for (let i = 0; i < 4; i++) {
+      const wheel = this.chassis.wheels[i]!;
+      const { tire, radius } = wheel;
       const front = i < 2;
-      const side = i % 2 === 0 ? -1 : 1;
-      const right = (side * (front ? car.trackFront : car.trackRear)) / 2;
-      const steer = front ? angle : 0;
-      // Speed of the ground under this wheel, along the direction the wheel points.
-      const rolling = (v + r * right) * Math.cos(steer) + (front ? r * car.wheelbase : 0) * Math.sin(steer);
-      const wheel = state.wheels[i]!;
-      wheel.steer = steer;
-      wheel.spin += (rolling / car.rollingRadius) * dt;
+      let torque = brake * (front ? brakes.front : brakes.rear);
+      if (moving) {
+        // As much as the tire can pass on, and less as soon as it slips more than is any use.
+        const most = tire.most * radius * clamp(1 + (ABS_SLIP - tire.strain) * 3.5, 0.08, 1.6);
+        if (torque > most) torque = most * (1 + ABS_BUZZ * Math.sin(ABS_RATE * this.clock + i));
+      }
+      wheel.brake = torque + (front ? 0 : handbrake * brakes.hand);
     }
   }
 
-  /** Puts the body over a spot on the ground, leaning as its springs say, with the wheels kept on the road. */
-  private place(x: number, z: number): void {
-    const { car, state, body } = this;
-    const { heave, pitch, roll } = body;
-    state.position.x = x;
-    state.position.y = heave;
-    state.position.z = z;
-    state.pitch = pitch;
-    state.roll = roll;
-    quatFromAngles(state.orientation, this.heading, pitch, roll);
-    for (let i = 0; i < 4; i++) {
-      const front = i < 2;
-      const right = ((i % 2 === 0 ? -1 : 1) * (front ? car.trackFront : car.trackRear)) / 2;
-      const ahead = (front ? 1 : -1) * (car.wheelbase / 2);
-      state.wheels[i]!.travel = body.roadUnder(front, right) - heave - right * Math.sin(roll) - ahead * Math.sin(pitch);
+  /** Calms a slide that swings, and pushes back once the car would go all the way around. */
+  private catchSpin(): void {
+    const { body, slope } = this.chassis;
+    const { state } = this;
+    const pace = Math.hypot(state.speed, state.sideways);
+    if (pace < 6) return;
+    const fast = smoothstep(CATCH_SLOW, CATCH_FAST, Math.abs(state.speed));
+    // A pulled handbrake means the driver wants the car to come around.
+    const wanted = 1 - state.handbrake * (1 - fast);
+
+    // How fast the car turns compared to its path.
+    const swing = state.yawRate + (state.accelRight * Math.sign(state.speed)) / pace;
+    let push = -swing * CALM_TORQUE * this.sliding;
+    const nose = Math.atan2(state.sideways, Math.abs(state.speed));
+    if (nose * state.yawRate > 0) {
+      const deep = smoothstep(lerp(CATCH.slow.from, CATCH.fast.from, fast), lerp(CATCH.slow.to, CATCH.fast.to, fast), Math.abs(nose));
+      push -= Math.sign(nose) * deep * CATCH_TORQUE * clamp(Math.abs(state.yawRate) * 1.5, 0.2, 1.6);
     }
+    body.torque.x += slope.x * push * wanted;
+    body.torque.y += slope.y * push * wanted;
+    body.torque.z += slope.z * push * wanted;
   }
 
-  /** Copies what the powertrain is doing into the state everyone reads. */
+  /** Copies what the car is doing into the state everyone reads. */
   private report(): void {
-    const { state, engine, heat, gearbox, driveline } = this;
+    const { state, engine, heat, gearbox, driveline, chassis } = this;
+    const { body, slope, felt, wheels } = chassis;
+    const { forward, right } = chassis.speeds(this.pace);
+    chassis.middleInto(state.position);
+    Object.assign(state.orientation, body.orientation);
+    state.speed = Math.abs(forward) < 1e-4 ? 0 : forward;
+    state.sideways = right;
+    state.yawRate = body.spin.x * body.up.x + body.spin.y * body.up.y + body.spin.z * body.up.z;
+    state.accelForward = felt.forward;
+    state.accelRight = felt.right;
+    state.pitch = -Math.asin(clamp(dot(body.back, slope), -1, 1));
+    state.roll = Math.asin(clamp(dot(body.right, slope), -1, 1));
+    for (let i = 0; i < 4; i++) {
+      const [out, wheel] = [state.wheels[i]!, wheels[i]!];
+      out.steer = wheel.steer;
+      out.spin = wheel.spin;
+      out.travel = wheel.travel;
+      out.load = wheel.load;
+      out.slip = wheel.tire.strain;
+      out.loose = wheel.surface.loose;
+      out.giving = wheel.surface.slip;
+    }
+    state.hit = chassis.crash.hit;
+
     state.rpm = driveline.engineSpeed / RPM;
     state.throttle = engine.plate;
     state.clutch = this.clutchPedal;
@@ -338,4 +375,8 @@ export class Vehicle {
 /** Engine speed at which the clutch comes in when pulling away: gentle on light throttle, high when floored. */
 function launchRpm(throttle: number): number {
   return 1350 + 2650 * throttle;
+}
+
+function dot(a: Vec3, b: Vec3): number {
+  return a.x * b.x + a.y * b.y + a.z * b.z;
 }

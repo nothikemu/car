@@ -5,6 +5,7 @@ import { Drive } from './core/drive';
 import { nextFrame } from './core/next-frame';
 import { DriverControls } from './input/driver-controls';
 import { Keyboard } from './input/keyboard';
+import { DRIVE_KEYS, GO_KEYS, PlayerInput } from './input/player-input';
 import { loadAssets } from './render/assets';
 import { ChaseCamera } from './render/chase-camera';
 import { DriverCamera } from './render/driver-camera';
@@ -27,9 +28,6 @@ const BENCHMARK_LANE = 2;
 
 /** The longest frame the car, camera and controls react to. After a stall they carry on instead of catching up. */
 const LONGEST_FRAME = 0.1;
-
-const GO_KEYS = ['KeyW', 'ArrowUp'];
-const DRIVE_KEYS = [...GO_KEYS, 'KeyA', 'KeyS', 'KeyD', 'ArrowLeft', 'ArrowDown', 'ArrowRight'];
 
 async function start(): Promise<void> {
   const canvas = byId<HTMLCanvasElement>('view');
@@ -67,6 +65,7 @@ async function start(): Promise<void> {
   fit();
 
   const keyboard = new Keyboard(window);
+  const player = new PlayerInput(keyboard);
   const controls = new DriverControls(coupe);
   const menu = new Menu(settings, { change: apply, close: closeMenu, backToRoad, benchmark: startBenchmark });
 
@@ -191,17 +190,7 @@ async function start(): Promise<void> {
     const passed = menu.visible ? 0 : seconds;
     const down = (...codes: string[]) => !menu.visible && keyboard.isDown(...codes);
 
-    const inputs = controls.update(
-      passed,
-      {
-        forward: down(...GO_KEYS),
-        back: down('KeyS', 'ArrowDown'),
-        left: down('KeyA', 'ArrowLeft'),
-        right: down('KeyD', 'ArrowRight'),
-        clutch: down('ShiftLeft', 'ShiftRight'),
-      },
-      drive.state.speed,
-    );
+    const inputs = controls.update(passed, player.read(!menu.visible), drive.state);
     drive.advance(passed, inputs);
     view.update(passed, drive.state);
     driver.update(passed, drive.state, { left: down('KeyZ'), right: down('KeyX') });

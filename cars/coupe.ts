@@ -44,16 +44,29 @@ export const coupe: CarSpec = {
   clutchTorque: 1350,
 
   massHeight: 0.48,
-  // Warm track-day tires.
-  tireGrip: 1.4,
+  inertia: { pitch: 2650, yaw: 2850, roll: 640 },
+  // Warm track-day tires, wider at the back.
+  tires: {
+    front: { grip: 1.3, ratedLoad: 4000, loadLoss: 0.08, peakAlong: 0.11, peakAcross: 0.15, slide: 0.83, stretchAlong: 0.2, stretchAcross: 0.45 },
+    rear: { grip: 1.42, ratedLoad: 4000, loadLoss: 0.07, peakAlong: 0.11, peakAcross: 0.145, slide: 0.84, stretchAlong: 0.2, stretchAcross: 0.45 },
+  },
+  wheelInertia: { front: 1.7, rear: 2.1 },
+  // About 1.9 and 2.05 swings per second, and two degrees of lean for each g.
+  suspension: {
+    front: { spring: 59_000, bump: 3000, rebound: 5900, antiRoll: 14_000, up: 0.075, down: 0.09 },
+    rear: { spring: 63_500, bump: 2900, rebound: 5600, antiRoll: 7500, up: 0.08, down: 0.095 },
+  },
+  brakes: { front: 3500, rear: 1700, hand: 2700 },
+  differential: { preload: 90, lock: 0.45 },
+  size: { halfLength: 2.27, halfWidth: 0.95, height: 1.26 },
 
   // Chosen so drag balances power at about 205 mph.
   dragArea: 0.92,
-  liftArea: 0.3,
+  liftArea: 0.34,
+  liftFront: 0.42,
   rollingResistance: 0.013,
 
   steeringRatio: 14,
   // 2.5 turns lock to lock.
   steeringLock: 1.25 * 2 * Math.PI,
-  understeer: 0.0026,
 };

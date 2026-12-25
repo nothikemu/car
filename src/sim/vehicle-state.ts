@@ -8,6 +8,14 @@ export interface WheelState {
   spin: number;
   /** Suspension movement in meters from ride height, positive when compressed. */
   travel: number;
+  /** Force pressing the tire on the ground, in newtons. Zero in the air. */
+  load: number;
+  /** How far into its grip the tire is: 1 is the peak, more is sliding. */
+  slip: number;
+  /** Dust, spray or grass the ground under it gives off, 0 to 1. */
+  loose: number;
+  /** How much more the ground lets a tire slip before it grips best, compared to a road. */
+  giving: number;
 }
 
 /**
@@ -20,9 +28,11 @@ export interface VehicleState {
   orientation: Quat;
   /** Forward speed in m/s, negative in reverse. */
   speed: number;
+  /** Speed to the car's right in m/s: how much it slides. */
+  sideways: number;
   /** Rotation rate about the vertical in rad/s, positive to the left. */
   yawRate: number;
-  /** Accelerations in m/s², along the car's nose and to its right. */
+  /** What the driver feels pushing the car, in m/s², along its nose and to its right. */
   accelForward: number;
   accelRight: number;
   /** Lean of the body against the road in radians: nose up, and right side up. Already part of `orientation`. */
@@ -32,6 +42,7 @@ export interface VehicleState {
   steeringWheel: number;
   /** How hard the brakes are applied, 0 to 1. */
   brake: number;
+  handbrake: number;
   /** How far down the driver's foot has the accelerator, 0 to 1. */
   accelerator: number;
   /** Front left, front right, rear left, rear right. */
@@ -62,6 +73,8 @@ export interface VehicleState {
   blowOff: number;
   /** Strength of the last knock in the driveline, 0 to 1. */
   clunk: number;
+  /** Strength of the last hit against something solid, 0 to 1. Fades within half a second. */
+  hit: number;
   /** 1 is a sound engine, 0 a dead one. */
   health: number;
 
@@ -82,6 +95,7 @@ export interface VehicleState {
 /** Values that change smoothly and can be blended between two physics steps. */
 const SMOOTH = [
   'speed',
+  'sideways',
   'yawRate',
   'accelForward',
   'accelRight',
@@ -89,6 +103,7 @@ const SMOOTH = [
   'roll',
   'steeringWheel',
   'brake',
+  'handbrake',
   'accelerator',
   'rpm',
   'throttle',
@@ -103,19 +118,21 @@ const SMOOTH = [
   'trip',
   'blowOff',
   'clunk',
+  'hit',
   'health',
 ] as const satisfies readonly (keyof VehicleState)[];
 
 /** Values that jump. A blend takes them from the newer state. */
 const SUDDEN = ['gear', 'mode', 'running', 'cranking', 'limiting', 'traction', 'refused'] as const satisfies readonly (keyof VehicleState)[];
 
-const wheel = (): WheelState => ({ steer: 0, spin: 0, travel: 0 });
+const wheel = (): WheelState => ({ steer: 0, spin: 0, travel: 0, load: 0, slip: 0, loose: 0, giving: 1 });
 
 export function createVehicleState(): VehicleState {
   return {
     position: { x: 0, y: 0, z: 0 },
     orientation: { x: 0, y: 0, z: 0, w: 1 },
     speed: 0,
+    sideways: 0,
     yawRate: 0,
     accelForward: 0,
     accelRight: 0,
@@ -123,6 +140,7 @@ export function createVehicleState(): VehicleState {
     roll: 0,
     steeringWheel: 0,
     brake: 0,
+    handbrake: 0,
     accelerator: 0,
     wheels: [wheel(), wheel(), wheel(), wheel()],
     rpm: 0,
@@ -138,6 +156,7 @@ export function createVehicleState(): VehicleState {
     trip: 0,
     blowOff: 0,
     clunk: 0,
+    hit: 0,
     health: 1,
     gear: 0,
     shift: { active: false, from: 0, to: 0, progress: 0, lever: 1, asked: false },
@@ -178,6 +197,10 @@ export function blendVehicleState(out: VehicleState, a: VehicleState, b: Vehicle
     w.steer = lerp(wa.steer, wb.steer, t);
     w.spin = lerp(wa.spin, wb.spin, t);
     w.travel = lerp(wa.travel, wb.travel, t);
+    w.load = lerp(wa.load, wb.load, t);
+    w.slip = lerp(wa.slip, wb.slip, t);
+    w.loose = wb.loose;
+    w.giving = wb.giving;
   }
   return out;
 }

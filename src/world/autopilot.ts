@@ -8,6 +8,8 @@ import type { RoadPath } from './road-path';
 /** Cornering and braking the autopilot plans for, in m/s². */
 const CORNERING = 8.2;
 const BRAKING = 4;
+/** Extra angle the front tires need for each m/s² of cornering, in radians. */
+const SLIP = 0.0034;
 
 /** How far ahead it checks for bends, in meters. */
 const HORIZON = [0, 25, 50, 80, 120, 170, 230, 300, 380];
@@ -42,7 +44,7 @@ export class Autopilot {
     const [dx, dz] = [aim.x - rearX, aim.z - rearZ];
     const left = -dx * cos + dz * sin;
     const curvature = (2 * left) / (dx * dx + dz * dz);
-    const angle = Math.atan(curvature * (car.wheelbase + car.understeer * speed * speed));
+    const angle = Math.atan(curvature * car.wheelbase) + SLIP * curvature * speed * speed;
     out.steer = clamp((-angle * car.steeringRatio) / car.steeringLock, -1, 1);
 
     const over = speed - Math.min(targetSpeed, this.safeSpeed(here));

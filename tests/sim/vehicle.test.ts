@@ -6,7 +6,7 @@ import type { DriverInputs } from '../../src/sim/driver-inputs';
 
 const DT = 0.001;
 const G = 9.80665;
-const inputs = (over: Partial<DriverInputs> = {}): DriverInputs => ({ throttle: 0, brake: 0, steer: 0, clutch: 0, ...over });
+const inputs = (over: Partial<DriverInputs> = {}): DriverInputs => ({ throttle: 0, brake: 0, steer: 0, clutch: 0, handbrake: 0, ...over });
 
 function drive(car: Vehicle, seconds: number, over: Partial<DriverInputs>) {
   const i = inputs(over);
@@ -18,24 +18,27 @@ describe('straight line', () => {
     const car = new Vehicle(coupe);
     drive(car, 2, { throttle: 1 });
     expect(car.state.position.z).toBeLessThan(-6);
-    expect(car.state.position.x).toBeCloseTo(0, 9);
+    // The road is not perfectly even, so it may wander by a hand's width.
+    expect(Math.abs(car.state.position.x)).toBeLessThan(0.1);
   });
 
   test('brakes from 60 mph to a full stop without rolling back', () => {
     const car = new Vehicle(coupe);
     car.reset(0, 0, 0, 60 * MPH);
-    drive(car, 2.5, { brake: 1 });
-    expect(car.state.speed).toBe(0);
+    drive(car, 2.7, { brake: 1 });
+    expect(Math.abs(car.state.speed)).toBeLessThan(0.05);
+    const { z } = car.state.position;
     drive(car, 5, {});
-    expect(car.state.speed).toBe(0);
+    expect(Math.abs(car.state.position.z - z)).toBeLessThan(0.05);
   });
 
-  test('turns each wheel by distance over tire radius', () => {
+  test('rolls its front wheels by distance over tire radius, and the driven ones a little more', () => {
     const car = new Vehicle(coupe);
     drive(car, 3, { throttle: 1 });
-    const distance = -car.state.position.z;
-    expect(car.state.wheels[0].spin).toBeCloseTo(distance / coupe.rollingRadius, 6);
-    expect(car.state.wheels[3].spin).toBeCloseTo(distance / coupe.rollingRadius, 6);
+    const turns = -car.state.position.z / coupe.tireRadiusFront;
+    expect(car.state.wheels[0].spin / turns).toBeCloseTo(1, 2);
+    expect(car.state.wheels[3].spin / turns).toBeGreaterThan(1.02);
+    expect(car.state.wheels[3].spin / turns).toBeLessThan(1.25);
   });
 });
 
@@ -71,25 +74,24 @@ describe('steering', () => {
     // Hold 2 m/s against rolling drag while turning, long enough to pass the opposite side of the circle.
     const xs: number[] = [];
     for (let t = 0; t < 40; t += DT) {
-      car.state.speed = 2;
-      car.step(DT, inputs({ steer: 0.5 }));
+      car.step(DT, inputs({ steer: 0.5, throttle: car.state.speed < 2 ? 0.15 : 0 }));
       xs.push(car.state.position.x);
     }
     const steer = Math.abs(car.state.wheels[0].steer);
     const rearRadius = coupe.wheelbase / Math.tan(steer);
     const middleRadius = Math.hypot(rearRadius, coupe.wheelbase / 2);
     const width = Math.max(...xs) - Math.min(...xs);
-    expect(Math.abs(width - 2 * middleRadius)).toBeLessThan(0.15);
+    expect(Math.abs(width / (2 * middleRadius) - 1)).toBeLessThan(0.05);
   });
 
-  test('never corners harder than the grip cap', () => {
+  test('never corners harder than its tires allow', () => {
     for (const speed of [5, 15, 30, 60, 90]) {
       for (const steer of [-1, -0.3, 0.3, 1]) {
         const car = new Vehicle(coupe);
         car.reset(0, 0, 0, speed);
         for (let i = 0; i < 3000; i++) {
           car.step(DT, inputs({ steer, throttle: 1 }));
-          expect(Math.abs(car.state.accelRight)).toBeLessThanOrEqual(1.1 * G + 1e-9);
+          expect(Math.abs(car.state.accelRight)).toBeLessThan(1.8 * G);
         }
       }
     }
@@ -128,12 +130,13 @@ describe('reverse', () => {
   test('a braking stop pauses before it reverses', () => {
     const car = new Vehicle(coupe);
     car.reset(0, 0, 0, 10);
-    let stoppedFor = 0;
-    for (let t = 0; t < 3 && car.state.speed >= 0; t += DT) {
+    let [stopped, reversing] = [0, 0];
+    for (let t = 0; t < 3 && !reversing; t += DT) {
       car.step(DT, inputs({ brake: 1 }));
-      if (car.state.speed === 0) stoppedFor += DT;
+      if (!stopped && car.state.speed < 0.1) stopped = t;
+      if (car.state.gear === -1) reversing = t;
     }
-    expect(stoppedFor).toBeGreaterThan(0.25);
+    expect(reversing - stopped).toBeGreaterThan(0.3);
   });
 });
 

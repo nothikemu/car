@@ -1,16 +1,34 @@
 import { describe, expect, test } from 'vitest';
 import { coupe } from '../../cars/coupe';
-import { DriverControls, type DriveKeys } from '../../src/input/driver-controls';
+import { createWishes, DriverControls, type Wishes } from '../../src/input/driver-controls';
 import { Vehicle } from '../../src/sim/vehicle';
+import { createVehicleState } from '../../src/sim/vehicle-state';
 
 const G = 9.80665;
-const keys = (over: Partial<DriveKeys> = {}): DriveKeys => ({ forward: false, back: false, left: false, right: false, clutch: false, ...over });
+interface Keys {
+  forward: boolean;
+  back: boolean;
+  left: boolean;
+  right: boolean;
+  clutch: boolean;
+}
+
+const keys = ({ forward, back, left, right, clutch }: Partial<Keys> = {}): Wishes => ({
+  ...createWishes(),
+  throttle: Number(forward ?? false),
+  brake: Number(back ?? false),
+  steer: Number(right ?? false) - Number(left ?? false),
+  clutch: Number(clutch ?? false),
+});
+
+/** A car going straight ahead. */
+const at = (speed: number) => Object.assign(createVehicleState(), { speed });
 
 /** Holds keys for a while at a given frame rate and returns the last inputs. */
-function hold(controls: DriverControls, seconds: number, fps: number, held: DriveKeys, speed = 20) {
+function hold(controls: DriverControls, seconds: number, fps: number, held: Wishes, speed = 20) {
   const frames = Math.round(seconds * fps);
-  let last = controls.update(0, held, speed);
-  for (let i = 0; i < frames; i++) last = controls.update(seconds / frames, held, speed);
+  let last = controls.update(0, held, at(speed));
+  for (let i = 0; i < frames; i++) last = controls.update(seconds / frames, held, at(speed));
   return { ...last };
 }
 
@@ -64,7 +82,7 @@ describe('steering', () => {
     let [wheel, rate, fastestIn, fastestBack, worstJerk, reached] = [0, 0, 0, 0, 0, 0];
     for (let i = 0; i < 480; i++) {
       const left = i < 240;
-      const now = -controls.update(1 / 120, keys({ left }), 2).steer * lock;
+      const now = -controls.update(1 / 120, keys({ left }), at(2)).steer * lock;
       const speed = (now - wheel) * 120;
       worstJerk = Math.max(worstJerk, Math.abs(speed - rate));
       if (left) fastestIn = Math.max(fastestIn, speed);
@@ -90,9 +108,9 @@ describe('steering', () => {
   });
 
   test('a tap gives the same steering at any frame rate', () => {
-    const at = (fps: number) => hold(new DriverControls(coupe), 0.25, fps, keys({ left: true })).steer;
-    const reference = at(1000);
-    for (const fps of [30, 60, 144]) expect(Math.abs(at(fps) / reference - 1)).toBeLessThan(0.01);
+    const tap = (fps: number) => hold(new DriverControls(coupe), 0.25, fps, keys({ left: true })).steer;
+    const reference = tap(1000);
+    for (const fps of [30, 60, 144]) expect(Math.abs(tap(fps) / reference - 1)).toBeLessThan(0.01);
   });
 
   test('reaches full lock at parking speed, forward or back', () => {
@@ -100,15 +118,18 @@ describe('steering', () => {
     expect(hold(new DriverControls(coupe), 2, 60, keys({ right: true }), -1).steer).toBe(1);
   });
 
-  test.each([30, 60, 90])('a held key asks for about 0.9 g at %i m/s', (speed) => {
+  test.each([15, 30, 45])('a held key corners about as hard as the tires can at %i m/s, and no slide comes of it', (speed) => {
     const controls = new DriverControls(coupe);
     const car = new Vehicle(coupe);
     car.reset(0, 0, 0, speed);
-    for (let i = 0; i < 2000; i++) {
-      car.state.speed = speed;
-      car.step(0.001, { throttle: 0, brake: 0, clutch: 0, steer: controls.update(0.001, keys({ left: true }), speed).steer });
+    let [sum, count] = [0, 0];
+    for (let i = 0; i < 4000; i++) {
+      const inputs = controls.update(0.001, { ...keys({ left: true }), throttle: car.state.speed < speed ? 0.5 : 0 }, car.state);
+      car.step(0.001, inputs);
+      if (i > 2000) [sum, count] = [sum + Math.abs(car.state.accelRight) / G, count + 1];
+      expect(Math.abs(Math.atan2(car.state.sideways, car.state.speed))).toBeLessThan(0.14);
     }
-    expect(Math.abs(car.state.accelRight) / G).toBeGreaterThan(0.85);
-    expect(Math.abs(car.state.accelRight) / G).toBeLessThan(0.95);
+    expect(sum / count).toBeGreaterThan(1);
+    expect(sum / count).toBeLessThan(1.35);
   });
 });

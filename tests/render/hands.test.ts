@@ -2,10 +2,11 @@ import { readFileSync } from 'node:fs';
 import { Matrix4, Vector3 } from 'three';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { coupe } from '../../cars/coupe';
-import { DriverControls } from '../../src/input/driver-controls';
+import { createWishes, DriverControls } from '../../src/input/driver-controls';
 import { bendArm, placeBones, type ArmPose } from '../../src/render/cockpit/arm';
 import { rimCenter, unpackHands, type HandsModel } from '../../src/render/cockpit/hands-model';
 import { SteeringHands } from '../../src/render/cockpit/steering-hands';
+import { createVehicleState } from '../../src/sim/vehicle-state';
 
 const DEGREE = Math.PI / 180;
 /** Meters per second, as in a parking lot. */
@@ -72,11 +73,11 @@ describe('hands on the wheel', () => {
   /** A key held to full lock and let go, as the player's own controls turn it. */
   const toLockAndBack = (check: (hands: SteeringHands, wheel: number, rate: number, t: number) => void, side: 'left' | 'right' = 'left') => {
     const [controls, hands] = [new DriverControls(coupe), new SteeringHands(15 * DEGREE)];
-    const keys = { forward: false, back: false, left: false, right: false, clutch: false };
+    const car = Object.assign(createVehicleState(), { speed: CREEPING });
     let last = 0;
     for (let i = 0; i < 120 * 5; i++) {
       const t = i / 120;
-      const wheel = -controls.update(1 / 120, { ...keys, [side]: t < 2 }, CREEPING).steer * coupe.steeringLock;
+      const wheel = -controls.update(1 / 120, { ...createWishes(), steer: t < 2 ? (side === 'left' ? -1 : 1) : 0 }, car).steer * coupe.steeringLock;
       hands.update(1 / 120, wheel, CREEPING, false);
       check(hands, wheel, (wheel - last) * 120, t);
       last = wheel;

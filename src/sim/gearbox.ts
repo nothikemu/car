@@ -37,6 +37,8 @@ export interface Driving {
   clutch: number;
   engineSpeed: number;
   speed: number;
+  /** The car slides, or the handbrake is about to make it: 0 to 1. */
+  sliding: number;
 }
 
 /** What it asks for in return. */
@@ -50,7 +52,7 @@ const RPM = (2 * Math.PI) / 60;
 
 /** Seconds to open the clutch, move between gears, and close the clutch again. */
 const TIMES: Record<ShiftMode, readonly [open: number, across: number, close: number]> = {
-  automatic: [0.07, 0.14, 0.13],
+  automatic: [0.05, 0.1, 0.1],
   paddles: [0.025, 0.045, 0.04],
   manual: [0.07, 0.17, 0.13],
   // The driver's own foot does the rest.
@@ -59,6 +61,9 @@ const TIMES: Record<ShiftMode, readonly [open: number, across: number, close: nu
 /** Seconds a hand takes from the wheel to the lever, and how long it stays there after a shift in case of another. */
 const REACH = 0.17;
 export const HAND_STAYS = 1;
+
+/** Seconds over which the automatic forgets that the driver was in a hurry. */
+const CALM_DOWN = 3;
 
 /** A six-speed gearbox with synchronizers, and the shift logic for each mode. */
 export class Gearbox {
@@ -76,6 +81,9 @@ export class Gearbox {
   private wait = 0;
   private clutchDown = 0;
   private sinceShift = 10;
+  /** How hard the driver was pushing lately, 0 to 1, and for how long the engine has been at its limit. */
+  private hurry = 0;
+  private atLimit = 0;
   private readonly spec: GearboxSpec;
 
   constructor(
@@ -111,7 +119,7 @@ export class Gearbox {
     this.gear = gear;
     Object.assign(this.shift, { active: false, from: gear, to: gear, progress: 0, lever: 1 });
     this.sinceShift = 10;
-    this.refused = this.handsOff = 0;
+    this.refused = this.handsOff = this.hurry = this.atLimit = 0;
   }
 
   /** Asks for a gear. Returns false when it is refused. */
@@ -143,6 +151,8 @@ export class Gearbox {
     this.sinceShift += dt;
     this.clutchDown = driving.clutch > 0.5 ? this.clutchDown + dt : 0;
     this.handsOff = Math.max(0, this.handsOff - dt);
+    this.hurry = Math.max(driving.throttle, this.hurry * Math.exp(-dt / CALM_DOWN));
+    this.atLimit = driving.engineSpeed / RPM > this.redline - 40 ? this.atLimit + dt : 0;
     if (this.mode === 'automatic' && !this.shift.active) this.choose(driving);
     if (!this.shift.active) return { throttle: driving.throttle, clutch: driving.clutch };
     return this.moveLever(dt, driving);
@@ -199,11 +209,15 @@ export class Gearbox {
 
   /** The automatic's judgment: late shifts when the driver is in a hurry, early ones when not. */
   private choose(driving: Driving): void {
-    const { throttle, brake, speed } = driving;
+    const { throttle, brake, speed, sliding } = driving;
     if (this.gear < 1 || this.sinceShift < 0.25) return;
     const rpm = this.rpmIn(this.gear, speed);
 
-    const up = lerp(2200, this.redline - 90, smoothstep(0.05, 0.9, throttle) ** 1.15);
+    if (sliding > 0.5) {
+      this.chooseSliding(driving, rpm);
+      return;
+    }
+    const up = lerp(2200, this.redline - 90, smoothstep(0.05, 0.9, Math.max(throttle, this.hurry * 0.75)) ** 1.15);
     if (this.handsOff > 0 && rpm < this.redline - 90 && rpm > 1100) return;
     if (this.gear < 6 && rpm > up && brake < 0.05) {
       this.select(this.gear + 1, driving, false);
@@ -212,17 +226,31 @@ export class Gearbox {
 
     if (this.gear === 1) return;
     const down = Math.max(lerp(1150, 3300, throttle * throttle), lerp(1150, 3600, brake));
-    if (throttle > 0.85 && this.sinceShift > 0.7) {
-      // Floored: go straight to the lowest gear that still has room to pull.
-      for (let g = 1; g < this.gear; g++) {
-        if (this.rpmIn(g, speed) < this.redline - 1300) {
-          this.select(g, driving, false);
-          return;
-        }
+    if (throttle > 0.85 && this.sinceShift > 0.5) {
+      const best = this.lowestWithRoom(speed);
+      if (best < this.gear) {
+        this.select(best, driving, false);
+        return;
       }
     }
     // First is for pulling away. Dropping into it while still rolling would jolt the car.
     if (this.gear === 2 && speed > 3.2 && throttle < 0.6) return;
     if (rpm < down && this.rpmIn(this.gear - 1, speed) < up - 250) this.select(this.gear - 1, driving, false);
+  }
+
+  /** In a slide it goes to the gear that can keep the rear wheels spinning, once, and then stays out of the way. */
+  private chooseSliding(driving: Driving, rpm: number): void {
+    if (this.atLimit > 0.25 && this.gear < 4) {
+      this.select(this.gear + 1, driving, false);
+      return;
+    }
+    const best = Math.max(this.lowestWithRoom(driving.speed), 2);
+    if (this.gear > best && rpm < 4200) this.select(best, driving, false);
+  }
+
+  /** The lowest gear that still has room to pull. First only counts at walking pace: it has more than the tires can use. */
+  private lowestWithRoom(speed: number): number {
+    for (let g = 1; g < 6; g++) if (this.rpmIn(g, speed) < this.redline - (g === 1 ? 4000 : 1300)) return g;
+    return 6;
   }
 }

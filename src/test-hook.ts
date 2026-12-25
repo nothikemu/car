@@ -3,10 +3,10 @@ import type { ChaseCamera } from './render/chase-camera';
 import type { DriverCamera } from './render/driver-camera';
 import type { Graphics } from './render/renderer';
 import type { GameScene } from './render/scene';
-import type { DriverInputs } from './sim/driver-inputs';
+import { createDriverInputs, type DriverInputs } from './sim/driver-inputs';
 import type { Drive } from './core/drive';
 import { nextFrame } from './core/next-frame';
-import { DriverControls, type DriveKeys } from './input/driver-controls';
+import { DriverControls, createWishes, type Wishes } from './input/driver-controls';
 import { coupe } from '../cars/coupe';
 
 /** Lets automated checks put the car somewhere, run it, and take a picture. Used by tests/visual/capture.mjs. */
@@ -37,9 +37,9 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
       driver.snap();
     },
     /** Runs the car and camera without drawing. Pass inputs, or `auto` for the autopilot. */
-    run(seconds: number, inputs: DriverInputs | 'auto') {
+    run(seconds: number, inputs: Partial<DriverInputs> | 'auto') {
       drive.autopilot = inputs === 'auto' ? { lane: 2, speed: drive.state.speed } : null;
-      const player = inputs === 'auto' ? { throttle: 0, brake: 0, steer: 0, clutch: 0 } : inputs;
+      const player = { ...createDriverInputs(), ...(inputs === 'auto' ? {} : inputs) };
       for (let t = 0; t < seconds; t += 1 / 60) {
         drive.advance(1 / 60, player);
         view.update(1 / 60, drive.state);
@@ -47,12 +47,12 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
         scene.advance(1 / 60, drive.state);
       }
     },
-    /** The same with keys held down, as a player would drive. */
-    play(seconds: number, keys: Partial<DriveKeys>) {
+    /** The same with keys or a stick, as a player would drive. */
+    play(seconds: number, wishes: Partial<Wishes>) {
       drive.autopilot = null;
-      const held = { forward: false, back: false, left: false, right: false, clutch: false, ...keys };
+      const held = { ...createWishes(), ...wishes };
       for (let t = 0; t < seconds - 1e-6; t += 1 / 60) {
-        drive.advance(1 / 60, controls.update(1 / 60, held, drive.state.speed));
+        drive.advance(1 / 60, controls.update(1 / 60, held, drive.state));
         view.update(1 / 60, drive.state);
         driver.update(1 / 60, drive.state, look);
         scene.advance(1 / 60, drive.state);
