@@ -3,6 +3,34 @@
 Approved 2026-12-24. This condenses the project's master build prompt and the decisions made from it.
 Where the two differ, the difference is listed under "Changes to the brief".
 
+## Direction since 2026-12-25
+
+The owner wants a full open-world festival racer of the Forza Horizon and The Crew Motorfest kind. That replaces the
+highway simulator as the goal. What was built so far carries over: the car, its engine, the cockpit and the light.
+
+**The game:** Vesper Island, a volcanic island of about 8 by 7 km that closes its roads for a week of racing. Drive
+anywhere: coast highway, mountain pass, harbor town, forest tracks, beach, airfield. Races, drift zones, speed traps and
+jumps are out in the world. Winning buys cars, and every car drives differently. Afternoon turns into night.
+
+**What one browser page can hold,** compared to those games: the same kind of game at a fraction of the size. One island
+instead of a country, a handful of detailed cars instead of hundreds, tens of megabytes instead of a hundred thousand.
+Nothing is copied from them: the island, cars, names and events are original.
+
+**Handling** stays honest physics, with help switched on by default: it should be easy to drive fast and to hold a drift with
+four keys or a gamepad. Every aid can be switched off for the serious sim of the original brief.
+
+| # | Builds | Done when |
+|---|---|---|
+| 3 The island and real handling | Tires, suspension, differential, aero, brakes, handbrake, aids, surfaces, walls; the island's land, sea, roads, forests, harbor town; map; gamepad; quality that adapts to the machine | You can drive from the beach over the pass to the harbor and want to do it again |
+| 4 Racing | Rivals, traffic, races, drift zones, speed traps, jumps, checkpoints, results, credits, rewind, guidance, saved progress | One more race is hard to resist |
+| 5 Sound | Engine, turbo, pops, tires, wind, surroundings, inside and outside | Eyes closed, you can tell rpm, load, gear and place |
+| 6 Garage | Five more cars of different kinds with their own engines and cockpits, paint, upgrades, tuning | Cars feel distinct and choosing is hard |
+| 7 Sky and weather | Time that passes, rain, wet roads, fog, wind | The same road looks and drives differently each hour |
+| 8 Spectacle | Smoke, skid marks, sparks, dust, motion blur, photo mode, replays, damage, festival | Screenshots get shared |
+| 9 Polish | Settings, rumble, wheels, remapping, optimization | 60 fps on a mid-range PC |
+
+This table replaces the one under "Milestones" from its third row on.
+
 ## Intent
 
 A first-person driving simulator whose cockpit could pass for recorded footage: fast highway runs through
