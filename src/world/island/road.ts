@@ -28,6 +28,8 @@ export interface RoadRecord {
   cut: [Float32Array, Float32Array];
   fill: [Float32Array, Float32Array];
   bridge: Uint8Array;
+  /** Half the width out to the end of a paved square on the left side, where there is one. */
+  square?: Float32Array;
 }
 
 export const STEP = 4;

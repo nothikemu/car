@@ -6,7 +6,7 @@ import type { LandTextures } from '../../render/materials/land';
 import { LAYER } from '../../render/materials/land';
 import { createDirtMaterial, createPavementMaterial, createRunwayMaterial, createShoulderMaterial, createSlabMaterial, PIECE } from '../../render/materials/roads';
 import type { NightLights } from '../../render/night';
-import type { Land } from './land';
+import { isSquare, type Land } from './land';
 import { Ribbons, VERGE, type Strip } from './ribbons';
 import type { Road } from './road';
 
@@ -114,6 +114,7 @@ export class RoadsView {
         }
       }
     }
+    this.addQuay(slabs);
     this.addRails(maps, night);
     this.addBridges(slabs);
   }
@@ -139,6 +140,22 @@ export class RoadsView {
     const right = this.ribbons.build(road, from, to, (half, flat, _l, open) => (open ? [flat, flat, flat, flat] : [half, half + 0.01, half + 0.16, flat + 0.35]), (line, _l, open) => (open || line === 0 ? -0.06 : CURB));
     const left = this.ribbons.build(road, from, to, (half, flat, open) => (open ? [-flat, -flat, -flat, -flat] : [-flat - 0.35, -half - 0.16, -half - 0.01, -half]), (line, open) => (open || line === 3 ? -0.06 : CURB));
     return join([left, right]);
+  }
+
+  /** The paved square along the harbor, with a wall down into the water, and sidewalks in front of the houses. */
+  private addQuay(slabs: Material): void {
+    const ring = this.land.road('Ring Road');
+    const inside = Array.from({ length: ring.count }, (_, k) => k * 4).filter((s) => isSquare(ring, s));
+    const [first, last] = [inside[0]!, inside.at(-1)!];
+    for (let from = first; from < last; from += PIECE) {
+      const to = Math.min(from + PIECE, last);
+      const wide = ring.record.square![Math.round(first / 4)]!;
+      const square = this.ribbons.build(ring, from, to, (half) => [-wide, -wide + 0.6, -wide * 0.5, -half - 0.16, -half - 0.01, -half], (line) => (line === 5 ? -0.06 : line === 0 || line === 1 ? CURB + 0.3 * Number(line === 0) : CURB));
+      const walk = this.ribbons.build(ring, from, to, (half, flat, _l, open) => (open ? [flat, flat, flat, flat] : [half, half + 0.01, half + 0.16, flat + 0.45]), (line, _l, open) => (open || line === 0 ? -0.06 : CURB));
+      this.group.add(toMesh(join([square, walk]), slabs, from));
+      const down = toMesh(this.ribbons.extrude(ring, -1, from, to, [[wide - ring.pointAt(from).flat, CURB + 0.3], [wide - ring.pointAt(from).flat + 0.3, CURB + 0.3], [wide - ring.pointAt(from).flat + 0.3, -9]], 8), slabs);
+      this.group.add(down);
+    }
   }
 
   private addRails(maps: LandTextures, night: NightLights): void {

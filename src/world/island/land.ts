@@ -9,6 +9,8 @@ const REACH = 26;
 const SQUARE = 32;
 /** Height of a curb. */
 const CURB = 0.13;
+/** The quay: from the coast road to the water, along the front of the town. In meters from the middle of the road. */
+const QUAY = 41.5;
 /** Lava rock and cinders begin around here. */
 const BARE = 560;
 
@@ -22,6 +24,11 @@ export interface RoadHit {
   beyond: number;
   bridge: boolean;
   point: RoadPoint;
+}
+
+/** Whether a paved square lies to the left of a road at a distance along it. */
+export function isSquare({ record, count }: Road, s: number): boolean {
+  return record.square !== undefined && record.square[Math.min(Math.round(s / STEP), count - 1)]! === QUAY;
 }
 
 /** The island as something to stand on: its land, cut and filled along the roads, and the roads themselves. */
@@ -38,7 +45,17 @@ export class Land implements Ground {
     this.roads = data.roads.map((record, i) => new Road(record, i));
     this.half = (data.land.n * data.land.cell) / 2;
     this.squares = (2 * this.half) / SQUARE;
+    this.paveQuay();
     this.near = this.listRoads();
+  }
+
+  /** Turns the strip between the coast road and the harbor into one paved square. */
+  private paveQuay(): void {
+    const ring = this.road('Ring Road');
+    const [west, east] = [this.road('West Avenue'), this.road('East Avenue')].map((avenue) => avenue.record.start!.s);
+    const square = ring.record.flat.slice();
+    for (let k = 0; k < ring.count; k++) if (k * STEP > Math.min(west!, east!) - 30 && k * STEP < Math.max(west!, east!) + 30) square[k] = QUAY;
+    ring.record.square = square;
   }
 
   road(name: string): Road {
@@ -52,7 +69,7 @@ export class Land implements Ground {
     for (const { record, index, stretches, count } of this.roads) {
       for (let k = 0; k < stretches; k++) {
         const next = (k + 1) % count;
-        const r = Math.max(record.flat[k]!, record.flat[next]!) + REACH + 1;
+        const r = Math.max(record.flat[k]!, record.flat[next]!, record.square?.[k] ?? 0, record.square?.[next] ?? 0) + REACH + 1;
         const [x0, x1] = [Math.min(record.x[k]!, record.x[next]!) - r, Math.max(record.x[k]!, record.x[next]!) + r];
         const [z0, z1] = [Math.min(record.z[k]!, record.z[next]!) - r, Math.max(record.z[k]!, record.z[next]!) + r];
         for (let j = Math.floor((z0 + this.half) / SQUARE); j <= Math.floor((z1 + this.half) / SQUARE); j++) {
@@ -115,9 +132,10 @@ export class Land implements Ground {
       const t = raw < 0 ? 0 : raw > 1 ? 1 : raw;
       const [dx, dz] = [x - ax - ex * t, z - az - ez * t];
       const far = Math.sqrt(dx * dx + dz * dz);
-      const flat = record.flat[k]! + (record.flat[next]! - record.flat[k]!) * t;
-      if (far > flat + REACH) continue;
       const side = (dz * ex - dx * ez) / Math.sqrt(l2);
+      const wide = side < 0 && record.square ? record.square : record.flat;
+      const flat = wide[k]! + (wide[next]! - wide[k]!) * t;
+      if (far > flat + REACH) continue;
       const edge = side < -flat ? -flat : side > flat ? flat : side;
       const y = record.y[k]! + (record.y[next]! - record.y[k]!) * t + edge * (record.bank[k]! + (record.bank[next]! - record.bank[k]!) * t);
       const d = far > flat ? far - flat : 0;
@@ -153,7 +171,8 @@ export class Land implements Ground {
       const raw = ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez);
       if (raw < -0.6 || raw > 1.6) continue;
       const t = raw < 0 ? 0 : raw > 1 ? 1 : raw;
-      const beyond = Math.hypot(x - ax - ex * t, z - az - ez * t) - lerp(record.flat[k]!, record.flat[next]!, t);
+      const wide = record.square && (z - az) * ex - (x - ax) * ez < 0 ? record.square : record.flat;
+      const beyond = Math.hypot(x - ax - ex * t, z - az - ez * t) - lerp(wide[k]!, wide[next]!, t);
       if (beyond >= reach || !accept(road)) continue;
       const known = found.find((f) => f.road === road);
       if (!known) found.push({ road, beyond, s: (k + t) * STEP });
@@ -189,14 +208,15 @@ export class Land implements Ground {
       const { lateral, point, road } = hit;
       const [sin, cos] = [Math.sin(point.heading), Math.cos(point.heading)];
       const paved = Math.abs(lateral) < point.half;
-      out.height = point.y + lateral * point.bank + (paved || road.kind !== 'street' ? 0 : CURB);
+      const onCurb = !paved && (road.kind === 'street' || (lateral < 0 && isSquare(road, hit.s)));
+      out.height = point.y + lateral * point.bank + (onCurb ? CURB : 0);
       // Ahead is (-sin, -cos) and right is (cos, -sin).
       const [dx, dz] = [-sin * point.grade + cos * point.bank, -cos * point.grade - sin * point.bank];
       const k = 1 / Math.hypot(dx, 1, dz);
       out.nx = -dx * k;
       out.ny = k;
       out.nz = -dz * k;
-      out.surface = this.pavement(road, paved);
+      out.surface = onCurb ? SURFACES.concrete : this.pavement(road, paved);
       return out;
     }
     const e = 0.6;
@@ -215,7 +235,7 @@ export class Land implements Ground {
     if (kind === 'dirt') return SURFACES.dirt;
     if (kind === 'runway') return SURFACES.concrete;
     if (paved) return SURFACES.asphalt;
-    return kind === 'street' ? SURFACES.concrete : SURFACES.gravel;
+    return SURFACES.gravel;
   }
 
   private wild(x: number, z: number, height: number, stretch: number): Surface {

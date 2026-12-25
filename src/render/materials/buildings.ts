@@ -1,8 +1,7 @@
 import { DoubleSide, MeshStandardNodeMaterial, type Node, type Texture } from 'three/webgpu';
-import { abs, attribute, clamp, float, floor, fract, fwidth, max, mix, normalize, positionWorld, select, sin, smoothstep, step, texture, transformNormalToView, uv, varying, vec2, vec3 } from 'three/tsl';
+import { abs, attribute, cameraPosition, clamp, float, floor, fract, fwidth, max, min, mix, normalize, positionWorld, select, sin, smoothstep, step, texture, transformNormalToView, uv, varying, vec2, vec3 } from 'three/tsl';
 import { FLOOR, GROUND_FLOOR, WALL } from '../../world/island/mason';
 import type { NightLights } from '../night';
-import { eyePlace } from './land';
 
 type Float = Node<'float'>;
 type Vec3Node = Node<'vec3'>;
@@ -23,7 +22,8 @@ const facing = () => varying(attribute<'vec3'>('normal', 'vec3'));
 /** Width, height, seed, and what the wall shows. */
 const about = () => varying(attribute<'vec4'>('data', 'vec4'));
 
-const PLASTER = [[0.62, 0.55, 0.42], [0.64, 0.6, 0.52], [0.6, 0.38, 0.26], [0.58, 0.43, 0.2], [0.62, 0.62, 0.58], [0.42, 0.5, 0.52], [0.62, 0.47, 0.36], [0.5, 0.54, 0.42]] as const;
+const PLASTER = [[0.52, 0.45, 0.33], [0.54, 0.5, 0.42], [0.5, 0.29, 0.19], [0.48, 0.34, 0.15], [0.53, 0.52, 0.48], [0.33, 0.4, 0.42], [0.52, 0.37, 0.27], [0.4, 0.43, 0.33]] as const;
+const CLOTHS = [[0.5, 0.08, 0.05], [0.08, 0.2, 0.4], [0.55, 0.42, 0.12], [0.6, 0.56, 0.48], [0.1, 0.3, 0.16], [0.35, 0.16, 0.3]] as const;
 const SHUTTER = [[0.04, 0.13, 0.1], [0.05, 0.12, 0.2], [0.2, 0.09, 0.045], [0.34, 0.33, 0.3], [0.09, 0.2, 0.22]] as const;
 
 /** One of a list of colors. */
@@ -39,10 +39,10 @@ export function createWallMaterial(noise: Texture, night: NightLights): MeshStan
   const [x, y] = [f(uv().x), f(uv().y)];
   const pixel = max(fwidth(uv()), 1e-4);
   const [px, py] = [f(pixel.x), f(pixel.y)];
-  const [wide, tall, seed, shows] = [f(wall.x), f(wall.y), f(wall.z), f(wall.w)];
+  // Rounded, because the hash below would turn the last digits of an interpolated number into noise.
+  const [wide, tall, seed, shows] = [f(wall.x), f(wall.y), f(floor(wall.z.mul(1000).add(0.5)).div(1000)), f(wall.w)];
   const is = (kind: number) => f(select(abs(shows.sub(kind)).lessThan(0.5), 1, 0));
   const [isFront, isShop, isSide, isMetal, isGlass, isChurch] = [is(WALL.front), is(WALL.shop), is(WALL.side), is(WALL.metal), is(WALL.glass), is(WALL.church)];
-  const away = positionWorld.sub(eyePlace).length();
 
   // Which floor and which bay this spot belongs to, and where in them it lies.
   const upstairs = step(GROUND_FLOOR, y);
@@ -57,7 +57,7 @@ export function createWallMaterial(noise: Texture, night: NightLights): MeshStan
   const exists = f(step(level.mul(FLOOR).add(GROUND_FLOOR - 0.5), tall).mul(step(0, y)));
 
   // Upper windows: tall, with a frame, shutters on both sides, and a stone sill.
-  const window = f(max(isFront, max(isShop, isSide.mul(step(own, 0.55)))).mul(exists));
+  const window = f(max(isFront, max(isShop, isSide.mul(step(own, 0.42)))).mul(exists));
   const middle = f(above.sub(1.62));
   const opening = stripe(beside, 0.5, px).mul(stripe(middle, 0.86, py));
   const frame = stripe(beside, 0.58, px).mul(stripe(middle, 0.94, py)).sub(opening);
@@ -106,9 +106,34 @@ export function createWallMaterial(noise: Texture, night: NightLights): MeshStan
   color = v3(mix(color, wood, clamp(slatted.add(door), 0, 1)));
   color = v3(mix(color, choose(SHUTTER, dice(seed, f(float(31)))).mul(1.2), board));
   color = v3(mix(color, vec3(0.03), mullion));
-  // Behind the glass: dusk, and a curtain here and there.
+  // Behind the glass there is a room as deep as it is wide. The line of sight goes on until it meets one of its walls.
+  const out = facing();
+  const along = vec3(out.z.negate(), 0, out.x);
+  const sight = positionWorld.sub(cameraPosition).normalize();
+  const inward = max(sight.dot(out).negate(), 0.05);
+  const [aside, rise] = [f(sight.dot(along).div(inward)), f(sight.y.div(inward))];
+  const [roomTall, roomDeep] = [3, 3.6];
+  // Wall coordinates run along `along` or against it, whichever way the wall was drawn.
+  const way = f(select(fwidth(uv().x.sub(positionWorld.dot(along))).lessThan(fwidth(uv().x.add(positionWorld.dot(along)))), 1, -1));
+  const across = f(aside.mul(way));
+  // A shop is one room behind all of its panes.
+  const [place, half] = [f(mix(beside, x.sub(wide.mul(0.5)), isStore)), f(mix(bay.mul(0.5), wide.mul(0.5), isStore))];
+  const toSide = f(select(across.greaterThan(0), half.sub(place), half.add(place)).div(max(abs(across), 1e-3)));
+  const toFlat = f(select(rise.greaterThan(0), float(roomTall).sub(above), above).div(max(abs(rise), 1e-3)));
+  const far = f(min(min(toSide, toFlat), roomDeep));
+  const hit = vec2(place.add(across.mul(far)), above.add(rise.mul(far)));
+  const onBack = f(step(roomDeep - 0.01, far));
+  const onFloor = f(step(hit.y, 0.03).mul(onBack.oneMinus()));
+  // Shelves with goods along the back of a shop, a picture or a door in a room upstairs.
+  const goods = choose(CLOTHS, dice(f(floor(hit.x.div(0.23)).add(seed.mul(70))), f(floor(hit.y.div(0.48)))));
+  const shelf = step(0.14, fract(hit.y.div(0.48))).mul(step(hit.y, 2.35)).mul(step(0.12, fract(hit.x.div(0.23))));
+  const walls = mix(vec3(0.36, 0.31, 0.23), vec3(0.3, 0.32, 0.3), roll);
+  const back = mix(walls, goods, shelf.mul(isStore));
+  const inside = mix(mix(walls.mul(0.75), back, onBack), vec3(0.17, 0.11, 0.07), onFloor);
+  // Daylight only reaches the front of the room.
+  const daylight = f(float(0.42).div(far.mul(far).mul(0.7).add(1)));
   const curtain = stripe(f(abs(beside).sub(0.42)), 0.17, px).mul(step(0.4, own)).mul(plainWindow);
-  const room = mix(vec3(0.012, 0.015, 0.018), vec3(0.32, 0.3, 0.26), curtain.mul(0.6)).mul(smoothstep(-1.2, 0.9, middle.negate()).mul(0.6).add(0.5));
+  const room = v3(mix(inside.mul(daylight), vec3(0.32, 0.3, 0.26).mul(0.75), curtain));
   color = v3(mix(color, room, glass));
   const seen = color.toVar() as unknown as Vec3Node;
 
@@ -120,16 +145,13 @@ export function createWallMaterial(noise: Texture, night: NightLights): MeshStan
   const recess = clamp(opening.sub(stripe(beside, 0.44, px).mul(stripe(f(middle.add(0.07)), 0.79, py))), 0, 1).mul(plainWindow);
   material.aoNode = recess.mul(0.6).oneMinus().mul(smoothstep(-0.3, 1.2, y).mul(0.25).add(0.75));
   const slats = sin(y.mul((2 * Math.PI) / 0.07)).mul(slatted).mul(smoothstep(0.03, 0.01, py)).mul(0.5);
-  const out = facing();
-  const along = vec3(out.z.negate(), 0, out.x);
   material.normalNode = transformNormalToView(normalize(out.add(vec3(0, slats.add(fine.mul(0.05)), 0)).add(along.mul(ribs.mul(isMetal).mul(0.3).mul(smoothstep(0.16, 0.05, px))))));
 
   // Lights in the evening: about half of the windows, each a little different, and every shop.
   const awake = f(step(0.5, dice(f(own.mul(71)), f(seed.add(0.3)))));
   const lamp = mix(vec3(1, 0.62, 0.28), vec3(1, 0.8, 0.55), roll).mul(own.mul(0.6).add(0.5));
   const lit = f(glass.mul(max(max(awake.mul(window), isStore), isGlass.mul(0.35))).mul(curtain.mul(0.45).oneMinus()));
-  material.emissiveNode = night.shine(v3(seen.mul(glass.oneMinus())), { toCar: 0.12 }).add(lamp.mul(lit).mul(night.on).mul(1.5)).add(v3(vec3(1, 0.78, 0.5)).mul(isStore).mul(glass).mul(0.12));
-  void away;
+  material.emissiveNode = night.shine(v3(seen.mul(glass.oneMinus())), { toCar: 0.12 }).add(lamp.mul(lit).mul(night.on).mul(mix(inside.mul(4.2).add(0.25), vec3(1), isGlass)).mul(1.15)).add(v3(inside.mul(vec3(1, 0.8, 0.55))).mul(isStore).mul(glass).mul(0.55));
   return material;
 }
 

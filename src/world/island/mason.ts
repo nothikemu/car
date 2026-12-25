@@ -196,8 +196,9 @@ export class Mason {
     const base = -1.6;
     this.wall([-half, 0], [half, 0], base, tall, front, [0, -1], own);
     this.wall([-half, deep], [half, deep], base, tall, WALL.side, [0, 1], own);
-    this.wall([-half, 0], [-half, deep], base, tall, WALL.blank, [-1, 0], own);
-    this.wall([half, 0], [half, deep], base, tall, WALL.blank, [1, 0], own);
+    // Where a neighbor stands closer, nobody sees these.
+    this.wall([-half, 0], [-half, deep], base, tall, WALL.side, [-1, 0], own);
+    this.wall([half, 0], [half, deep], base, tall, WALL.side, [1, 0], own);
     if (this.dice() < 0.76) this.roof(-half, half, 0, deep, tall, deep * (0.17 + 0.07 * this.dice()), false);
     else this.flat(-half, half, 0, deep, tall);
     // Stone along the foot and under the eaves.

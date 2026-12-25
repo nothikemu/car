@@ -1,7 +1,7 @@
 import { smoothstep, type Vec3 } from '../../core/math';
 import type { Obstacle } from '../../sim/ground';
 import { readMap, type Place } from './data';
-import type { Land } from './land';
+import { isSquare, type Land } from './land';
 
 /** Kinds of trees, in the order of the pictures that models/trees draws. */
 export const KINDS = ['conifer', 'umbrella', 'oak', 'birch', 'aspen', 'palm', 'cypress', 'bush'] as const;
@@ -165,12 +165,13 @@ class Planter {
       for (let s = from, n = 0; s < to; s += spacing, n++) {
         const p = road.pointAt(s);
         const at = road.offsetAt(s, side * (p.flat + out));
-        const y = this.spot(at.x, at.z, out - 0.6);
+        const y = isSquare(road, s) && side < 0 ? at.y + 0.13 : this.spot(at.x, at.z, out - 0.6);
         if (y !== null && y > 1) this.out.push(at.x, y - 0.1, at.z, size * (0.9 + 0.2 * dice(n, side, 41)), dice(n, side, 42) * Math.PI * 2, dice(n, side, 43), kind);
       }
     };
     const ring = land.road('Ring Road');
-    line('Ring Road', 6, 800, 13, -1, 3.2, PALM, 1);
+    line('Ring Road', 6, 860, 13, -1, 3.2, PALM, 1);
+    line('Ring Road', 60, 740, 17, -1, 24, PALM, 1.05);
     line('Ring Road', ring.length - 300, ring.length - 10, 13, -1, 3.2, PALM, 1);
     for (const side of [1, -1] as const) {
       line('Cape Lane', 30, land.road('Cape Lane').length - 30, 9, side, 2.4, CYPRESS, 1);

@@ -2,12 +2,13 @@ import { Group, type PerspectiveCamera } from 'three/webgpu';
 import type { Vec3 } from '../../core/math';
 import type { Assets } from '../../render/assets';
 import { createLandMaterial, eyePlace, type LandTextures } from '../../render/materials/land';
-import { setEyeShift, windTime } from '../../render/materials/trees';
+import { eyeOnMap, windTime } from '../../render/materials/trees';
 import type { NightLights } from '../../render/night';
 import type { WorldOrigin } from '../../render/world-origin';
 import { originPlace } from '../../render/world-place';
 import { Forest } from './forest';
 import { ForestView } from './forest-view';
+import { GrassView } from './grass-view';
 import { Lamps } from './lamps';
 import { createLampsView } from './lamps-view';
 import type { Land } from './land';
@@ -29,6 +30,7 @@ export class IslandView {
   readonly forest: Forest;
   private readonly trees: ForestView;
   private readonly town: TownView;
+  readonly grass: GrassView;
 
   constructor(
     readonly land: Land,
@@ -44,7 +46,8 @@ export class IslandView {
     this.forest = new Forest(land);
     this.trees = new ForestView(this.forest, assets.trees, { color: assets.treeColor, cards: assets.treeCards, normals: assets.treeNormals, noise: assets.noise }, night);
     this.town = new TownView(land, assets.noise, night);
-    this.group.add(this.patches.group, this.roads.group, this.trees.group, this.town.group, createLampsView(this.lamps, night));
+    this.grass = new GrassView(land, maps, night);
+    this.group.add(this.patches.group, this.roads.group, this.trees.group, this.town.group, this.grass.mesh, createLampsView(this.lamps, night));
   }
 
   /** Moves everything that depends on where the camera is. Its position is in world meters. */
@@ -53,7 +56,8 @@ export class IslandView {
     eyePlace.value.set(eye.x - origin.x, eye.y, eye.z - origin.z);
     this.sea.update(eye.x - origin.x, eye.z - origin.z, dt);
     this.patches.update(eye, BUDGET);
-    setEyeShift(origin.x, origin.z);
+    eyeOnMap.value.set(eye.x, eye.y, eye.z);
+    this.grass.update(eye);
     windTime.value += dt;
     camera.updateMatrixWorld();
     this.trees.update(eye, camera, { x: -origin.x, z: -origin.z });
@@ -64,5 +68,6 @@ export class IslandView {
   settle(eye: Vec3): void {
     for (let i = 0; i < 40 && this.patches.update(eye, Infinity) > 0; i++);
     this.patches.update(eye, 0);
+    this.grass.update(eye, true);
   }
 }

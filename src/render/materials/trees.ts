@@ -1,7 +1,6 @@
 import { Color, DoubleSide, MeshStandardNodeMaterial, Vector3, type DataArrayTexture, type Node, type Texture } from 'three/webgpu';
 import { attribute, cameraPosition, cos, cross, dot, float, floor, fract, int, interleavedGradientNoise, max, mix, normalize, positionGeometry, positionWorld, pow, screenCoordinate, sin, smoothstep, texture, transformNormalToView, uniform, uv, varying, vec2, vec3 } from 'three/tsl';
 import type { NightLights } from '../night';
-import { eyePlace } from './land';
 
 type Float = Node<'float'>;
 type Vec2 = Node<'vec2'>;
@@ -34,6 +33,15 @@ const cutOut = (material: MeshStandardNodeMaterial) => {
   material.alphaTest = 0.32;
 };
 
+/**
+ * Tips a normal toward the viewer. Leaves are thin, so seen from behind they are lit like the side they show, and a crown
+ * has no hard shiny rim.
+ */
+function towardViewer(normal: Vec3Node): Vec3Node {
+  const view = cameraPosition.sub(positionWorld).normalize();
+  return normalize(normal.add(view.mul(max(dot(normal, view).negate(), 0).add(0.35)))) as unknown as Vec3Node;
+}
+
 /** Leaves with the sun behind them glow. */
 function shineThrough(color: Vec3Node, open: Float): Vec3Node {
   const view = positionWorld.sub(cameraPosition).normalize();
@@ -58,7 +66,7 @@ export function createTreeMaterial(maps: TreeTextures, night: NightLights, level
   const bend = vec3(gust.mul(0.16).add(0.08), 0, gust.mul(0.09)).add(vec3(flutter, flutter.mul(0.7), flutter)).mul(extra.z);
   material.positionNode = turned(positionGeometry as unknown as Vec3Node).add(bend).mul(place.w).add(place.xyz);
 
-  const away = varying(place.xyz.sub(eyePlaceInWorld()).length());
+  const away = varying(place.xyz.sub(eyeOnMap).length());
   const [near, middle] = [treeLimits.near, treeLimits.middle];
   const nearly = smoothstep(near.sub(5), near.add(3), away);
   const share = level === 0 ? nearly.oneMinus() : nearly.mul(smoothstep(middle, middle.sub(16), away));
@@ -72,15 +80,14 @@ export function createTreeMaterial(maps: TreeTextures, night: NightLights, level
   // Bark has no gaps, whatever its picture says.
   material.opacityNode = mix(float(1), picture.a, leaf).mul(sift(share as unknown as Float));
   material.aoNode = open;
-  material.normalNode = transformNormalToView(normalize(varying(turned(attribute<'vec3'>('normal', 'vec3') as unknown as Vec3Node))));
+  const out = normalize(varying(turned(attribute<'vec3'>('normal', 'vec3') as unknown as Vec3Node))) as unknown as Vec3Node;
+  material.normalNode = transformNormalToView(mix(out, towardViewer(out), leaf));
   material.emissiveNode = night.shine(color, { toCar: 0.35 }).add(shineThrough(color, open as unknown as Float).mul(leaf));
   return material;
 }
 
-/** `place` attributes are in world meters inside a group that the scene shifts. So the eye has to go there too. */
-const eyeShift = uniform(new Vector3());
-const eyePlaceInWorld = () => eyePlace.add(eyeShift);
-export const setEyeShift = (x: number, z: number) => void eyeShift.value.set(x, 0, z);
+/** Where the camera is in world meters, as `place` attributes are. */
+export const eyeOnMap = uniform(new Vector3());
 
 /**
  * Trees in the distance, as pictures that turn toward the viewer: of the sixteen views around each tree, the two nearest
@@ -92,7 +99,7 @@ export function createTreeCardMaterial(maps: TreeTextures, night: NightLights, k
   const look = attribute<'vec4'>('look', 'vec4');
   const half = attribute<'float'>('extent', 'float');
   const middle = place.xyz.add(vec3(0, look.w.mul(place.w), 0));
-  const toEye = middle.sub(eyePlaceInWorld()).negate();
+  const toEye = middle.sub(eyeOnMap).negate();
   const away = toEye.length();
   const way = (forShadow ? sunThrough.toward : toEye.div(max(away, 0.001))) as unknown as Vec3Node;
 
@@ -132,7 +139,7 @@ export function createTreeCardMaterial(maps: TreeTextures, night: NightLights, k
   const color = picture.rgb.mul(dye(varying(look.y) as unknown as Float)).toVar() as unknown as Vec3Node;
   material.colorNode = color;
   material.opacityNode = solid.min(1).mul(sift(varying(share) as unknown as Float));
-  material.normalNode = transformNormalToView(normal);
+  material.normalNode = transformNormalToView(towardViewer(normal as unknown as Vec3Node));
   material.emissiveNode = night.shine(color, { toCar: 0.2 }).add(shineThrough(color, float(0.62) as unknown as Float));
   return material;
 }
