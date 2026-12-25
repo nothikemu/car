@@ -8,6 +8,7 @@ import type { WorldOrigin } from '../../render/world-origin';
 import { originPlace } from '../../render/world-place';
 import { Forest } from './forest';
 import { ForestView } from './forest-view';
+import { BEDS } from './grass';
 import { GrassView } from './grass-view';
 import { Lamps } from './lamps';
 import { createLampsView } from './lamps-view';
@@ -30,7 +31,7 @@ export class IslandView {
   readonly forest: Forest;
   private readonly trees: ForestView;
   private readonly town: TownView;
-  readonly grass: GrassView;
+  readonly grass: GrassView[];
 
   constructor(
     readonly land: Land,
@@ -46,8 +47,8 @@ export class IslandView {
     this.forest = new Forest(land);
     this.trees = new ForestView(this.forest, assets.trees, { color: assets.treeColor, cards: assets.treeCards, normals: assets.treeNormals, noise: assets.noise }, night);
     this.town = new TownView(land, assets.noise, night);
-    this.grass = new GrassView(land, maps, night);
-    this.group.add(this.patches.group, this.roads.group, this.trees.group, this.town.group, this.grass.mesh, createLampsView(this.lamps, night));
+    this.grass = BEDS.map((beds) => new GrassView(land, beds, maps, night));
+    this.group.add(this.patches.group, this.roads.group, this.trees.group, this.town.group, ...this.grass.map(({ mesh }) => mesh), createLampsView(this.lamps, night));
   }
 
   /** Moves everything that depends on where the camera is. Its position is in world meters. */
@@ -57,7 +58,7 @@ export class IslandView {
     this.sea.update(eye.x - origin.x, eye.z - origin.z, dt);
     this.patches.update(eye, BUDGET);
     eyeOnMap.value.set(eye.x, eye.y, eye.z);
-    this.grass.update(eye);
+    for (const grass of this.grass) grass.update(eye);
     windTime.value += dt;
     camera.updateMatrixWorld();
     this.trees.update(eye, camera, { x: -origin.x, z: -origin.z });
@@ -66,8 +67,7 @@ export class IslandView {
 
   /** Makes everything around a camera at once, however long it takes. For loading and for jumps. */
   settle(eye: Vec3): void {
-    for (let i = 0; i < 40 && this.patches.update(eye, Infinity) > 0; i++);
-    this.patches.update(eye, 0);
-    this.grass.update(eye, true);
+    while (this.patches.update(eye, Infinity) > 0);
+    for (const grass of this.grass) grass.update(eye, true);
   }
 }

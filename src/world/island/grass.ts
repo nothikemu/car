@@ -5,20 +5,33 @@ import type { Land } from './land';
 /** Low plants, in the order of the colors in the shader. */
 export const PLANT = { green: 0, dry: 1, wheat: 2, lavender: 3, fern: 4, vine: 5, flower: 6 } as const;
 
-/** Grass is planted in squares of this size, in meters, with at most this many tufts in each. */
-export const BED = 10;
-export const TUFTS = 96;
+/** Grass is planted in square beds around the camera. */
+export interface Beds {
+  /** Side of a bed in meters, and the most tufts in it. */
+  size: number;
+  tufts: number;
+  /** Beds on each side of the camera's own. */
+  reach: number;
+  /** How big a tuft is compared to a normal one. */
+  scale: number;
+}
+
+/** Thick grass right by the car, and coarser tufts farther out. */
+export const BEDS: readonly Beds[] = [
+  { size: 3.6, tufts: 118, reach: 5, scale: 0.85 },
+  { size: 10, tufts: 96, reach: 6, scale: 1.35 },
+];
 /** Numbers per tuft: x, height, z, size, then sine and cosine of its turn, kind, and a dice roll from 0 to 1. */
 export const STRIDE = 8;
 
 /** Fills one square with tufts, wherever something low grows. Returns how many there are. */
-export function plantBed(land: Land, i: number, j: number, out: Float32Array, start: number): number {
-  const [x0, z0] = [i * BED, j * BED];
+export function plantBed(land: Land, { size: bed, tufts, scale }: Beds, i: number, j: number, out: Float32Array, start: number): number {
+  const [x0, z0] = [i * bed, j * bed];
   const { n, cell, bytes } = land.data.fields;
   let count = 0;
-  for (let k = 0; k < TUFTS; k++) {
+  for (let k = 0; k < tufts; k++) {
     const roll = (seed: number) => dice(i * 131 + k, j * 137 + k * 7, seed);
-    let [x, z] = [x0 + roll(1) * BED, z0 + roll(2) * BED];
+    let [x, z] = [x0 + roll(1) * bed, z0 + roll(2) * bed];
     const field = bytes[(Math.floor(z / cell) + n / 2) * n + Math.floor(x / cell) + n / 2] ?? 0;
     const crop = field & 7;
     if (crop === 1 || crop === 5) {
@@ -44,10 +57,10 @@ export function plantBed(land: Land, i: number, j: number, out: Float32Array, st
     let size = 0.75 + 0.6 * roll(5);
     if (crop === 1) [kind, size] = [PLANT.vine, 0.95 + 0.3 * roll(5)];
     else if (crop === 2) [kind, size] = [PLANT.wheat, 1.5 + 0.35 * roll(5)];
-    else if (crop === 4) [kind, size] = [PLANT.green, 0.5 + 0.25 * roll(5)];
+    else if (crop === 4) [kind, size] = [PLANT.green, 0.6 + 0.35 * roll(5)];
     else if (crop === 5) [kind, size] = [PLANT.lavender, 1.05 + 0.3 * roll(5)];
     else if (woods > 0.42) {
-      if (chance > 0.42) continue;
+      if (chance > 0.42 + 0.5 * smoothstep(6, 1, clear)) continue;
       kind = PLANT.fern;
       size = 0.9 + 0.9 * roll(5);
     } else if (y > 520) {
@@ -59,7 +72,7 @@ export function plantBed(land: Land, i: number, j: number, out: Float32Array, st
       if (chance < 0.02 + 0.05 * lush) kind = PLANT.flower;
     }
     // Mown beside the road, longer farther out.
-    size *= 0.42 + 0.58 * smoothstep(0.3, 5, clear);
+    size *= (0.55 + 0.45 * smoothstep(0.3, 5, clear)) * scale;
     const turn = roll(7) * Math.PI * 2;
     out.set([x, y - 0.03, z, size, Math.sin(turn), Math.cos(turn), kind, roll(8)], start + count * STRIDE);
     count++;

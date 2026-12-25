@@ -4,15 +4,13 @@ import type { Vec3 } from '../../core/math';
 import type { LandTextures } from '../../render/materials/land';
 import { eyeOnMap, sunThrough, windTime } from '../../render/materials/trees';
 import type { NightLights } from '../../render/night';
-import { BED, plantBed, STRIDE, TUFTS } from './grass';
+import { plantBed, STRIDE, type Beds } from './grass';
 import type { Land } from './land';
 
 type Vec3Node = Node<'vec3'>;
 
-/** Squares of grass on each side of the camera's own, and milliseconds per frame for planting new ones. */
-const REACH = 6;
-const ACROSS = REACH * 2 + 1;
-const BUDGET = 1.2;
+/** Milliseconds per frame for planting new beds. */
+const BUDGET = 0.8;
 const BLADES = 8;
 
 /** Grass around the camera, planted while driving. */
@@ -21,20 +19,24 @@ export class GrassView {
   /** Share of the tufts that are drawn, for slower machines. */
   readonly density = uniform(1);
   private readonly buffer: InstancedInterleavedBuffer;
-  /** Which square of the map lies in each slot. */
-  private readonly slots: string[] = new Array(ACROSS * ACROSS).fill('');
+  /** Which bed lies in each slot. */
+  private readonly slots: string[];
+  private readonly across: number;
 
   constructor(
     private readonly land: Land,
+    private readonly beds: Beds,
     maps: LandTextures,
     night: NightLights,
   ) {
-    this.buffer = new InstancedInterleavedBuffer(new Float32Array(ACROSS * ACROSS * TUFTS * STRIDE), STRIDE, 1);
+    this.across = beds.reach * 2 + 1;
+    this.slots = new Array(this.across ** 2).fill('');
+    this.buffer = new InstancedInterleavedBuffer(new Float32Array(this.across ** 2 * beds.tufts * STRIDE), STRIDE, 1);
     this.buffer.setUsage(DynamicDrawUsage);
     const geometry = tuft();
     geometry.setAttribute('place', new InterleavedBufferAttribute(this.buffer, 4, 0));
     geometry.setAttribute('look', new InterleavedBufferAttribute(this.buffer, 4, 4));
-    geometry.instanceCount = ACROSS * ACROSS * TUFTS;
+    geometry.instanceCount = this.across ** 2 * beds.tufts;
     this.mesh = new Mesh(geometry, this.createMaterial(maps, night));
     this.mesh.name = 'grass';
     this.mesh.frustumCulled = false;
@@ -43,26 +45,28 @@ export class GrassView {
 
   /** Plants what came into reach. `all` ignores the time that takes. */
   update(eye: Vec3, all = false): void {
-    const [ci, cj] = [Math.floor(eye.x / BED), Math.floor(eye.z / BED)];
+    const { across } = this;
+    const { size, tufts, reach } = this.beds;
+    const [ci, cj] = [Math.floor(eye.x / size), Math.floor(eye.z / size)];
     const started = performance.now();
     this.buffer.clearUpdateRanges();
     // From the middle outward, so that the nearest grass comes first.
-    for (let ring = 0; ring <= REACH; ring++) {
+    for (let ring = 0; ring <= reach; ring++) {
       for (let j = cj - ring; j <= cj + ring; j++) {
         for (let i = ci - ring; i <= ci + ring; i++) {
           if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== ring) continue;
           // Each square always goes into the same slot, and pushes out the one that left on the other side.
-          const slot = (((j % ACROSS) + ACROSS) % ACROSS) * ACROSS + (((i % ACROSS) + ACROSS) % ACROSS);
+          const slot = (((j % across) + across) % across) * across + (((i % across) + across) % across);
           const key = `${i}/${j}`;
           if (this.slots[slot] === key) continue;
           if (!all && performance.now() - started > BUDGET) return;
           this.slots[slot] = key;
-          const start = slot * TUFTS * STRIDE;
+          const start = slot * tufts * STRIDE;
           const array = this.buffer.array as Float32Array;
-          const count = plantBed(this.land, i, j, array, start);
+          const count = plantBed(this.land, this.beds, i, j, array, start);
           // Empty places keep a size of zero.
-          for (let k = count; k < TUFTS; k++) array[start + k * STRIDE + 3] = 0;
-          this.buffer.addUpdateRange(start, TUFTS * STRIDE);
+          for (let k = count; k < tufts; k++) array[start + k * STRIDE + 3] = 0;
+          this.buffer.addUpdateRange(start, tufts * STRIDE);
           this.buffer.needsUpdate = true;
         }
       }
@@ -84,7 +88,7 @@ export class GrassView {
     const turned = vec3(p.x.mul(look.y).add(p.z.mul(look.x)), p.y, p.z.mul(look.y).sub(p.x.mul(look.x)));
     // Thinner with distance: each tuft gives up at a distance of its own.
     const away = vec2(place.x.sub(eyeOnMap.x), place.z.sub(eyeOnMap.z)).length();
-    const limit = float(REACH * BED - 2).mul(look.w.mul(0.75).add(0.25).mul(this.density).min(1));
+    const limit = float(this.beds.reach * this.beds.size - 1).mul(look.w.mul(0.7).add(0.3).mul(this.density).min(1));
     const size = place.w.mul(smoothstep(limit, limit.mul(0.82), away));
     const gust = sin(windTime.mul(1.7).add(place.x.mul(0.21)).add(place.z.mul(0.16))).mul(0.6).add(sin(windTime.mul(3.9).add(place.x.mul(0.9)).add(blade.y)).mul(0.4));
     const lean = vec3(gust.add(0.5).mul(0.11), 0, gust.mul(0.05)).mul(blade.x.mul(blade.x));

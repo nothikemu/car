@@ -55,6 +55,8 @@ export function createLandMaterial(maps: LandTextures, night: NightLights, { pat
   const cover = texture(maps.cover, world);
   const far = smoothstep(90, 260, positionWorld.sub(eyePlace).length());
   const own = varying(attribute<'vec4'>('normal', 'vec4').xyz, 'landNormal');
+  // Nothing falls from trees where there are none: beside a road grass takes over from the forest floor.
+  const byRoad = varying(attribute<'vec4'>('normal', 'vec4').w, 'byRoad').mul(far.oneMinus());
   const lean = texture(maps.lean, world).rg.mul(2).sub(1);
   const mapped = vec3(lean.x, max(lean.dot(lean).oneMinus(), 0.02).sqrt(), lean.y);
   const base = normalize(mix(own, mapped, far)).toVar();
@@ -85,7 +87,7 @@ export function createLandMaterial(maps: LandTextures, night: NightLights, { pat
     rest.subAssign(shore);
     const bare = rest.mul(smoothstep(500, 600, height.add(broad.mul(90)).add(middle.mul(70)))).toVar();
     rest.subAssign(bare);
-    const wooded = rest.mul(smoothstep(0.3, 0.62, cover.r.add(small.mul(0.35)))).mul(farmed.oneMinus()).toVar();
+    const wooded = rest.mul(smoothstep(0.3, 0.62, cover.r.add(small.mul(0.35)))).mul(farmed.oneMinus()).mul(smoothstep(0.35, 0.95, byRoad.add(small.mul(0.5))).oneMinus()).toVar();
     rest.subAssign(wooded);
     const wet = clamp(cover.g.add(middle.mul(0.5)).add(small.mul(0.55)).add(broad.mul(0.35)), 0, 1);
     // Vines and lavender stand in rows on bare earth, and plowed land is nothing but earth.

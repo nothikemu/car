@@ -66,7 +66,10 @@ export class LandView {
     return [low[k]! - 3, high[k]! + 3];
   };
 
-  /** Shows the right patches for a camera, and makes missing ones for up to `budget` milliseconds. Returns how many are left. */
+  /**
+   * Shows the right patches for a camera, and makes missing ones for up to `budget` milliseconds. Returns how many were
+   * missing. Making them can bring up finer ones that are missing in turn.
+   */
   update(camera: Vec3, budget: number): number {
     this.frame++;
     const missing: Wanted[] = [];
@@ -91,7 +94,7 @@ export class LandView {
       made++;
     }
     if (made > 0) this.forget();
-    return missing.length - made;
+    return missing.length;
   }
 
   private away({ level, x, z }: Wanted, camera: Vec3): number {
