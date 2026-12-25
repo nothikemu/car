@@ -13,6 +13,8 @@ const SCRAPE = 0.22;
 const SKIN_SPRING = 240_000;
 const SKIN_DAMPING = 14_000;
 const SKIN_GRIP = 0.45;
+/** The most one point can push, in newtons. A crash dents things. It never throws the car into the sky. */
+const SKIN_MOST = 60_000;
 /** Speed into something, in m/s, that counts as a hit of full strength. */
 const HARD = 14;
 
@@ -46,6 +48,8 @@ export class Crash {
   reset(): void {
     this.hit = 0;
     this.near.length = 0;
+    // What lay under the car before is not what lies under it now.
+    for (const point of this.points) point.close = false;
   }
 
   step(dt: number, count: number): void {
@@ -80,7 +84,7 @@ export class Crash {
       if (deep <= 0) continue;
       const v = body.speedAt(scratch.v, p);
       const into = -(v.x * nx + v.y * ny + v.z * nz);
-      const press = Math.max(SKIN_SPRING * deep + SKIN_DAMPING * into, 0);
+      const press = clamp(SKIN_SPRING * deep + SKIN_DAMPING * into, 0, SKIN_MOST);
       const [sx, sy, sz] = [v.x + into * nx, v.y + into * ny, v.z + into * nz];
       const drag = (press * SKIN_GRIP) / Math.max(Math.hypot(sx, sy, sz), 0.5);
       body.push(p, nx * press - sx * drag, ny * press - sy * drag, nz * press - sz * drag);

@@ -16,6 +16,9 @@ const STOP_SPRING = 420_000;
 const STOP_DAMPING = 9000;
 /** Seconds over which the speed of a wheel's movement is measured. */
 const TRAVEL_LAG = 0.004;
+/** Where the ground rises like a wall, a wheel gives way this far past its stop and presses no harder than this, in newtons. */
+const PAST_STOP = 0.09;
+const HARDEST = 55_000;
 
 /** One wheel: where it hangs, what it stands on, and how it turns. */
 export interface Wheel {
@@ -160,13 +163,13 @@ export class Chassis {
         foot.z = p.z;
         wheel.surface = foot.surface;
       }
-      if ((this.count + i) % BUMPS_EVERY === 0) foot.bump = bumpAt(p.x, p.z) * foot.surface.rough;
+      if ((this.count + i) % BUMPS_EVERY === 0 || this.count === 0) foot.bump = bumpAt(p.x, p.z) * foot.surface.rough;
 
       const { nx, ny, nz } = foot;
       const height = (p.x - foot.x) * nx + (p.y - foot.height) * ny + (p.z - foot.z) * nz - foot.bump;
       const lean = Math.max(up.x * nx + up.y * ny + up.z * nz, 0.2);
       const reach = (wheel.radius - height) / lean;
-      const travel = Math.max(reach, -wheel.springs.down);
+      const travel = clamp(reach, -wheel.springs.down, wheel.springs.up + PAST_STOP);
       wheel.moving += ((travel - wheel.travel) / dt - wheel.moving) * (1 - Math.exp(-dt / TRAVEL_LAG));
       wheel.travel = travel;
       wheel.load = reach < -wheel.springs.down ? 0 : 1;
@@ -188,7 +191,7 @@ export class Chassis {
       let push = rest + springs.spring * travel + (moving > 0 ? springs.bump : springs.rebound) * clamp(moving, -4, 4);
       push += springs.antiRoll * (travel - other.travel);
       if (travel > springs.up) push += STOP_SPRING * (travel - springs.up) + STOP_DAMPING * Math.max(moving, 0);
-      wheel.load = Math.max(push, 0);
+      wheel.load = clamp(push, 0, HARDEST);
     }
   }
 

@@ -68,6 +68,22 @@ describe('Drive', () => {
     expect(away()).toBeLessThan(0.05);
   });
 
+  test('a jump from high ground to low ground leaves the car standing on its wheels', () => {
+    const drive = new Drive(land, coupe);
+    const heights = [['Crater Road', 4000], ['Ring Road', 640], ['Vesper Pass', 3000], ['Lighthouse Road', 200], ['Crater Road', 2000], ['Valley Highway', 300]] as const;
+    for (const [name, s] of heights) {
+      const road = land.road(name);
+      drive.place(road, s, 1.5, 8);
+      for (let i = 0; i < 12; i++) {
+        drive.advance(1 / 60, idle);
+        const { x, y, z } = drive.state.position;
+        const p = road.pointAt(road.project(x, z).s);
+        expect(Math.abs(y - p.y)).toBeLessThan(0.3);
+        expect(drive.state.hit).toBe(0);
+      }
+    }
+  });
+
   test('returns a car that left the road to the nearest one, stopped, in its lane and facing the way it was going', () => {
     const drive = new Drive(land, coupe);
     const lost = ring.offsetAt(6200, 60);
