@@ -1,14 +1,18 @@
 # Driving sim
 
-A first-person driving simulator for the browser, built toward one goal: a cockpit that could pass for recorded footage.
-It is made in milestones. Done so far:
+A driving game for the browser, on its way to an open-world festival racer: one island, free to roam, seen from a cockpit
+that could pass for recorded footage. It is made in milestones. Done so far:
 
-- **The foundation**: a 13.7 km highway loop, a fixed 1,000 Hz physics loop, sky, land and shadows.
+- **The island**: a volcano, cliffs, beaches and forests, 63 km of coast road, highway, mountain passes and dirt tracks, a
+  harbor town, farms and an airfield. Still open here: a map with places to start from, road signs, and settings for
+  driving help and picture detail.
+- **The handling**: tires, suspension, differential, brakes with ABS, handbrake, traction and stability control, loose
+  surfaces, and rails, trees and houses to hit. It drifts on four keys.
 - **The powertrain**: a twin-turbo V8 with real lag, a clutch that can stall it, six gears and four ways to shift.
 - **The cockpit**, ahead of schedule: a full cabin seen from the driver's eyes, with hands, working gauges, mirrors and
   screens, by day and by night.
 
-Tires, suspension, sound and traffic come next. The full plan is in
+Races, traffic and sound come next. The full plan is in
 [the design](docs/superpowers/specs/2026-12-24-driving-sim-design.md), and each finished milestone has a report in
 [docs/milestones](docs/milestones).
 
@@ -27,12 +31,13 @@ npm run dev
 Then open the address it prints, usually http://localhost:5173. Any current Chrome, Edge, Firefox or Safari works. It uses
 WebGPU where the browser has it and WebGL2 otherwise.
 
-Four keys drive the car, or the arrow keys:
+Five keys drive the car, or the arrow keys and Space. A gamepad works as soon as you press a button on it:
 
 | Key | Does |
 |---|---|
 | W, S | Go, brake; hold S at a stop to reverse |
 | A, D | Steer |
+| Space | Handbrake |
 | Drag with the mouse | Look around, all the way to the back |
 | Esc | Menu: time of day, view, gearbox, seat, readout, back to the road, benchmark |
 

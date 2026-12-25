@@ -34,16 +34,20 @@
 
 ## Where this stands
 
-- [x] Handling on a test ground, with tests (`src/sim/{chassis,tire,crash,rigid-body,ground,vehicle}.ts`, `src/input`)
-- [x] The island's land and roads as data (`models/island`, a Rust program, writes `models/island.bin`)
-- [ ] Land and sea drawn, and driven on (`src/world/island`, `src/render/materials/{land,roads}.ts`): first pictures look right.
-      Open: wheels are missing from the car, coarse land pokes through roads after a jump, sand reaches too far inland
-- [x] Roads, junctions, rails
-- [ ] Signs
-- [ ] Forests, grass, rocks (leaf and bark pictures: npm `@dgreenheck/ez-tree` 1.1.0, MIT and CC0)
-- [ ] Harbor town, airfield, lighthouse (lots are planned in `island.bin`, nothing draws them yet)
-- [ ] Map, start, menu, gamepad (the gamepad works, the rest is untouched)
-- [ ] Night, lamps, quality steps (lamps are placed, not checked at night)
-- [ ] Films, all tests, docs, private page
+Stopped here on the owner's word on 2026-12-25. What exists was put on the private page.
 
-Three tests fail for now: rolling over, a full lap without a hit, stopping at a road's end.
+- [x] Handling, with tests
+- [x] The island's land and roads as data (`models/island`)
+- [x] Land and sea drawn, and driven on (`src/world/island`, `src/render/materials/{land,roads}.ts`)
+- [x] Roads, junctions, rails
+- [x] Forests, grass, crops (`models/trees`, `src/world/island/{forest,grass}*.ts`)
+- [x] Harbor town, farms, airfield, lighthouse, wind turbines (`src/world/island/{mason,town-view}.ts`)
+- [x] Gamepad, night, lamps, detail that adapts to the machine (`src/render/picture-scale.ts`)
+- [ ] Map with places to start from. `src/world/island/spots.ts` has the places, nothing offers them yet
+- [ ] Settings for driving help (`Vehicle.aids`, `DriverControls.helping`) and picture detail
+- [ ] A speedometer for the view from outside, and road names while driving
+- [ ] Signs beside the road
+- [ ] `tests/visual/play.mjs` and `film.mjs` still expect the old highway
+- [ ] A milestone report
+
+All 296 unit tests pass. Never seen on a real graphics card.

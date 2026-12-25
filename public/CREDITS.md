@@ -9,7 +9,12 @@
 | `textures/cockpit/*` | Original, computed by `models/cockpit_textures.py` and `models/cockpit/hands.py` | Part of this project |
 | Dials, symbols, labels and screens | Original, drawn by the game in `src/render/cockpit` | Part of this project |
 | `textures/undercar_ao.png` | Original, baked by `models/coupe.py` | Part of this project |
-| `textures/asphalt_*`, `textures/ground_*`, `textures/noise.webp` | Original, computed by `models/textures.py` | Part of this project |
+| `textures/asphalt_*`, `textures/noise.webp`, `textures/water.webp` | Original, computed by `models/textures.py` | Part of this project |
+| `textures/land_*` | Original, computed by `models/land_textures.py` | Part of this project |
+| The island: land, roads, town plan and fields | Original, computed by `models/island` | Part of this project |
+| Buildings, lamps, rails, grass and sea | Original, built by the game in `src/world/island` | Part of this project |
+| Tree models and `textures/tree_*` | Grown by `models/trees` with the leaf photographs of [ez-tree](https://github.com/dgreenheck/ez-tree) | MIT, copyright 2024 Daniel Greenheck |
+| Bark on the trees | `bark_brown_02` from [Poly Haven](https://polyhaven.com/a/bark_brown_02), and birch and pine bark from TextureCan ([221](https://www.texturecan.com/details/221/), [588](https://www.texturecan.com/details/588/)), as shipped with ez-tree. The palm's is original | CC0 |
 
 Software and fonts shipped in the build:
 

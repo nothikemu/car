@@ -62,7 +62,12 @@ async function start(): Promise<void> {
   const gpuTimer = new GPUTimer(renderer);
 
   const picture = new PictureScale();
-  const fit = () => scene.resize(canvas.clientWidth, canvas.clientHeight, benchmark.running ? 1 : picture.value);
+  let detail = picture.detail;
+  const fit = () => {
+    scene.resize(canvas.clientWidth, canvas.clientHeight, benchmark.running ? 1 : picture.value);
+    const wanted = benchmark.running ? 'high' : picture.detail;
+    if (wanted !== detail) scene.setDetail((detail = wanted));
+  };
   new ResizeObserver(fit).observe(canvas);
   fit();
 

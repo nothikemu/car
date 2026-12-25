@@ -23,7 +23,7 @@ export class StartSign {
 
   /** Everything has loaded. `roadLength` is in meters. */
   ready(roadLength: number): void {
-    byId('distance').textContent = `${(roadLength / MILE).toFixed(1)} mi`;
+    byId('distance').textContent = `${(roadLength / MILE).toFixed(1)} mi of road`;
     this.drive.textContent = 'Start driving';
     this.drive.disabled = this.measure.disabled = false;
     // A page embedded in another one may not take the focus before it has been clicked.

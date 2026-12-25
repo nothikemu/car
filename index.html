@@ -5,7 +5,7 @@
     <title>Driving sim</title>
     <meta
       name="claude:search"
-      content="A driving simulator in the browser, seen from the driver's seat of a V8 sports coupe on a four-lane highway loop, by day or by night. Drive with W, A, S, D or the arrow keys, look around with the mouse, find everything else in one menu, or run the built-in benchmark, which drives itself and reports the frame rate."
+      content="A driving game in the browser: a V8 sports coupe on Vesper Island, with a coast road, mountain passes, a harbor town, forests and dirt tracks, by day or by night, from the driver's seat or from behind. Drive with W, A, S, D or a gamepad, pull the handbrake with Space, find everything else in one menu, or run the built-in benchmark, which drives itself and reports the frame rate."
     />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#0a3d31" />
@@ -22,14 +22,16 @@
     <p id="progress" role="status" hidden></p>
 
     <section id="start" class="sign guide" aria-labelledby="start-title">
-      <h1 id="start-title">Open highway <span id="distance"></span></h1>
+      <h1 id="start-title">Vesper Island <span id="distance"></span></h1>
       <ul class="keys">
         <li><kbd>W</kbd><kbd>S</kbd><span>Go, brake</span></li>
         <li><kbd>A</kbd><kbd>D</kbd><span>Steer</span></li>
+        <li><kbd>Space</kbd><span>Handbrake</span></li>
+        <li><kbd>C</kbd><span>Outside</span></li>
         <li><kbd>Drag</kbd><span>Look around</span></li>
         <li><kbd>Esc</kbd><span>Menu</span></li>
       </ul>
-      <p class="keyboard">That is all you need. Hold S at a stop to reverse.</p>
+      <p class="keyboard">Hold S at a stop to reverse. R puts you back on the road. A gamepad works too.</p>
       <p class="touch">Driving needs a keyboard. The benchmark drives itself.</p>
       <div class="actions">
         <button id="drive" class="main keyboard" disabled>Loading</button>

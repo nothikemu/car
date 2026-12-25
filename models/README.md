@@ -69,3 +69,21 @@ knob with a solver, and finishes the sleeves: cuffs, seams, thread, and which bo
 the shape of the wheel or the knob, run it again. `--preview some/folder` renders the result.
 
 Everything else about the driver is in `models/cockpit/driver.py` and part of the cockpit's build.
+
+## The island
+
+```bash
+cd models/island && cargo run --release -- .. /tmp/island
+```
+
+This makes `models/island.bin`: land worn by simulated rain, roads found by a path finder and cut into the land, the plan of
+the town, fields and woods. It also draws `land.png` and `cover.png` into the folder at the end, and keeps the land and each
+found road there, so a second run takes seconds. Leave the folder out for a clean run of about two minutes.
+
+```bash
+python models/land_textures.py
+```
+
+## The trees
+
+`models/trees/make.mjs` grows them in a headless browser. Its first lines say how to run it.
