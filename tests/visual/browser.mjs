@@ -45,7 +45,10 @@ export async function openGame({ backend = 'webgl', width, height }) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.stack ?? String(e)));
   page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(m.text());
+    if (m.type() !== 'error') return;
+    // The first one right away: whatever comes after may never finish.
+    if (errors.length === 0) console.error(m.text().slice(0, 1500));
+    errors.push(m.text());
   });
 
   return {

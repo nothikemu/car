@@ -57,7 +57,8 @@ const BRIGHTEST_SURFACE = 9;
 /** Average color of the land, reflected by the underside of the car. */
 const LAND = new Color().setRGB(0.12, 0.105, 0.07);
 
-const UNUSED_LAYER = 2;
+/** Things on this layer throw shadows but are never seen themselves. */
+export const SHADOW_LAYER = 2;
 
 /** The dials shared by the visible sky, the reflected one and the haze, so the three always agree. */
 type SkySettings = Pick<
@@ -131,7 +132,7 @@ function createSun(direction: Vector3): { sun: DirectionalLight; shadows: SunSha
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   // The cabin has a shadow map of its own and must not weigh on these. three.js ignores a camera set to layer 0 alone.
-  sun.shadow.camera.layers.enable(UNUSED_LAYER);
+  sun.shadow.camera.layers.enable(SHADOW_LAYER);
   const shadows = new SunShadows(sun);
   sun.shadow.shadowNode = shadows;
   return { sun, shadows };

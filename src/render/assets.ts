@@ -4,6 +4,7 @@ import type { CockpitTextures } from './cockpit/materials';
 import { unpackHands, type HandsModel } from './cockpit/hands-model';
 import { unpackCockpit, type CockpitModel } from './cockpit/model';
 import { unpackIsland, type IslandData } from '../world/island/data';
+import { unpackTrees, type TreeModels } from '../world/island/trees-model';
 
 export interface Assets {
   asphaltColor: Texture;
@@ -13,6 +14,11 @@ export interface Assets {
   landShape: DataArrayTexture;
   water: Texture;
   island: IslandData;
+  /** Leaves and bark in layers, pictures of whole trees for the distance, and which way their leaves face. */
+  treeColor: DataArrayTexture;
+  treeCards: Texture;
+  treeNormals: Texture;
+  trees: TreeModels;
   noise: Texture;
   undercarOcclusion: Texture;
   coupe: Group;
@@ -50,6 +56,11 @@ async function loadHands(): Promise<HandsModel> {
 async function loadIsland(): Promise<IslandData> {
   const { default: address } = await import('../../models/island.bin?inline');
   return unpackIsland(decode(address));
+}
+
+async function loadTrees(): Promise<TreeModels> {
+  const { default: address } = await import('../../models/trees.bin?inline');
+  return unpackTrees(decode(address));
 }
 
 /** Square pictures on top of each other in one file, as layers of one texture. */
@@ -92,21 +103,35 @@ export async function loadAssets(maxAnisotropy: number, onProgress: (share: numb
     return texture;
   };
 
+  // Pictures with see-through parts, whose hidden colors must stay as they are.
+  const picture = async (file: string, isColor: boolean) => {
+    const texture = new Texture(await exact.loadAsync(`${import.meta.env.BASE_URL}textures/${file}`));
+    texture.flipY = false;
+    texture.colorSpace = isColor ? SRGBColorSpace : NoColorSpace;
+    texture.anisotropy = 2;
+    texture.needsUpdate = true;
+    return texture;
+  };
+
   let arrived = 0;
-  const total = 21;
+  const total = 25;
   const count = <T>(part: Promise<T>): Promise<T> =>
     part.then((value) => {
       onProgress(++arrived / total);
       return value;
     });
 
-  const [asphaltColor, asphaltDetail, landColor, landShape, water, island, noise, undercarOcclusion, coupe, cockpit, hands, ...grains] = await Promise.all([
+  const [asphaltColor, asphaltDetail, landColor, landShape, water, island, treeColor, treeCards, treeNormals, trees, noise, undercarOcclusion, coupe, cockpit, hands, ...grains] = await Promise.all([
     count(surface('asphalt_color.webp', true)),
     count(surface('asphalt_detail.webp', false)),
     count(loadLayers('land_color.webp', true, maxAnisotropy)),
     count(loadLayers('land_shape.webp', false, maxAnisotropy)),
     count(surface('water.webp', false)),
     count(loadIsland()),
+    count(loadLayers('tree_color.webp', true, 4)),
+    count(picture('tree_cards.webp', true)),
+    count(picture('tree_normals.webp', false)),
+    count(loadTrees()),
     // Soft patterns gain nothing from sharp filtering at a distance.
     count(surface('noise.webp', false, 2)),
     count(surface('undercar_ao.png', false, 1)),
@@ -116,5 +141,5 @@ export async function loadAssets(maxAnisotropy: number, onProgress: (share: numb
     ...COCKPIT_GRAINS.map((name) => count(packed(name))),
   ]);
   const cockpitTextures = Object.fromEntries(COCKPIT_GRAINS.map((name, i) => [name, grains[i]])) as unknown as CockpitTextures;
-  return { asphaltColor, asphaltDetail, landColor, landShape, water, island, noise, undercarOcclusion, coupe, cockpit, hands, cockpitTextures };
+  return { asphaltColor, asphaltDetail, landColor, landShape, water, island, treeColor, treeCards, treeNormals, trees, noise, undercarOcclusion, coupe, cockpit, hands, cockpitTextures };
 }

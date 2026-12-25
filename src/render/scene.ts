@@ -15,6 +15,7 @@ import { CABIN_LAYER } from './cockpit/light';
 import { DriverCamera } from './driver-camera';
 import { develop, exposeForNight } from './film';
 import { mapUv } from './materials/land';
+import { sunThrough } from './materials/trees';
 import { LAMPS, LAMPS_REACH, LAMP_COLOR, NightLights } from './night';
 import { resizePicture, type Graphics } from './renderer';
 import { WorldOrigin } from './world-origin';
@@ -76,6 +77,7 @@ export class GameScene {
     const seen = pass(this.scene, this.camera, { samples: 4 }).getTextureNode('output');
     const spill = bloom(seen, GLARE, GLARE_SPREAD, this.glareFrom as never);
     this.pipeline.outputNode = develop(vec4(seen.rgb.add(spill.rgb), 1));
+    this.setNight(false);
   }
 
   /** Where the driver's eyes rest, in the car's frame. */
@@ -97,6 +99,9 @@ export class GameScene {
     this.isNight = night;
     this.night.on.value = night ? 1 : 0;
     this.sky.setNight(night);
+    const { sun } = this.sky;
+    sunThrough.toward.value.copy(sun.position).normalize();
+    sunThrough.light.value.copy(sun.color).multiplyScalar(night ? 0 : sun.intensity);
     const sky = night ? this.sky.nightEnvironment : this.sky.environment;
     this.environment.value = sky;
     this.cockpit.setNight(night, sky);
@@ -152,7 +157,7 @@ export class GameScene {
     this.sky.mesh.position.copy(camera.position);
     this.sky.nightDome.position.copy(camera.position);
     const { x: ex, y: ey, z: ez } = camera.position;
-    this.island.update({ x: ex + origin.x, y: ey, z: ez + origin.z }, origin, this.passed);
+    this.island.update({ x: ex + origin.x, y: ey, z: ez + origin.z }, origin, this.passed, camera);
     this.passed = 0;
 
     const { renderer } = this.graphics;
@@ -168,7 +173,8 @@ export class GameScene {
     if (!this.isNight) {
       this.toSun.copy(sun.position).normalize();
       const { sun: reaches, span } = this.maps;
-      this.sunlight.copy(sun.color).multiplyScalar(sun.intensity * sunAt(reaches, span, position.x, position.z));
+      const past = sunAt(reaches, span, position.x, position.z) * this.island.forest.lightAt({ ...position, y: position.y + 1 }, TO_SUN);
+      this.sunlight.copy(sun.color).multiplyScalar(sun.intensity * past);
       return;
     }
     const { toward, strength } = passingLight(this.island.lamps.around(position.x, position.z, 2, 200), position.x, position.y + 1, position.z);
