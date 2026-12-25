@@ -14,6 +14,7 @@ import type { Land } from './land';
 import { LandView } from './land-view';
 import { RoadsView } from './roads-view';
 import { SeaView } from './sea-view';
+import { TownView } from './town-view';
 
 /** Milliseconds per frame that new patches of land may take. */
 const BUDGET = 3;
@@ -27,6 +28,7 @@ export class IslandView {
   readonly roads: RoadsView;
   readonly forest: Forest;
   private readonly trees: ForestView;
+  private readonly town: TownView;
 
   constructor(
     readonly land: Land,
@@ -41,7 +43,8 @@ export class IslandView {
     this.sea = new SeaView(assets.water, maps, night);
     this.forest = new Forest(land);
     this.trees = new ForestView(this.forest, assets.trees, { color: assets.treeColor, cards: assets.treeCards, normals: assets.treeNormals, noise: assets.noise }, night);
-    this.group.add(this.patches.group, this.roads.group, this.trees.group, createLampsView(this.lamps, night));
+    this.town = new TownView(land, assets.noise, night);
+    this.group.add(this.patches.group, this.roads.group, this.trees.group, this.town.group, createLampsView(this.lamps, night));
   }
 
   /** Moves everything that depends on where the camera is. Its position is in world meters. */
@@ -54,6 +57,7 @@ export class IslandView {
     windTime.value += dt;
     camera.updateMatrixWorld();
     this.trees.update(eye, camera, { x: -origin.x, z: -origin.z });
+    this.town.update(eye, dt);
   }
 
   /** Makes everything around a camera at once, however long it takes. For loading and for jumps. */

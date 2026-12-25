@@ -23,7 +23,7 @@ export const sunThrough = { toward: uniform(new Vector3(0, 1, 0)), light: unifor
 export const windTime = uniform(0);
 
 /** Fresh green, dull green and a touch of yellow. */
-const dye = (tint: Float) => mix(vec3(0.82, 0.86, 0.78), vec3(1.2, 1.1, 0.92), tint) as unknown as Vec3Node;
+const dye = (tint: Float) => mix(vec3(0.6, 0.7, 0.6), vec3(0.95, 0.94, 0.7), tint) as unknown as Vec3Node;
 
 /** Lets a share of the pixels through, in a pattern too fine to see. For one form fading into another. */
 const sift = (share: Float) => share.add(interleavedGradientNoise(screenCoordinate.xy).sub(0.5).mul(0.5).mul(smoothstep(0, 0.2, share)).mul(smoothstep(1, 0.8, share))) as unknown as Float;
@@ -37,7 +37,7 @@ const cutOut = (material: MeshStandardNodeMaterial) => {
 /** Leaves with the sun behind them glow. */
 function shineThrough(color: Vec3Node, open: Float): Vec3Node {
   const view = positionWorld.sub(cameraPosition).normalize();
-  const toward = pow(max(dot(view, sunThrough.toward), 0), 4).mul(0.55).add(0.1);
+  const toward = pow(max(dot(view, sunThrough.toward), 0), 4).mul(0.42).add(0.05);
   return color.mul(vec3(1.15, 1.25, 0.6)).mul(sunThrough.light).mul(toward).mul(open.mul(open)).div(Math.PI) as unknown as Vec3Node;
 }
 
