@@ -141,10 +141,11 @@ export class Land implements Ground {
   nearestRoad(x: number, z: number, reach = REACH, accept: (road: Road) => boolean = () => true): RoadHit | null {
     const list = this.listAt(x, z);
     if (!list) return null;
-    let [best, road, stretch, along] = [reach, -1, 0, 0];
+    // The best stretch of each road. Hardly ever more than three.
+    const found: { road: Road; beyond: number; s: number }[] = [];
     for (let m = 0; m < list.length; m += 2) {
-      const candidate = this.roads[list[m]!]!;
-      const { record, count } = candidate;
+      const road = this.roads[list[m]!]!;
+      const { record, count } = road;
       const k = list[m + 1]!;
       const next = k + 1 === count ? 0 : k + 1;
       const [ax, az] = [record.x[k]!, record.z[k]!];
@@ -152,22 +153,34 @@ export class Land implements Ground {
       const raw = ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez);
       if (raw < -0.6 || raw > 1.6) continue;
       const t = raw < 0 ? 0 : raw > 1 ? 1 : raw;
-      const far = Math.hypot(x - ax - ex * t, z - az - ez * t) - lerp(record.flat[k]!, record.flat[next]!, t);
-      if (far < best && accept(candidate)) [best, road, stretch, along] = [far, list[m]!, k, t];
+      const beyond = Math.hypot(x - ax - ex * t, z - az - ez * t) - lerp(record.flat[k]!, record.flat[next]!, t);
+      if (beyond >= reach || !accept(road)) continue;
+      const known = found.find((f) => f.road === road);
+      if (!known) found.push({ road, beyond, s: (k + t) * STEP });
+      else if (beyond < known.beyond) [known.beyond, known.s] = [beyond, (k + t) * STEP];
     }
-    if (road < 0) return null;
-    const found = this.roads[road]!;
+    if (found.length === 0) return null;
+    let best = found.reduce((a, b) => (b.beyond < a.beyond ? b : a));
+    // The end of a road lies inside the one it joins. There the other one's surface counts.
+    for (let i = 0; i < 2; i++) {
+      const { start, end } = best.road.record;
+      const main = [start, end].flatMap((joint) => (joint && joint.side !== 0 ? found.filter((f) => f.road.index === joint.road && f.beyond < 0) : []))[0];
+      if (!main) break;
+      best = main;
+    }
+
+    const { road } = best;
     const point = createRoadPoint();
     // From the straight line between two points to the curve through them.
-    let s = (stretch + along) * STEP;
+    let { s } = best;
     for (let i = 0; i < 2; i++) {
-      found.pointAt(s, point);
-      s = found.wrap(s - (x - point.x) * Math.sin(point.heading) - (z - point.z) * Math.cos(point.heading));
+      road.pointAt(s, point);
+      s = road.wrap(s - (x - point.x) * Math.sin(point.heading) - (z - point.z) * Math.cos(point.heading));
     }
-    found.pointAt(s, point);
+    road.pointAt(s, point);
     const lateral = (x - point.x) * Math.cos(point.heading) - (z - point.z) * Math.sin(point.heading);
     const over = Math.hypot(x - point.x, z - point.z);
-    return { road: found, s, lateral, beyond: over - point.flat, bridge: found.record.bridge[Math.min(Math.round(s / STEP), found.count - 1)] === 1, point };
+    return { road, s, lateral, beyond: over - point.flat, bridge: road.record.bridge[Math.min(Math.round(s / STEP), road.count - 1)] === 1, point };
   }
 
   at(x: number, z: number, near: number, out: GroundPoint): GroundPoint {
@@ -208,7 +221,7 @@ export class Land implements Ground {
   private wild(x: number, z: number, height: number, stretch: number): Surface {
     if (height < -0.12) return SURFACES.water;
     if (stretch > 1.32) return SURFACES.rock;
-    if (height < 2.4) return SURFACES.sand;
+    if (height < 2) return SURFACES.sand;
     if (height > BARE) return SURFACES.dirt;
     const { n, cell, bytes } = this.data.fields;
     const crop = (bytes[(Math.floor(z / cell) + n / 2) * n + Math.floor(x / cell) + n / 2] ?? 0) & 7;

@@ -120,6 +120,8 @@ export function chooseTiles(
   ready: (tile: Wanted) => boolean = () => true,
   missing: Wanted[] = [],
 ): Wanted[] {
+  /** Patches are asked for this much sooner than they are needed. */
+  const early = 1.22;
   const out: Wanted[] = [];
   const visit = (level: number, x: number, z: number) => {
     if (level > 0) {
@@ -130,12 +132,12 @@ export function chooseTiles(
         Math.max(low - camera.y, 0, camera.y - high),
         Math.max(z - camera.z, 0, camera.z - z - size),
       );
-      if (away < rangeOf(level - 1)) {
+      if (away < rangeOf(level - 1) * early) {
         const step = size / 2;
         const parts = ([[0, 0], [step, 0], [0, step], [step, step]] as const).map(([a, b]) => ({ level: level - 1, x: x + a, z: z + b }));
         const absent = parts.filter((part) => !ready(part));
         missing.push(...absent);
-        if (absent.length === 0) {
+        if (absent.length === 0 && away < rangeOf(level - 1)) {
           for (const part of parts) visit(part.level, part.x, part.z);
           return;
         }

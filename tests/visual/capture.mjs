@@ -13,8 +13,8 @@ import { openGame, out } from './browser.mjs';
 
 /**
  * Where to put the car (road, meters or share of the road, meters right of its middle, m/s, way), what to run before the
- * picture, for how long, where to sit and look, time of day, and what the hands do. A seat given as three numbers is a
- * camera in the car's frame: meters right, up and back, looking the way `look` says.
+ * picture, for how long, where to sit and look, time of day, and what the hands do. A seat given as six numbers is a camera
+ * of its own: meters right, up and back from the car, and the spot it looks at in the same way.
  */
 const AUTO = 'auto';
 const SHOTS = {
@@ -46,6 +46,9 @@ const SHOTS = {
   bridge: [['Lighthouse Road', 60, 1.4, 14], AUTO, 1.5],
   lighthouse: [['Lighthouse Road', 0.85, 1.4, 12], AUTO, 1],
   drift: [['Runway', 0.5, 4, 24], { throttle: 1, steer: 0.5, handbrake: 0 }, 1.2],
+  wheels: [['Ring Road', 640, 1.85, 0], null, 0, [3.2, 0.9, 3.2, 0, 0.4, 0]],
+  // From high above.
+  island: [['Ring Road', 640, 1.85, 0], null, 0, [900, 900, 3600, 0, 200, -1200]],
 };
 
 /** A shot by its name, or one described in the same way as JSON. */
@@ -85,6 +88,16 @@ try {
         // Caught halfway through a shift, with the hand on the lever.
         drivingSim.vehicle.requestShift(1);
         drivingSim.run(0.33, inputs);
+      }
+      drivingSim.scene.arrive(drivingSim.state);
+      if (Array.isArray(seat)) {
+        const { position: p, orientation: q } = drivingSim.state;
+        const heading = Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.x * q.x + q.y * q.y));
+        const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+        const at = ([right, up, back]) => ({ x: p.x + cos * right + sin * back, y: p.y + up, z: p.z - sin * right + cos * back });
+        Object.assign(drivingSim.view.position, at(seat.slice(0, 3)));
+        Object.assign(drivingSim.view.target, at(seat.slice(3)));
+        drivingSim.scene.island.settle(drivingSim.view.position);
       }
       const { width, height, rows, drawCalls, triangles } = await drivingSim.snapshot();
       const canvas = Object.assign(document.createElement('canvas'), { width, height });

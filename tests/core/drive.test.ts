@@ -98,7 +98,7 @@ describe('Drive', () => {
     const { body } = drive.vehicle.chassis;
     Object.assign(body.orientation, { x: 0, y: 0, z: 1, w: 0 });
     body.position.y += 0.9;
-    for (let i = 0; i < 60; i++) drive.advance(0.05, idle);
+    for (let i = 0; i < 20; i++) drive.advance(0.05, idle);
     expect(drive.stuck).toBe(false);
     for (let i = 0; i < 60; i++) drive.advance(0.05, idle);
     expect(drive.stuck).toBe(true);

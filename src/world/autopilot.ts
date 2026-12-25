@@ -48,8 +48,9 @@ export class Autopilot {
     out.steer = clamp((-angle * car.steeringRatio) / car.steeringLock, -1, 1);
 
     const over = speed - Math.min(targetSpeed, this.safeSpeed(road, here));
-    out.throttle = clamp(0.25 - over * 0.4, 0, 1);
-    out.brake = clamp((over - 0.7) * 0.18, 0, 1);
+    const done = !road.record.closed && road.length - here < 13;
+    out.throttle = done ? 0 : clamp(0.25 - over * 0.4, 0, 1);
+    out.brake = done ? 0.6 : clamp((over - 0.7) * 0.18, 0, 1);
     out.handbrake = out.clutch = 0;
     return out;
   }

@@ -81,7 +81,7 @@ export function createLandMaterial(maps: LandTextures, night: NightLights, { pat
     const steep = base.y.oneMinus();
     const rock = smoothstep(0.24, 0.36, steep.add(small.mul(0.1)).add(middle.mul(0.1))).toVar();
     const rest = rock.oneMinus().toVar();
-    const shore = rest.mul(smoothstep(3.6, 2.3, height.add(middle.mul(2.4)).add(small.mul(1.2)))).toVar();
+    const shore = rest.mul(smoothstep(2.5, 1.7, height.add(middle.mul(1.5)).add(small.mul(0.9)))).toVar();
     rest.subAssign(shore);
     const bare = rest.mul(smoothstep(500, 600, height.add(broad.mul(90)).add(middle.mul(70)))).toVar();
     rest.subAssign(bare);
@@ -139,7 +139,7 @@ export function createLandMaterial(maps: LandTextures, night: NightLights, { pat
   // Stones and tufts stick out of the layer that takes over from them.
   const share = smoothstep(-0.12, 0.12, picked.x.sub(picked.z).add(one.height.sub(two.height).mul(0.45))).toVar();
   const rocky = mix(two.isRock, one.isRock, share);
-  const sandy = smoothstep(4.2, 2.6, height);
+  const sandy = smoothstep(3.1, 2.1, height);
 
   // Crops give their fields a color of their own, and rows run through them.
   const inRow = smoothstep(0.45, 0.6, rows(2.4));
