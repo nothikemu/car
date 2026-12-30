@@ -1,0 +1,143 @@
+import { CanvasTexture, FrontSide, MeshPhysicalNodeMaterial, SRGBColorSpace, Vector4, type Node } from 'three/webgpu';
+import { abs, attribute, clamp, float, floor, max, mix, mod, normalWorldGeometry, normalize, positionGeometry, positionWorld, cameraPosition, select, smoothstep, step, texture, transformNormalToView, uniformArray, varying, vec2, vec3 } from 'three/tsl';
+import type { NightLights } from '../night';
+
+type Vec4 = readonly [number, number, number, number];
+interface Look {
+  /** Color and metalness, then roughness, lacquer, and how much headlight comes straight back. */
+  color: Vec4;
+  surface: Vec4;
+}
+
+/** How each material of models/fleet.py looks. Paint gets its color from the car. */
+const LOOKS: Record<string, Look> = {
+  paint: { color: [0, 0, 0, 0.35], surface: [0.36, 1, 0, 0] },
+  glass: { color: [0.006, 0.007, 0.008, 0], surface: [0.05, 1, 0, 0] },
+  trim: { color: [0.012, 0.012, 0.013, 0], surface: [0.72, 0, 0, 0] },
+  tire: { color: [0.017, 0.017, 0.018, 0], surface: [0.88, 0, 0, 0] },
+  rim: { color: [0.2, 0.203, 0.21, 0.85], surface: [0.36, 0.4, 0, 0] },
+  brake: { color: [0.42, 0.41, 0.4, 0.9], surface: [0.38, 0, 0, 0] },
+  caliper: { color: [0.3, 0.03, 0.012, 0], surface: [0.4, 0.6, 0, 0] },
+  headlight: { color: [0.62, 0.66, 0.7, 0], surface: [0.1, 1, 0.6, 0] },
+  taillight: { color: [0.32, 0.008, 0.006, 0], surface: [0.2, 1, 3, 0] },
+  exhaust: { color: [0.27, 0.24, 0.22, 1], surface: [0.3, 0, 0, 0] },
+  plate: { color: [0.55, 0.55, 0.53, 0], surface: [0.4, 0, 6, 0] },
+  indicator: { color: [0.42, 0.13, 0.01, 0], surface: [0.2, 1, 2, 0] },
+  cargo: { color: [0.55, 0.55, 0.53, 0], surface: [0.5, 0, 0.2, 0] },
+  chrome: { color: [0.5, 0.5, 0.51, 1], surface: [0.24, 0, 0, 0] },
+  floor: { color: [0.011, 0.011, 0.011, 0], surface: [0.9, 0, 0, 0] },
+};
+
+/** Lamps: how bright with the lights on, and what braking adds. Headlights are meant to be seen from the front. */
+const HEADLIGHT = 34;
+const RUNNING = 1.1;
+const TAILLIGHT = 1.2;
+const BRAKELIGHT = 5.5;
+const BLINKER = 5;
+
+/** Where a race number sits on a coupe: a disc on each door and one on the roof, in meters. */
+const DOOR = { z: 0.02, y: 0.585, radius: 0.235 };
+const ROOF = { z: 0.42, radius: 0.27 };
+
+/**
+ * One material for every car that is not the player's. Each car brings its place as three rows of a matrix, its paint, a
+ * second color with a race number, and what its lamps do.
+ */
+export function createFleetMaterial(kinds: readonly string[], night: NightLights): MeshPhysicalNodeMaterial {
+  const [row0, row1, row2] = ['row0', 'row1', 'row2'].map((name) => attribute<'vec4'>(name, 'vec4')) as unknown as [Node<'vec4'>, Node<'vec4'>, Node<'vec4'>];
+  const paint = varying(attribute<'vec4'>('paint', 'vec4'));
+  const livery = varying(attribute<'vec4'>('livery', 'vec4'));
+  const signal = varying(attribute<'vec4'>('signal', 'vec4'));
+  const extra = varying(attribute<'vec2'>('look', 'vec2'));
+  const own = varying(positionGeometry);
+  const face = varying(attribute<'vec3'>('normal', 'vec3'));
+
+  const material = new MeshPhysicalNodeMaterial();
+  material.name = 'fleet';
+  const at = positionGeometry;
+  material.positionNode = vec3(row0.xyz.dot(at).add(row0.w), row1.xyz.dot(at).add(row1.w), row2.xyz.dot(at).add(row2.w));
+  const n = attribute<'vec3'>('normal', 'vec3');
+  const turned = varying(vec3(row0.xyz.dot(n), row1.xyz.dot(n), row2.xyz.dot(n)));
+  const normal = normalize(turned);
+  material.normalNode = transformNormalToView(normal);
+  // The lacquer has normals of its own, and would take the ones from before the car was turned.
+  material.clearcoatNormalNode = transformNormalToView(normal);
+
+  const kind = floor(extra.y.add(0.5)).toInt();
+  const sky = extra.x;
+  const table = (pick: (look: Look) => Vec4) => uniformArray<'vec4'>(kinds.map((name) => new Vector4(...pick(LOOKS[name]!))), 'vec4').element(kind) as unknown as Node<'vec4'>;
+  const color = table((look) => look.color).toVar();
+  const surface = table((look) => look.surface).toVar();
+  const is = (name: string) => kind.equal(kinds.indexOf(name));
+
+  // Paint, two stripes along the middle, and the number in a white disc.
+  const racing = step(0.5, livery.w);
+  const side = abs(own.x);
+  const stripes = smoothstep(0.055, 0.06, side).mul(smoothstep(0.255, 0.25, side)).mul(smoothstep(0.25, 0.4, max(face.y, abs(face.z).mul(0.8)))).mul(racing);
+  const painted = mix(paint.rgb, livery.rgb, stripes);
+  const onDoor = vec2(select(own.x.greaterThan(0), own.z.sub(DOOR.z).negate(), own.z.sub(DOOR.z)), own.y.sub(DOOR.y)).div(DOOR.radius);
+  const onRoof = vec2(own.x, own.z.sub(ROOF.z).negate()).div(ROOF.radius);
+  const above = step(1.1, own.y);
+  const spot = mix(onDoor, onRoof, above);
+  const facing = mix(step(0.75, abs(face.x)), step(0.75, face.y), above);
+  const { disc, ink } = raceNumber(spot, livery.w);
+  const number = mix(vec3(0.62), vec3(0.012), ink);
+  const body = mix(painted, number, disc.mul(facing).mul(racing));
+  const base = select(is('paint'), body, color.rgb).toVar();
+  const metal = select(is('paint'), paint.w.mul(disc.mul(facing).mul(racing).oneMinus()), color.w);
+
+  material.colorNode = base;
+  material.metalnessNode = metal;
+  material.roughnessNode = surface.x;
+  material.clearcoatNode = surface.y;
+  material.clearcoatRoughnessNode = float(0.04);
+  material.aoNode = sky;
+  material.shadowSide = FrontSide;
+
+  // Lamps that burn, and what street lamps and the player's headlights leave on the rest.
+  const [brake, left, right, lights] = [signal.x, signal.y, signal.z, signal.w];
+  const toEye = normalize(cameraPosition.sub(positionWorld));
+  const ahead = max(normal.dot(toEye), 0);
+  const front = is('headlight').select(lights.mul(HEADLIGHT).mul(ahead.mul(ahead)).add(lights.greaterThan(0).select(float(0), float(RUNNING))), 0);
+  const back = is('taillight').select(lights.mul(TAILLIGHT).add(brake.mul(BRAKELIGHT)), 0);
+  const blink = is('indicator').select(select(own.x.greaterThan(0), right, left).mul(BLINKER), 0);
+  const glow = vec3(0.94, 0.97, 1).mul(front).add(vec3(1, 0.014, 0.008).mul(back)).add(vec3(1, 0.33, 0.02).mul(blink));
+  const matte = night.shine(base.mul(metal.mul(0.8).oneMinus()).mul(sky) as unknown as Node<'vec3'>, { toCar: surface.z.add(0.05) as unknown as Node<'float'>, normal: normal as unknown as Node<'vec3'> });
+  material.emissiveNode = glow.add(matte).add(night.glints(normalWorldGeometry as Node<'vec3'>).mul(surface.y).mul(sky));
+  return material;
+}
+
+/** A white disc with a number of one or two digits. `at` runs from -1 to 1 across the disc. */
+function raceNumber(at: Node<'vec2'>, value: Node<'float'>): { disc: Node<'float'>; ink: Node<'float'> } {
+  const digits = drawDigits();
+  const whole = floor(value.add(0.5));
+  const two = step(9.5, whole);
+  // Width and height of a digit with its margins. One alone may be larger.
+  const half = mix(float(0.5), float(0.74), two);
+  const tall = mix(float(1.72), float(1.34), two);
+  // Which of the two digits, and where in it.
+  const across = at.x.div(half);
+  const second = step(0, across);
+  const digit = select(two.greaterThan(0.5), select(second.greaterThan(0.5), mod(whole, 10), floor(whole.div(10))), whole);
+  const u = select(two.greaterThan(0.5), clamp(across.sub(second), -1, 0).add(1), clamp(across.mul(0.5).add(0.5), 0, 1));
+  const v = clamp(at.y.div(tall).add(0.5), 0, 1);
+  const within = step(abs(across), 1).mul(step(abs(at.y), tall.mul(0.5)));
+  const ink = texture(digits, vec2(digit.add(u).div(10), v)).r.mul(within);
+  return { disc: smoothstep(1, 0.97, at.length()) as unknown as Node<'float'>, ink: ink as unknown as Node<'float'> };
+}
+
+function drawDigits(): CanvasTexture {
+  const canvas = Object.assign(document.createElement('canvas'), { width: 1280, height: 192 });
+  const pen = canvas.getContext('2d')!;
+  pen.fillStyle = '#000';
+  pen.fillRect(0, 0, 1280, 192);
+  pen.fillStyle = '#fff';
+  pen.font = "800 176px 'Overpass Variable', sans-serif";
+  pen.textAlign = 'center';
+  pen.textBaseline = 'alphabetic';
+  for (let i = 0; i < 10; i++) pen.fillText(String(i), i * 128 + 64, 160, 116);
+  const picture = new CanvasTexture(canvas);
+  picture.colorSpace = SRGBColorSpace;
+  picture.anisotropy = 4;
+  return picture;
+}

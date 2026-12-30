@@ -1,6 +1,7 @@
 import { DataArrayTexture, ImageBitmapLoader, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture, TextureLoader, type Group } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { CockpitTextures } from './cockpit/materials';
+import { unpackFleet, type FleetModels } from './fleet-model';
 import { unpackHands, type HandsModel } from './cockpit/hands-model';
 import { unpackCockpit, type CockpitModel } from './cockpit/model';
 import { unpackIsland, type IslandData } from '../world/island/data';
@@ -22,6 +23,8 @@ export interface Assets {
   noise: Texture;
   undercarOcclusion: Texture;
   coupe: Group;
+  /** Every other car: lighter coupes for rivals, and everyday vehicles. */
+  fleet: FleetModels;
   cockpit: CockpitModel;
   hands: HandsModel;
   cockpitTextures: CockpitTextures;
@@ -61,6 +64,11 @@ async function loadIsland(): Promise<IslandData> {
 async function loadTrees(): Promise<TreeModels> {
   const { default: address } = await import('../../models/trees.bin?inline');
   return unpackTrees(decode(address));
+}
+
+async function loadFleet(): Promise<FleetModels> {
+  const { default: address } = await import('../../models/fleet.bin?inline');
+  return unpackFleet(decode(address));
 }
 
 /** Square pictures on top of each other in one file, as layers of one texture. */
@@ -114,14 +122,14 @@ export async function loadAssets(maxAnisotropy: number, onProgress: (share: numb
   };
 
   let arrived = 0;
-  const total = 25;
+  const total = 26;
   const count = <T>(part: Promise<T>): Promise<T> =>
     part.then((value) => {
       onProgress(++arrived / total);
       return value;
     });
 
-  const [asphaltColor, asphaltDetail, landColor, landShape, water, island, treeColor, treeCards, treeNormals, trees, noise, undercarOcclusion, coupe, cockpit, hands, ...grains] = await Promise.all([
+  const [asphaltColor, asphaltDetail, landColor, landShape, water, island, treeColor, treeCards, treeNormals, trees, noise, undercarOcclusion, coupe, fleet, cockpit, hands, ...grains] = await Promise.all([
     count(surface('asphalt_color.webp', true)),
     count(surface('asphalt_detail.webp', false)),
     count(loadLayers('land_color.webp', true, maxAnisotropy)),
@@ -136,10 +144,11 @@ export async function loadAssets(maxAnisotropy: number, onProgress: (share: numb
     count(surface('noise.webp', false, 2)),
     count(surface('undercar_ao.png', false, 1)),
     count(loadCoupe()),
+    count(loadFleet()),
     count(loadCockpit()),
     count(loadHands()),
     ...COCKPIT_GRAINS.map((name) => count(packed(name))),
   ]);
   const cockpitTextures = Object.fromEntries(COCKPIT_GRAINS.map((name, i) => [name, grains[i]])) as unknown as CockpitTextures;
-  return { asphaltColor, asphaltDetail, landColor, landShape, water, island, treeColor, treeCards, treeNormals, trees, noise, undercarOcclusion, coupe, cockpit, hands, cockpitTextures };
+  return { asphaltColor, asphaltDetail, landColor, landShape, water, island, treeColor, treeCards, treeNormals, trees, noise, undercarOcclusion, coupe, fleet, cockpit, hands, cockpitTextures };
 }

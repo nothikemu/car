@@ -17,6 +17,8 @@ const BEAM_COLOR = new Color().setRGB(0.94, 0.97, 1);
 const BEAM = 1250;
 /** Middle of the headlights, in the car's frame. */
 const HEADLIGHTS = new Vector3(0, 0.64, -2.1);
+/** Other cars whose headlights light up the road at the same time. */
+export const STRANGERS = 4;
 /** Brightness of a lamp's lens as a mirror shows it. */
 const LENS = 26;
 
@@ -32,6 +34,9 @@ export class NightLights {
   private readonly beamFrom = uniform(new Vector3());
   private readonly ahead = uniform(new Vector3(0, 0, -1));
   private readonly right = uniform(new Vector3(1, 0, 0));
+  /** Where the nearest other cars have their headlights, with their strength, and which way they shine. */
+  private readonly beamsFrom = uniformArray<'vec4'>(Array.from({ length: STRANGERS }, () => new Vector4()), 'vec4');
+  private readonly beamsAhead = uniformArray<'vec4'>(Array.from({ length: STRANGERS }, () => new Vector4(0, 0, -1, 0)), 'vec4');
 
   /** Call each frame with the lamps around the car. */
   update(lamps: readonly Lamp[], origin: WorldOrigin, car: Object3D, carX: number, carZ: number): void {
@@ -53,6 +58,20 @@ export class NightLights {
     this.right.value.set(elements[0], elements[1], elements[2]);
     this.ahead.value.set(-elements[8], -elements[9], -elements[10]);
     this.beamFrom.value.copy(HEADLIGHTS).applyMatrix4(car.matrixWorld);
+  }
+
+  /** Sets the headlights of other cars, the ones that matter most first. Places are in the renderer's coordinates. */
+  setStrangers(cars: readonly { at: Vector3; ahead: Vector3; strength: number }[]): void {
+    const [from, ahead] = [this.beamsFrom.array as Vector4[], this.beamsAhead.array as Vector4[]];
+    for (let i = 0; i < STRANGERS; i++) {
+      const car = cars[i];
+      if (!car) {
+        from[i]!.w = 0;
+        continue;
+      }
+      from[i]!.set(car.at.x, car.at.y, car.at.z, car.strength);
+      ahead[i]!.set(car.ahead.x, car.ahead.y, car.ahead.z, 0);
+    }
   }
 
   /**
@@ -88,18 +107,39 @@ export class NightLights {
 
   /** Light from the headlights on a surface that faces them: a hot spot below a sharp edge that kicks up to the right. */
   private beam(): Vec3Node {
+    return this.beamOf(this.beamFrom as unknown as Vec3Node, this.ahead as unknown as Vec3Node, this.right as unknown as Vec3Node).mul(this.headlights) as unknown as Vec3Node;
+  }
+
+  private beamOf(source: Vec3Node, ahead: Vec3Node, right: Vec3Node): Vec3Node {
     return Fn(() => {
-      const from = positionWorld.sub(this.beamFrom).toConst();
-      const distance = max(dot(from, this.ahead), 0.5).toConst();
-      const aside = dot(from, this.right).div(distance).toConst();
-      const rise = dot(from, cross(this.right, this.ahead)).div(distance).toConst();
+      const from = positionWorld.sub(source).toConst();
+      const distance = max(dot(from, ahead), 0.5).toConst();
+      const aside = dot(from, right).div(distance).toConst();
+      const rise = dot(from, cross(right, ahead)).div(distance).toConst();
       const edge = clamp(aside.mul(0.16), 0, 0.034).sub(0.0105).toConst();
       const below = edge.sub(rise).toConst();
       const spot = exp(pow(aside.div(0.17), 2).negate()).mul(exp(pow(below.div(0.034), 2).negate()));
       const spread = exp(pow(aside.div(0.6), 2).negate()).mul(exp(max(below, 0).div(-0.11))).mul(0.17);
       const shape = spot.add(spread).mul(smoothstep(-0.004, 0.0045, below)).add(exp(abs(rise).mul(-9)).mul(exp(pow(aside.div(0.5), 2).negate())).mul(0.0035));
-      const forward = smoothstep(0.4, 2.5, dot(from, this.ahead));
-      return vec3(BEAM_COLOR.r, BEAM_COLOR.g, BEAM_COLOR.b).mul(shape).mul(forward).mul(BEAM).div(max(dot(from, from), 16)).mul(this.headlights);
+      const forward = smoothstep(0.4, 2.5, dot(from, ahead));
+      return vec3(BEAM_COLOR.r, BEAM_COLOR.g, BEAM_COLOR.b).mul(shape).mul(forward).mul(BEAM).div(max(dot(from, from), 16));
+    })() as unknown as Vec3Node;
+  }
+
+  /** What the headlights of other cars leave on a surface. */
+  private strangers(albedo: Vec3Node, normal: Vec3Node): Vec3Node {
+    return Fn(() => {
+      const sum = vec3(0).toVar();
+      Loop(STRANGERS, ({ i }: { i: Node<'int'> }) => {
+        const source = this.beamsFrom.element(i) as unknown as Node<'vec4'>;
+        If(source.w.greaterThan(0.01), () => {
+          const ahead = (this.beamsAhead.element(i) as unknown as Node<'vec4'>).xyz.toConst();
+          const right = cross(ahead, vec3(0, 1, 0)).normalize().toConst();
+          const facing = max(dot(normal, source.xyz.sub(positionWorld).normalize()), 0);
+          sum.addAssign(this.beamOf(source.xyz as unknown as Vec3Node, ahead as unknown as Vec3Node, right as unknown as Vec3Node).mul(facing.add(0.06)).mul(source.w));
+        });
+      });
+      return sum.mul(albedo).div(Math.PI);
     })() as unknown as Vec3Node;
   }
 
@@ -113,7 +153,7 @@ export class NightLights {
       If(this.on.greaterThan(0.5), () => {
         const facing = max(dot(normal, this.beamFrom.sub(positionWorld).normalize()), 0);
         const back = this.beam().mul(albedo).div(Math.PI).mul(facing.add(toCar));
-        out.assign(this.lampLight(albedo, normal, gloss).add(back));
+        out.assign(this.lampLight(albedo, normal, gloss).add(back).add(this.strangers(albedo, normal)));
       });
       return out;
     })() as unknown as Vec3Node;

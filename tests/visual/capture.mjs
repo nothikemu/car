@@ -46,11 +46,16 @@ const SHOTS = {
   bridge: [['Lighthouse Road', 60, 1.4, 14], AUTO, 1.5],
   lighthouse: [['Lighthouse Road', 0.85, 1.4, 12], AUTO, 1],
   drift: [['Runway', 0.5, 4, 24], { throttle: 1, steer: 0.5, handbrake: 0 }, 1.2],
+  parade: [{ parade: ['Runway', 0.5, 0, 0] }, null, 0, [-3.4, 1.7, -1.5, 2.2, 0.6, -17]],
+  grid: [{ race: 'climb', after: -1 }, null, 0],
+  race: [{ race: 'east', after: 14 }, null, 0],
+  numbers: [{ race: 'climb', after: -1 }, null, 0, [-1.2, 1.5, 1.5, -3.4, 0.6, -9]],
   wheels: [['Ring Road', 640, 1.85, 0], null, 0, [3.2, 0.9, 3.2, 0, 0.4, 0]],
   // From high above.
   island: [['Ring Road', 640, 1.85, 0], null, 0, [900, 900, 3600, 0, 200, -1200]],
 };
 
+/** Instead of a place, `{ race: 'climb', after: 20 }` shows a race that many seconds in, and `{ parade: place }` one of every car. */
 /** A shot by its name, or one described in the same way as JSON. */
 function shotOf(name) {
   if (name.startsWith('[')) return JSON.parse(name);
@@ -81,8 +86,13 @@ try {
         drivingSim.driver.look(0, 0);
         Object.assign(drivingSim.driver.drag, { yaw: look[0], pitch: look[1] });
       }
-      drivingSim.place(...place);
-      if (seconds) drivingSim.run(seconds, inputs);
+      if (place.race) drivingSim.race(place.race, place.after);
+      else {
+        drivingSim.scene.others = [];
+        drivingSim.place(...(place.parade ?? place));
+        if (seconds) drivingSim.run(seconds, inputs);
+        if (place.parade) drivingSim.parade();
+      }
       drivingSim.vehicle.setMode(move === 'shift' ? 'manual' : 'automatic');
       if (move === 'shift') {
         // Caught halfway through a shift, with the hand on the lever.

@@ -6,8 +6,15 @@ import type { GameScene } from './render/scene';
 import { createDriverInputs, type DriverInputs } from './sim/driver-inputs';
 import type { Drive } from './core/drive';
 import { nextFrame } from './core/next-frame';
+import { headingOf, quatFromHeading } from './core/math';
 import { DriverControls, createWishes, type Wishes } from './input/driver-controls';
 import { coupe } from '../cars/coupe';
+import { RACES } from './race/events';
+import { dress } from './race/liveries';
+import { Race } from './race/race';
+import { createVehicleState } from './sim/vehicle-state';
+import type { ModelName } from './render/fleet-model';
+import type { Stranger } from './render/fleet-view';
 
 /** Lets automated checks put the car somewhere, run it, and take a picture. Used by tests/visual/capture.mjs. */
 export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCamera, driver: DriverCamera, scene: GameScene) {
@@ -40,6 +47,39 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
       view.snap(drive.state);
       driver.snap();
       scene.arrive(drive.state);
+    },
+    /** Runs a race with someone at every wheel, the player's included, up to a moment after the start. */
+    race(id: string, seconds: number) {
+      const race = new Race(drive, RACES.find((r) => r.id === id)!, coupe, 'medium', true);
+      scene.others = drive.cars.slice(1).map(dress);
+      drive.autopilot = null;
+      view.snap(drive.state);
+      const idle = createDriverInputs();
+      while (race.time < seconds) {
+        drive.advance(1 / 60, idle);
+        view.update(1 / 60, drive.state);
+        driver.update(1 / 60, drive.state, look);
+        scene.advance(1 / 60, drive.state);
+      }
+      scene.arrive(drive.state);
+      return race;
+    },
+    /** Lines up one car of every kind to the right of the player's, each a little farther ahead. */
+    parade() {
+      const names: ModelName[] = ['coupe', 'hatch', 'sedan', 'suv', 'van', 'pickup', 'truck'];
+      const paints: [number, number, number][] = [[0.42, 0.018, 0.012], [0.36, 0.03, 0.02], [0.3, 0.31, 0.33], [0.02, 0.07, 0.05], [0.62, 0.62, 0.6], [0.03, 0.08, 0.17], [0.5, 0.26, 0.03]];
+      const { position: p, orientation } = drive.state;
+      const heading = headingOf(orientation);
+      const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+      scene.others = names.map((model, i): Stranger => {
+        const pose = createVehicleState();
+        const [right, ahead] = [i % 2 ? 0.2 : 3.6, 9 + i * 5.2];
+        const [x, z] = [p.x + cos * right - sin * ahead, p.z - sin * right - cos * ahead];
+        const ground = drive.land.at(x, z, p.y + 2, { height: 0, nx: 0, ny: 1, nz: 0, surface: null as never });
+        Object.assign(pose.position, { x, y: ground.height, z });
+        quatFromHeading(pose.orientation, heading + (i % 3 === 1 ? Math.PI : 0));
+        return { model, paint: paints[i]!, flakes: i % 2 ? 0.5 : 0.1, stripe: [0.7, 0.7, 0.66], number: i ? 0 : 27, pose, left: 1, right: 1 };
+      });
     },
     /** Runs the car and camera without drawing. Pass inputs, or `auto` for the autopilot. */
     run(seconds: number, inputs: Partial<DriverInputs> | 'auto') {
