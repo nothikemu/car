@@ -1,3 +1,4 @@
+import type { Detail } from '../render/picture-scale';
 import type { ShiftMode } from '../sim/gearbox';
 import { byId } from './dom';
 
@@ -6,18 +7,22 @@ export interface Settings {
   night: boolean;
   inside: boolean;
   gearbox: ShiftMode;
+  /** How much the car looks after itself. */
+  help: 'full' | 'some' | 'none';
+  detail: Detail | 'auto';
   /** Meters up and back from where the seat stands, and degrees wider than usual. */
   seat: { height: number; reach: number; fov: number };
   readout: boolean;
 }
 
-export const defaultSettings = (): Settings => ({ night: false, inside: true, gearbox: 'automatic', seat: { height: 0, reach: 0, fov: 0 }, readout: false });
+export const defaultSettings = (): Settings => ({ night: false, inside: true, gearbox: 'automatic', help: 'full', detail: 'auto', seat: { height: 0, reach: 0, fov: 0 }, readout: false });
 
 interface MenuActions {
   /** A setting has changed. */
   change(): void;
   close(): void;
   backToRoad(): void;
+  map(): void;
   benchmark(): void;
 }
 
@@ -29,7 +34,7 @@ export class Menu {
 
   constructor(
     private readonly settings: Settings,
-    { change, close, backToRoad, benchmark }: MenuActions,
+    { change, close, backToRoad, map, benchmark }: MenuActions,
   ) {
     this.sign.addEventListener('input', () => {
       this.read();
@@ -38,6 +43,7 @@ export class Menu {
     });
     byId('menu-close').addEventListener('click', close);
     byId('menu-road').addEventListener('click', backToRoad);
+    byId('menu-map').addEventListener('click', map);
     byId('menu-measure').addEventListener('click', benchmark);
   }
 
@@ -61,9 +67,13 @@ export class Menu {
     this.pick('time', settings.night ? 'night' : 'day');
     this.pick('view', settings.inside ? 'inside' : 'outside');
     this.pick('gearbox', settings.gearbox);
+    this.pick('help', settings.help);
+    this.pick('detail', settings.detail);
     for (const name of ['height', 'reach', 'fov'] as const) this.seat[name].value = String(settings.seat[name]);
     this.readout.checked = settings.readout;
-    for (const help of this.sign.querySelectorAll<HTMLElement>('[data-gearbox]')) help.hidden = help.dataset.gearbox !== settings.gearbox;
+    for (const name of ['gearbox', 'help'] as const) {
+      for (const text of this.sign.querySelectorAll<HTMLElement>(`[data-${name}]`)) text.hidden = text.dataset[name] !== settings[name];
+    }
   }
 
   private read(): void {
@@ -71,6 +81,8 @@ export class Menu {
     settings.night = this.picked('time') === 'night';
     settings.inside = this.picked('view') === 'inside';
     settings.gearbox = this.picked('gearbox') as ShiftMode;
+    settings.help = this.picked('help') as Settings['help'];
+    settings.detail = this.picked('detail') as Settings['detail'];
     for (const name of ['height', 'reach', 'fov'] as const) settings.seat[name] = Number(this.seat[name].value);
     settings.readout = this.readout.checked;
   }

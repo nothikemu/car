@@ -169,6 +169,24 @@ describe('shifting', () => {
     return car;
   };
 
+  test('a second pull while the first shift still runs is honored right after', () => {
+    for (const mode of ['paddles', 'manual'] as const) {
+      const car = rolling(mode);
+      const from = car.state.gear;
+      car.requestShift(1);
+      drive(car, 0.03, { throttle: 0.4 });
+      car.requestShift(1);
+      drive(car, 1.6, { throttle: 0.4 });
+      expect(car.state.gear).toBe(from + 2);
+      // One up and one down again cancel each other out.
+      car.requestShift(1);
+      drive(car, 0.03, { throttle: 0.4 });
+      car.requestShift(-1);
+      drive(car, 1.6, { throttle: 0.4 });
+      expect(car.state.gear).toBe(from + 2);
+    }
+  });
+
   test('paddles are quick. A hand has to get to the lever first, and is quicker while it is still there', () => {
     expect(timeShift(rolling('paddles'))).toBeLessThan(0.16);
 

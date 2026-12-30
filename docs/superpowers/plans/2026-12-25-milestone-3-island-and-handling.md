@@ -34,20 +34,5 @@
 
 ## Where this stands
 
-Stopped here on the owner's word on 2026-12-25. What exists was put on the private page.
-
-- [x] Handling, with tests
-- [x] The island's land and roads as data (`models/island`)
-- [x] Land and sea drawn, and driven on (`src/world/island`, `src/render/materials/{land,roads}.ts`)
-- [x] Roads, junctions, rails
-- [x] Forests, grass, crops (`models/trees`, `src/world/island/{forest,grass}*.ts`)
-- [x] Harbor town, farms, airfield, lighthouse, wind turbines (`src/world/island/{mason,town-view}.ts`)
-- [x] Gamepad, night, lamps, detail that adapts to the machine (`src/render/picture-scale.ts`)
-- [ ] Map with places to start from. `src/world/island/spots.ts` has the places, nothing offers them yet
-- [ ] Settings for driving help (`Vehicle.aids`, `DriverControls.helping`) and picture detail
-- [ ] A speedometer for the view from outside, and road names while driving
-- [ ] Signs beside the road
-- [ ] `tests/visual/play.mjs` and `film.mjs` still expect the old highway
-- [ ] A milestone report
-
-All 296 unit tests pass. Never seen on a real graphics card.
+Done on 2026-12-30. The report is in [docs/milestones/03](../../milestones/03-island-and-handling.md). Milestone 4 has a plan
+of its own.

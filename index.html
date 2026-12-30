@@ -28,6 +28,7 @@
         <li><kbd>A</kbd><kbd>D</kbd><span>Steer</span></li>
         <li><kbd>Space</kbd><span>Handbrake</span></li>
         <li><kbd>C</kbd><span>Outside</span></li>
+        <li><kbd>M</kbd><span>Map</span></li>
         <li><kbd>Drag</kbd><span>Look around</span></li>
         <li><kbd>Esc</kbd><span>Menu</span></li>
       </ul>
@@ -35,54 +36,111 @@
       <p class="touch">Driving needs a keyboard. The benchmark drives itself.</p>
       <div class="actions">
         <button id="drive" class="main keyboard" disabled>Loading</button>
+        <button id="pick-place" disabled>Open the map</button>
         <button id="measure" disabled>Run benchmark</button>
       </div>
     </section>
 
     <button id="menu-button" hidden>Menu</button>
 
+    <p id="street" role="status"></p>
+
+    <div id="hud" hidden>
+      <canvas id="mini" aria-hidden="true"></canvas>
+      <div id="dial">
+        <b id="gear">N</b>
+        <p><output id="speed">0</output><span>mph</span></p>
+        <i id="revs" aria-hidden="true"></i>
+      </div>
+    </div>
+
+    <section id="map" role="dialog" aria-labelledby="map-title" hidden>
+      <canvas id="map-paper" aria-hidden="true"></canvas>
+      <div id="map-pins"></div>
+      <div id="map-panel" class="sign guide">
+        <h2 id="map-title">Vesper Island</h2>
+        <div id="map-list"></div>
+        <div id="map-card">
+          <h3 id="map-name"></h3>
+          <p id="map-about"></p>
+          <ul id="map-facts"></ul>
+        </div>
+        <div class="actions">
+          <button id="map-go" class="main">Drive from here</button>
+          <button id="map-close">Close map</button>
+        </div>
+      </div>
+    </section>
+
     <section id="menu" class="sign guide" role="dialog" aria-labelledby="menu-title" hidden>
       <h2 id="menu-title">Menu</h2>
-      <div class="pair">
-        <div role="radiogroup" aria-labelledby="menu-time">
-          <h3 id="menu-time">Time <kbd>T</kbd></h3>
-          <div class="pick">
-            <label><input type="radio" name="time" value="day" /><span>Day</span></label>
-            <label><input type="radio" name="time" value="night" /><span>Night</span></label>
+      <div class="columns">
+        <div>
+          <div class="pair">
+            <div role="radiogroup" aria-labelledby="menu-time">
+              <h3 id="menu-time">Time <kbd>T</kbd></h3>
+              <div class="pick">
+                <label><input type="radio" name="time" value="day" /><span>Day</span></label>
+                <label><input type="radio" name="time" value="night" /><span>Night</span></label>
+              </div>
+            </div>
+            <div role="radiogroup" aria-labelledby="menu-view">
+              <h3 id="menu-view">View <kbd>C</kbd></h3>
+              <div class="pick">
+                <label><input type="radio" name="view" value="inside" /><span>Inside</span></label>
+                <label><input type="radio" name="view" value="outside" /><span>Outside</span></label>
+              </div>
+            </div>
+          </div>
+          <div role="radiogroup" aria-labelledby="menu-gearbox">
+            <h3 id="menu-gearbox">Gearbox</h3>
+            <div class="pick">
+              <label><input type="radio" name="gearbox" value="automatic" /><span>Automatic</span></label>
+              <label><input type="radio" name="gearbox" value="paddles" /><span>Paddles</span></label>
+              <label><input type="radio" name="gearbox" value="manual" /><span>Lever</span></label>
+              <label><input type="radio" name="gearbox" value="clutch" /><span>Clutch</span></label>
+            </div>
+            <p class="help" data-gearbox="automatic">The car shifts for you.</p>
+            <p class="help" data-gearbox="paddles"><kbd>E</kbd> shifts up, <kbd>Q</kbd> down.</p>
+            <p class="help" data-gearbox="manual"><kbd>E</kbd> shifts up, <kbd>Q</kbd> down. The car works the clutch.</p>
+            <p class="help" data-gearbox="clutch">Hold <kbd>Shift</kbd> for the clutch, then <kbd>E</kbd> up, <kbd>Q</kbd> down. If it stalls, press <kbd>W</kbd>.</p>
+          </div>
+          <div role="radiogroup" aria-labelledby="menu-help">
+            <h3 id="menu-help">Driving help</h3>
+            <div class="pick">
+              <label><input type="radio" name="help" value="full" /><span>Full</span></label>
+              <label><input type="radio" name="help" value="some" /><span>Some</span></label>
+              <label><input type="radio" name="help" value="none" /><span>None</span></label>
+            </div>
+            <p class="help" data-help="full">The car catches slides and saves grip. You can still drift.</p>
+            <p class="help" data-help="some">Anti-lock brakes and steering help stay on. Wheelspin and spins are yours.</p>
+            <p class="help" data-help="none">Nothing helps. Easy on the gas.</p>
           </div>
         </div>
-        <div role="radiogroup" aria-labelledby="menu-view">
-          <h3 id="menu-view">View <kbd>C</kbd></h3>
-          <div class="pick">
-            <label><input type="radio" name="view" value="inside" /><span>Inside</span></label>
-            <label><input type="radio" name="view" value="outside" /><span>Outside</span></label>
+        <div>
+          <div role="radiogroup" aria-labelledby="menu-detail" class="spaced">
+            <h3 id="menu-detail">Picture</h3>
+            <div class="pick">
+              <label><input type="radio" name="detail" value="auto" /><span>Automatic</span></label>
+              <label><input type="radio" name="detail" value="high" /><span>Rich</span></label>
+              <label><input type="radio" name="detail" value="medium" /><span>Lighter</span></label>
+              <label><input type="radio" name="detail" value="low" /><span>Fastest</span></label>
+            </div>
           </div>
+          <div class="slides">
+            <label for="seat-height">Seat height</label>
+            <input id="seat-height" type="range" min="-0.05" max="0.045" step="0.005" />
+            <label for="seat-reach">Seat distance</label>
+            <input id="seat-reach" type="range" min="-0.09" max="0.12" step="0.01" />
+            <label for="seat-fov">Field of view</label>
+            <input id="seat-fov" type="range" min="-16" max="12" step="1" />
+          </div>
+          <label class="check"><input id="show-readout" type="checkbox" /><span>Show frame rate and engine figures</span></label>
         </div>
       </div>
-      <div role="radiogroup" aria-labelledby="menu-gearbox">
-        <h3 id="menu-gearbox">Gearbox</h3>
-        <div class="pick">
-          <label><input type="radio" name="gearbox" value="automatic" /><span>Automatic</span></label>
-          <label><input type="radio" name="gearbox" value="paddles" /><span>Paddles</span></label>
-          <label><input type="radio" name="gearbox" value="manual" /><span>Lever</span></label>
-          <label><input type="radio" name="gearbox" value="clutch" /><span>Clutch</span></label>
-        </div>
-        <p class="help" data-gearbox="automatic">The car shifts for you.</p>
-        <p class="help" data-gearbox="paddles"><kbd>E</kbd> shifts up, <kbd>Q</kbd> down.</p>
-        <p class="help" data-gearbox="manual"><kbd>E</kbd> shifts up, <kbd>Q</kbd> down. The car works the clutch.</p>
-        <p class="help" data-gearbox="clutch">Hold <kbd>Shift</kbd> for the clutch, then <kbd>E</kbd> up, <kbd>Q</kbd> down. If it stalls, press <kbd>W</kbd>.</p>
-      </div>
-      <div class="slides">
-        <label for="seat-height">Seat height</label>
-        <input id="seat-height" type="range" min="-0.05" max="0.045" step="0.005" />
-        <label for="seat-reach">Seat distance</label>
-        <input id="seat-reach" type="range" min="-0.09" max="0.12" step="0.01" />
-        <label for="seat-fov">Field of view</label>
-        <input id="seat-fov" type="range" min="-16" max="12" step="1" />
-      </div>
-      <label class="check"><input id="show-readout" type="checkbox" /><span>Show frame rate and engine figures</span></label>
       <div class="actions">
         <button id="menu-close" class="main">Drive on</button>
+        <button id="menu-map">Map</button>
         <button id="menu-road">Back to the road</button>
         <button id="menu-measure">Run benchmark</button>
       </div>

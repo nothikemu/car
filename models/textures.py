@@ -124,60 +124,6 @@ def asphalt(size=2048, meters=2.0):
     print(f"  mean albedo {color.mean():.3f}, slope {np.abs(n[..., :2]).mean():.3f}")
 
 
-def ground(size=2048, meters=6.0):
-    """Short dry grass: several hundred thousand blades drawn lowest to highest over soil."""
-    rng = np.random.default_rng(8)
-    # No large patches here: they would show as a repeating pattern. The shader adds color drift at that scale.
-    clump = fractal_noise(size, rng, 1.2, low=14, high=260)
-    dryness = fractal_noise(size, rng, 1.0, low=16, high=160)
-    grit = fractal_noise(size, rng, 0.5, low=200)
-
-    soil = np.array([0.105, 0.078, 0.052]) * (1 + 0.25 * grit + 0.2 * clump)[..., None]
-    height = 0.004 * clump + 0.0015 * grit
-    color = soil.copy()
-
-    blades, points = 420_000, 22
-    root = rng.random((blades, 2)) * size
-    at = root.astype(int)
-    thick = clump[at[:, 1], at[:, 0]]
-    keep = rng.random(blades) < 0.55 + 0.45 * smoothstep(-0.7, 0.3, thick)
-    root, thick, at = root[keep], thick[keep], at[keep]
-    n = len(root)
-
-    swirl = fractal_noise(size, rng, 1.7, low=2, high=40)[at[:, 1], at[:, 0]]
-    angle = rng.uniform(0, 2 * np.pi, n) + 1.2 * swirl
-    bend = rng.normal(0, 0.9, n)
-    length = np.clip(rng.lognormal(-3.05, 0.35, n), 0.02, 0.10) * (0.8 + 0.4 * smoothstep(-0.5, 0.8, thick)) * size / meters
-    lift = rng.uniform(0.012, 0.045, n) * (0.7 + 0.6 * smoothstep(-0.5, 0.8, thick))
-
-    dry = np.clip(0.55 + 0.26 * dryness[at[:, 1], at[:, 0]] + rng.normal(0, 0.24, n), 0, 1)[:, None]
-    green, straw = np.array([0.075, 0.115, 0.030]), np.array([0.300, 0.235, 0.115])
-    tint = (green * (1 - dry) + straw * dry) * rng.lognormal(0, 0.22, n)[:, None]
-
-    t = np.linspace(0, 1, points)
-    heading = angle[:, None] + bend[:, None] * t
-    step = length[:, None] / points
-    x = root[:, :1] + np.cumsum(np.cos(heading) * step, 1)
-    y = root[:, 1:] + np.cumsum(np.sin(heading) * step, 1)
-    z = lift[:, None] * np.sin(t * 2.2) / np.sin(1.5) + rng.normal(0, 0.002, (n, 1))
-
-    pixel = ((y.astype(int) % size) * size + x.astype(int) % size).ravel()
-    level = z.ravel()
-    order = np.argsort(level)
-    shade = (0.42 + 0.62 * t)[None, :, None] * tint[:, None, :]
-    flat_height, flat_color = height.ravel(), color.reshape(-1, 3)
-    flat_height[pixel[order]] = level[order]
-    flat_color[pixel[order]] = shade.reshape(-1, 3)[order]
-
-    soft = gaussian_filter(height, 0.7, mode="wrap")
-    depth = soft - gaussian_filter(height, 9, mode="wrap")
-    color *= np.clip(1 + depth * 22, 0.45, 1.3)[..., None]
-    n_map = normals(gaussian_filter(height, 1.0, mode="wrap") * 0.35, meters)
-    save("ground_color.webp", srgb(color), 82)
-    save("ground_detail.webp", np.dstack([n_map[..., 0] * 0.5 + 0.5, n_map[..., 1] * 0.5 + 0.5, np.full((size, size), 0.92)]), 82)
-    print(f"  mean albedo {color.mean():.3f}")
-
-
 def noise(size=512):
     """Three unrelated soft noises for wear, patches and color drift, one per channel."""
     rng = np.random.default_rng(21)

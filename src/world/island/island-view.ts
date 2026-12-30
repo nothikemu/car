@@ -16,6 +16,7 @@ import type { Land } from './land';
 import { LandView } from './land-view';
 import { RoadsView } from './roads-view';
 import { SeaView } from './sea-view';
+import { createSignsView } from './signs-view';
 import { TownView } from './town-view';
 
 /** Milliseconds per frame that new patches of land may take. */
@@ -48,7 +49,7 @@ export class IslandView {
     this.trees = new ForestView(this.forest, assets.trees, { color: assets.treeColor, cards: assets.treeCards, normals: assets.treeNormals, noise: assets.noise }, night);
     this.town = new TownView(land, assets.noise, night);
     this.grass = BEDS.map((beds) => new GrassView(land, beds, maps, night));
-    this.group.add(this.patches.group, this.roads.group, this.trees.group, this.town.group, ...this.grass.map(({ mesh }) => mesh), createLampsView(this.lamps, night));
+    this.group.add(this.patches.group, this.roads.group, this.trees.group, this.town.group, ...this.grass.map(({ mesh }) => mesh), createLampsView(this.lamps, night), createSignsView(land, night));
   }
 
   /** Share of the grass, and how far away trees stay models and stay visible at all, compared to the full picture. */

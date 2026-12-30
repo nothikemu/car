@@ -119,13 +119,13 @@ export class Vehicle {
 
   /** One gear up or down. */
   requestShift(step: 1 | -1): void {
-    const { shift, gear, mode } = this.gearbox;
+    const { bound, gear, mode } = this.gearbox;
     if (mode === 'automatic') {
       // Neutral and reverse belong to the automatic. A driver's own shift holds for a few seconds.
       if (gear + step < 1) return;
       this.gearbox.handsOff = 3.5;
     }
-    this.selectGear((shift.active ? shift.to : gear) + step);
+    this.selectGear(bound + step);
   }
 
   /** 1 to 6, 0 for neutral, -1 for reverse. */

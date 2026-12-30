@@ -77,6 +77,8 @@ export class Gearbox {
   handsOff = 0;
 
   private elapsed = 0;
+  /** The gear a driver asked for while a shift was still running. */
+  private next: number | null = null;
   /** Seconds the running shift waits for the driver's hand, and how long that hand has had the clutch as a warning. */
   private wait = 0;
   private clutchDown = 0;
@@ -104,6 +106,11 @@ export class Gearbox {
     return (gear < 0 ? -this.spec.reverse : this.spec.ratios[gear - 1]!) * this.spec.final;
   }
 
+  /** The gear this will be in once every shift the driver asked for is through. */
+  get bound(): number {
+    return this.next ?? (this.shift.active ? this.shift.to : this.gear);
+  }
+
   /** Engine speed a gear would need at a road speed, in rpm. */
   rpmIn(gear: number, speed: number): number {
     return Math.abs((speed / this.car.rollingRadius) * this.ratio(gear)) / RPM;
@@ -119,6 +126,7 @@ export class Gearbox {
     this.gear = gear;
     Object.assign(this.shift, { active: false, from: gear, to: gear, progress: 0, lever: 1 });
     this.sinceShift = 10;
+    this.next = null;
     this.refused = this.handsOff = this.hurry = this.atLimit = 0;
   }
 
@@ -128,7 +136,8 @@ export class Gearbox {
     if (to === this.gear && !this.shift.active) return true;
     if (this.shift.active) {
       // A second pull on the paddle while the first shift is running is honored right after.
-      return false;
+      if (asked) this.next = to;
+      return asked;
     }
 
     const wrongWay = (to === -1 && driving.speed > 1.5) || (to > 0 && driving.speed < -1.5);
@@ -188,6 +197,9 @@ export class Gearbox {
     if (t >= open + across + close) {
       shift.active = false;
       this.sinceShift = 0;
+      const { next } = this;
+      this.next = null;
+      if (next !== null) this.select(next, driving);
       return { throttle: driving.throttle, clutch: driving.clutch };
     }
     const home = (t - open - across) / close;

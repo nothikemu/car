@@ -43,7 +43,7 @@ export class Drive {
     this.placeAt(SPOTS[0]!);
   }
 
-  placeAt(spot: Spot): void {
+  placeAt(spot: Pick<Spot, 'road' | 'at' | 'way'>): void {
     const { road, s, lateral, way } = findSpot(this.land, spot);
     this.place(road, s, lateral, 0, way);
   }

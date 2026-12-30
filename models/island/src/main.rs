@@ -1,4 +1,4 @@
-//! Makes the island: its land, its roads and what stands where. Run it through models/island/make.sh.
+//! Makes the island: its land, its roads and what stands where. How to run it stands in models/README.md.
 
 mod cover;
 mod erode;

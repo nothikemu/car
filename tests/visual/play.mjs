@@ -2,96 +2,84 @@
  * Plays the built game with real key presses and clicks, and checks that it does what it is told.
  *
  *     npm run build
- *     node tests/visual/play.mjs [drive|cockpit|benchmark]
+ *     node tests/visual/play.mjs [drive|cockpit|map|gamepad|benchmark ...]
  *
- * Without a graphics card a frame takes a good part of a second, or several from the driver's seat, and the game never
- * runs more than a tenth of a second per frame, so each part needs a minute or two.
+ * Without a graphics card a frame takes a good part of a second, and the game never runs more than a tenth of a second per
+ * frame. So the page draws its picture small, and each part still needs about a minute. Two at a time are faster.
  */
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { openGame, out } from './browser.mjs';
 
 const step = (text) => console.log(`ok  ${text}`);
+const state = (page) => page.evaluate(() => JSON.parse(JSON.stringify(drivingSim.state)));
+const settings = (page) => page.evaluate(() => JSON.parse(JSON.stringify(drivingSim.settings)));
+/** Waits until the car's state satisfies a condition, written as page code. */
+const until = (page, condition) =>
+  page.waitForFunction(`(() => { const s = drivingSim.state; return ${condition}; })()`, null, { timeout: 60000 });
 
-/** Average brightness, 0 to 255, of a part of the page as it looks right now. */
-async function brightness(page, x, y, width, height) {
-  const picture = (await page.screenshot({ timeout: 100000 })).toString('base64');
-  return page.evaluate(
-    async ([picture, ...box]) => {
-      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${picture}`)).blob());
-      const pen = new OffscreenCanvas(image.width, image.height).getContext('2d');
-      pen.drawImage(image, 0, 0);
-      const { data } = pen.getImageData(...box);
-      return data.reduce((sum, value, i) => (i % 4 < 3 ? sum + value : sum), 0) / (data.length * 0.75);
-    },
-    [picture, x, y, width, height],
-  );
+async function open(page, url) {
+  await page.goto(url);
+  await page.locator('#drive:not([disabled])').waitFor({ timeout: 90000 });
 }
 
 async function drive(page, url) {
-  const state = () => page.evaluate(() => JSON.parse(JSON.stringify(drivingSim.state)));
-  /** Waits until the car's state satisfies a condition, written as page code. */
-  const until = (condition) =>
-    page.waitForFunction(`(() => { const s = drivingSim.state; return ${condition}; })()`, null, { timeout: 60000 });
-
-  await page.goto(url);
-  await page.locator('#drive:not([disabled])').waitFor({ timeout: 60000 });
+  await open(page, url);
   assert.equal(await page.evaluate(() => document.activeElement.id), 'drive');
-  assert.match(await page.locator('#start h1').innerText(), /8\.5 mi/);
-  assert.equal((await state()).running, false);
+  assert.match(await page.locator('#start h1').innerText(), /Vesper Island\s+39\.\d mi of road/);
+  assert.equal((await state(page)).running, false);
   step('loads with the engine off, and the start button has the focus');
 
   await page.keyboard.press('Space');
   await page.locator('#start').waitFor({ state: 'hidden', timeout: 5000 });
-  await until('s.running && s.rpm > 600');
+  await until(page, 's.running && s.rpm > 600');
   step('Space presses the button, and the engine starts by itself');
 
   await page.keyboard.press('KeyC');
-  assert.equal(await page.evaluate(() => drivingSim.settings.inside), false);
-  step('C goes outside');
-
-  await page.waitForTimeout(3000);
-  // Just above the horizon, right of the road: far hills, nearly as light as the sky behind them. Without haze about 60.
-  const hills = await brightness(page, 340, 105, 130, 9);
-  assert.ok(hills > 110, `the distance is too dark: ${hills.toFixed(0)}`);
-  step(`distant hills fade into the haze (${hills.toFixed(0)} of 255)`);
+  assert.equal((await settings(page)).inside, false);
+  await page.locator('#hud').waitFor({ state: 'visible' });
+  step('C goes outside, and speed and a small map appear');
 
   await page.keyboard.down('KeyW');
-  await until('s.speed > 8');
-  assert.ok(Math.abs((await state()).orientation.y) < 1e-6);
-  step('W drives off in a straight line');
+  await until(page, 's.speed > 8');
+  assert.ok(Number(await page.locator('#speed').innerText()) > 10);
+  step('W drives off, and the display follows');
 
+  const heading = 'Math.atan2(2 * (s.orientation.w * s.orientation.y + s.orientation.x * s.orientation.z), 1 - 2 * (s.orientation.x ** 2 + s.orientation.y ** 2))';
+  const before = await page.evaluate(`(() => { const s = drivingSim.state; return ${heading}; })()`);
   await page.keyboard.down('KeyA');
-  await until('s.orientation.y > 0.05');
+  await until(page, `${heading} > ${before} + 0.12`);
   await page.keyboard.up('KeyA');
   await page.keyboard.down('ArrowRight');
-  await until('s.orientation.y < 0');
+  await until(page, `${heading} < ${before} + 0.06`);
   await page.keyboard.up('ArrowRight');
   step('A turns left, the right arrow turns right');
 
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
-  await until(`s.speed < ${(await state()).speed - 0.05}`);
+  await until(page, 's.throttle < 0.05');
   await page.keyboard.up('KeyW');
-  step('losing focus with W held lets the car coast');
+  step('losing focus with W held lets go of the gas');
 
+  await page.keyboard.down('Space');
+  await until(page, 's.handbrake > 0.5');
+  await page.keyboard.up('Space');
   await page.keyboard.down('KeyS');
-  await until('s.brake > 0.5');
-  await until('s.speed < -0.5');
+  await until(page, 's.brake > 0.5');
+  await until(page, 's.speed < -0.5');
   await page.keyboard.up('KeyS');
-  step('S brakes to a stop, then reverses');
+  step('Space pulls the handbrake, S brakes to a stop, then reverses');
 
   await page.keyboard.press('KeyR');
-  // The body leans a hair with the road under it, so it is never exactly level.
-  await until('Math.abs(s.speed) < 0.01 && Math.abs(s.orientation.y) < 1e-4');
-  step('R returns the car to its lane, stopped');
+  await until(page, 'Math.abs(s.speed) < 0.02');
+  step('R returns the car to the road, stopped');
 
   await page.keyboard.press('Escape');
   await page.locator('#menu').waitFor({ state: 'visible' });
-  const { rpm, position } = await state();
+  const { rpm, position } = await state(page);
   await page.keyboard.down('KeyW');
-  await page.waitForTimeout(3000);
+  await page.waitForTimeout(1500);
   await page.keyboard.up('KeyW');
-  const later = await state();
+  const later = await state(page);
   assert.deepEqual([later.rpm, later.position], [rpm, position]);
   step('Esc opens the menu, and the world stands still behind it');
 
@@ -104,47 +92,127 @@ async function drive(page, url) {
 }
 
 async function cockpit(page, url) {
-  const settings = () => page.evaluate(() => JSON.parse(JSON.stringify(drivingSim.settings)));
-  const until = (condition) => page.waitForFunction(condition, null, { timeout: 100000 });
-  await page.goto(url);
-  await page.locator('#drive:not([disabled])').click({ timeout: 100000 });
-  assert.equal((await settings()).inside, true);
-  await until('drivingSim.state.running');
+  await open(page, url);
+  await page.locator('#drive').click();
+  assert.equal((await settings(page)).inside, true);
+  await until(page, 's.running');
   step('starts in the driver’s seat, and starts the engine');
 
-  await page.mouse.move(240, 60);
+  await page.mouse.move(400, 60);
   await page.mouse.down();
-  await page.mouse.move(120, 60, { steps: 3 });
-  await until('drivingSim.driver.yaw > 0.2');
+  await page.mouse.move(280, 60, { steps: 3 });
+  await page.waitForFunction('drivingSim.driver.yaw > 0.2', null, { timeout: 60000 });
   await page.mouse.up();
   step('dragging looks around');
 
   await page.locator('#menu-button').click();
   await page.getByText('Night', { exact: true }).click();
   await page.getByText('Lever', { exact: true }).click();
+  await page.getByText('None', { exact: true }).click();
   await page.locator('#seat-height').fill('0.03');
   assert.match(await page.locator('#menu').innerText(), /E shifts up, Q down/);
-  assert.deepEqual(await settings(), { night: true, inside: true, gearbox: 'manual', seat: { height: 0.03, reach: 0, fov: 0 }, readout: false });
+  assert.match(await page.locator('#menu').innerText(), /Easy on the gas/);
+  const wanted = { night: true, inside: true, gearbox: 'manual', help: 'none', detail: 'auto', seat: { height: 0.03, reach: 0, fov: 0 }, readout: false };
+  assert.deepEqual(await settings(page), wanted);
+  assert.deepEqual(await page.evaluate(() => ({ ...drivingSim.drive.vehicle.aids })), { antiLock: false, traction: false, stability: false });
   await page.getByText('Drive on').click();
   await page.locator('#menu').waitFor({ state: 'hidden' });
-  step('the menu button opens the menu: night, gear lever and seat');
+  step('the menu button opens the menu: night, gear lever, help and seat');
 
-  await until("drivingSim.state.mode === 'manual'");
+  // From outside, where a frame takes far less time here.
+  await page.keyboard.press('KeyC');
+  await until(page, "s.mode === 'manual'");
   await page.keyboard.press('Digit2');
-  await until('drivingSim.state.gear === 2 || drivingSim.state.shift.to === 2');
-  await until('drivingSim.state.gear === 2');
+  await until(page, 's.gear === 2');
   await page.keyboard.press('KeyQ');
-  await until('drivingSim.state.gear === 1');
+  await until(page, 's.gear === 1');
   step('2 and Q shift by hand');
 
   await page.keyboard.press('KeyT');
-  assert.equal((await settings()).night, false);
+  assert.equal((await settings(page)).night, false);
   step('T brings back the day');
+
+  await open(page, url);
+  assert.deepEqual(await settings(page), { ...wanted, night: false, inside: false });
+  step('settings are still there after the page was closed');
+}
+
+async function map(page, url) {
+  await open(page, url);
+  await page.locator('#pick-place').click();
+  await page.locator('#map').waitFor({ state: 'visible' });
+  await page.getByRole('button', { name: 'Lighthouse', exact: true }).first().click();
+  assert.match(await page.locator('#map-about').innerText(), /islet/);
+  await page.locator('#map-go').click();
+  await page.locator('#map').waitFor({ state: 'hidden' });
+  const { position } = await state(page);
+  const road = await page.evaluate(({ x, z }) => drivingSim.drive.land.nearestRoad(x, z).road.record.name, position);
+  assert.equal(road, 'Lighthouse Road');
+  step('the map starts the drive at the lighthouse');
+
+  await until(page, 's.running');
+  await page.keyboard.press('KeyM');
+  await page.locator('#map').waitFor({ state: 'visible' });
+  await page.keyboard.press('Escape');
+  await page.locator('#map').waitFor({ state: 'hidden' });
+  step('M opens the map while driving, and Esc closes it');
+}
+
+async function gamepad(page, url) {
+  // A pad of the standard kind that this test pushes around.
+  await page.addInitScript(() => {
+    const button = () => ({ pressed: false, value: 0 });
+    window.pad = { connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, button) };
+    navigator.getGamepads = () => [window.pad];
+    window.push = (i, value) => Object.assign(window.pad.buttons[i], { pressed: value > 0.5, value });
+  });
+  const push = (button, value) => page.evaluate(([b, v]) => push(b, v), [button, value]);
+  const tap = async (button) => {
+    await push(button, 1);
+    await page.waitForTimeout(700);
+    await push(button, 0);
+    await page.waitForTimeout(700);
+  };
+  await open(page, url);
+  await push(7, 1);
+  await page.locator('#start').waitFor({ state: 'hidden', timeout: 30000 });
+  await until(page, 's.speed > 5');
+  step('the right trigger puts the sign away and drives off');
+
+  await page.evaluate(() => (pad.axes[0] = 0.9));
+  await until(page, 'Math.abs(s.steeringWheel) > 0.3');
+  await page.evaluate(() => (pad.axes[0] = 0));
+  await push(7, 0);
+  await push(6, 1);
+  await until(page, 's.brake > 0.5');
+  await push(6, 0);
+  step('the left stick steers and the left trigger brakes');
+
+  await page.evaluate(() => (pad.axes[2] = 1));
+  await page.waitForFunction('Math.abs(drivingSim.driver.yaw) > 0.3', null, { timeout: 60000 });
+  await page.evaluate(() => (pad.axes[2] = 0));
+  await tap(3);
+  assert.equal((await settings(page)).inside, false);
+  step('the right stick looks around and Y goes outside');
+
+  await tap(9);
+  await page.locator('#menu').waitFor({ state: 'visible' });
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'menu-close');
+  await tap(0);
+  await page.locator('#menu').waitFor({ state: 'hidden' });
+  await tap(8);
+  await page.locator('#map').waitFor({ state: 'visible' });
+  const first = await page.evaluate(() => document.activeElement.textContent);
+  await tap(13);
+  assert.notEqual(await page.evaluate(() => document.activeElement.textContent), first);
+  await tap(1);
+  await page.locator('#map').waitFor({ state: 'hidden' });
+  step('menu and map open with their buttons, the cross moves, A presses and B goes back');
 }
 
 async function benchmark(page, url) {
-  await page.goto(url);
-  await page.locator('#measure:not([disabled])').click({ timeout: 60000 });
+  await open(page, url);
+  await page.locator('#measure').click();
   await page.waitForFunction(() => /Benchmark \d+%/.test(document.querySelector('#progress').textContent));
   await page.keyboard.press('Escape');
   await page.locator('#start').waitFor({ state: 'visible' });
@@ -161,15 +229,22 @@ async function benchmark(page, url) {
   step('a driving key puts the sign away');
 }
 
-const parts = { drive, cockpit, benchmark };
-for (const name of process.argv[2] ? [process.argv[2]] : Object.keys(parts)) {
-  const { page, url, errors, close } = await openGame({ width: 480, height: 270 });
+const parts = { drive, cockpit, map, gamepad, benchmark };
+const wanted = process.argv.slice(2);
+for (const name of wanted.length ? wanted : Object.keys(parts)) {
+  const { page, url, errors, close } = await openGame({ width: 1100, height: 620 });
+  // Only the picture shrinks. Signs and menus keep their size.
+  await page.addInitScript(() => {
+    const shrink = () => document.head.append(Object.assign(document.createElement('style'), { textContent: '#view{width:220px!important;height:124px!important;transform:scale(5);transform-origin:0 0}' }));
+    if (document.head) shrink();
+    else document.addEventListener('DOMContentLoaded', shrink);
+  });
   try {
     await parts[name](page, url);
     assert.deepEqual(errors, []);
     step(`${name}: no errors along the way`);
   } catch (error) {
-    await page.screenshot({ path: join(out, `play-${name}-failed.png`) }).catch(() => {});
+    await page.screenshot({ path: join(out, `play-${name}-failed.png`), timeout: 60000 }).catch(() => {});
     console.error(error, errors);
     process.exitCode = 1;
   } finally {

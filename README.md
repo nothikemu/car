@@ -4,8 +4,7 @@ A driving game for the browser, on its way to an open-world festival racer: one 
 that could pass for recorded footage. It is made in milestones. Done so far:
 
 - **The island**: a volcano, cliffs, beaches and forests, 63 km of coast road, highway, mountain passes and dirt tracks, a
-  harbor town, farms and an airfield. Still open here: a map with places to start from, road signs, and settings for
-  driving help and picture detail.
+  harbor town, farms and an airfield. A paper map has places to start from.
 - **The handling**: tires, suspension, differential, brakes with ABS, handbrake, traction and stability control, loose
   surfaces, and rails, trees and houses to hit. It drifts on four keys.
 - **The powertrain**: a twin-turbo V8 with real lag, a clutch that can stall it, six gears and four ways to shift.
@@ -39,7 +38,8 @@ Five keys drive the car, or the arrow keys and Space. A gamepad works as soon as
 | A, D | Steer |
 | Space | Handbrake |
 | Drag with the mouse | Look around, all the way to the back |
-| Esc | Menu: time of day, view, gearbox, seat, readout, back to the road, benchmark |
+| M | Map: pick a place and drive from there |
+| Esc | Menu: time of day, view, gearbox, driving help, picture, seat, readout, back to the road, benchmark |
 
 Some choices have a key of their own, for those who like them: C for the view, T for the time of day, R for back to the road,
 Z and X to look to the side. With a manual gearbox, picked in the menu, E shifts up and Q down, 1 to 6 and 0 pick a gear, and

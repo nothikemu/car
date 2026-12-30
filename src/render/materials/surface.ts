@@ -1,5 +1,5 @@
 import type { Texture } from 'three/webgpu';
-import { clamp, positionWorld, sqrt, texture, transformNormalToView, vec2, vec3 } from 'three/tsl';
+import { positionWorld, texture, vec2 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 
 /**
@@ -21,10 +21,4 @@ export const turnedGroundPosition = vec2(
 export function sampleDetail(map: Texture, at: Node<'vec2'>) {
   const packed = texture(map, at);
   return { slope: packed.rg.mul(2).sub(1), roughness: packed.b };
-}
-
-/** View-space normal of flat ground whose texture runs along `right` and `ahead` (unit world directions). */
-export function flatGroundNormal(slope: Node<'vec2'>, right: Node<'vec3'>, ahead: Node<'vec3'>) {
-  const up = sqrt(clamp(slope.dot(slope).oneMinus(), 0.05, 1));
-  return transformNormalToView(right.mul(slope.x).add(ahead.mul(slope.y)).add(vec3(0, up, 0)));
 }

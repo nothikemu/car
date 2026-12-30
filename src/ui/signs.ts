@@ -6,10 +6,12 @@ import { byId } from './dom';
 export class StartSign {
   private readonly sign = byId('start');
   private readonly drive = byId<HTMLButtonElement>('drive');
+  private readonly map = byId<HTMLButtonElement>('pick-place');
   private readonly measure = byId<HTMLButtonElement>('measure');
 
-  constructor(onDrive: () => void, onBenchmark: () => void) {
+  constructor(onDrive: () => void, onMap: () => void, onBenchmark: () => void) {
     this.drive.addEventListener('click', onDrive);
+    this.map.addEventListener('click', onMap);
     this.measure.addEventListener('click', onBenchmark);
   }
 
@@ -25,7 +27,7 @@ export class StartSign {
   ready(roadLength: number): void {
     byId('distance').textContent = `${(roadLength / MILE).toFixed(1)} mi of road`;
     this.drive.textContent = 'Start driving';
-    this.drive.disabled = this.measure.disabled = false;
+    this.drive.disabled = this.map.disabled = this.measure.disabled = false;
     // A page embedded in another one may not take the focus before it has been clicked.
     if (window.self === window.top) this.drive.focus({ preventScroll: true });
   }
@@ -103,7 +105,7 @@ export class ResultSign {
 
 /** The yellow sign for problems the player can do something about. */
 export function showTrouble(title: string, text: string): void {
-  for (const id of ['start', 'result', 'readout', 'progress']) byId(id).hidden = true;
+  for (const id of ['start', 'result', 'readout', 'progress', 'hud', 'map']) byId(id).hidden = true;
   byId('trouble-title').textContent = title;
   byId('trouble-text').textContent = text;
   byId('trouble').hidden = false;

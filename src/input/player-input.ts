@@ -12,6 +12,12 @@ export class PlayerInput {
 
   constructor(private readonly keyboard: Pick<Keyboard, 'isDown'>) {}
 
+  /** Whether someone pulls a trigger or a stick, to get going from a sign. */
+  wantsToGo(): boolean {
+    const wishes = createWishes();
+    return this.pad.read(wishes) && wishes.throttle > 0.3;
+  }
+
   /** `awake` is false while a menu is open and nothing should reach the car. */
   read(awake: boolean): Wishes {
     const { wishes, keyboard } = this;

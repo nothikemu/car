@@ -3,15 +3,15 @@ import { cameraPosition, clamp, dot, exp, float, floor, fract, fwidth, hash, max
 
 type Vec3Node = Node<'vec3'>;
 
-/** A bright moon, low over the end of the main straight. */
-const ELEVATION = 6.2;
-const AZIMUTH = -9;
+/** A bright moon over the northern sea, high enough to light the slopes. */
+const ELEVATION = 27;
+const AZIMUTH = -24;
 export const MOON = new Vector3().setFromSphericalCoords(1, ((90 - ELEVATION) * Math.PI) / 180, Math.PI + (AZIMUTH * Math.PI) / 180);
 /** What it puts on a surface facing it, in the scene's units. */
-export const MOONLIGHT = new Color().setRGB(0.62, 0.78, 1).multiplyScalar(0.03);
+export const MOONLIGHT = new Color().setRGB(0.62, 0.78, 1).multiplyScalar(0.2);
 
-const HORIZON = vec3(0.0140, 0.0156, 0.0208);
-const ZENITH = vec3(0.0020, 0.0027, 0.0051);
+const HORIZON = vec3(0.0165, 0.0196, 0.0275);
+const ZENITH = vec3(0.0030, 0.0043, 0.0085);
 /** Glow of a town beyond the hills. */
 const TOWN = new Vector3(-0.75, 0, -0.66).normalize();
 
