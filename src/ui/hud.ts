@@ -32,6 +32,9 @@ export class Hud {
     private readonly car: CarSpec,
   ) {}
 
+  /** The way of the race that is on, and where the others are. */
+  race: { path: Path2D; others: readonly { state: VehicleState }[] } | null = null;
+
   /** `outside` is false in the driver's seat, where the car has gauges and a map of its own. */
   update(dt: number, state: VehicleState, { outside, quiet }: { outside: boolean; quiet: boolean }): void {
     this.cluster.hidden = !outside || quiet;
@@ -59,7 +62,22 @@ export class Hud {
     // Turned so that ahead is up, with more of what lies ahead than of what is behind.
     const scale = (size / 760) * 1;
     const ahead = 150;
-    this.map.draw(pen, { x: state.position.x - Math.sin(heading) * ahead, z: state.position.z - Math.cos(heading) * ahead, scale, turn: heading }, 0.62);
+    const view = { x: state.position.x - Math.sin(heading) * ahead, z: state.position.z - Math.cos(heading) * ahead, scale, turn: heading };
+    this.map.draw(pen, view, 0.62);
+    if (this.race) {
+      this.map.way(pen, view, this.race.path, ratio);
+      const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+      for (const { state: other } of this.race.others) {
+        const [dx, dz] = [other.position.x - view.x, other.position.z - view.z];
+        pen.beginPath();
+        pen.arc(size / 2 + (dx * cos - dz * sin) * scale, size / 2 + (dx * sin + dz * cos) * scale, 4.6 * ratio, 0, Math.PI * 2);
+        pen.fillStyle = '#ffffff';
+        pen.fill();
+        pen.lineWidth = 2.4 * ratio;
+        pen.strokeStyle = '#111111';
+        pen.stroke();
+      }
+    }
     drawCar(pen, size / 2, size / 2 + ahead * scale, 0, 9 * ratio);
   }
 
@@ -75,6 +93,6 @@ export class Hud {
       this.shownFor = 0;
     }
     this.shownFor += dt;
-    this.street.classList.toggle('up', !quiet && this.shownFor < NAME_STAYS);
+    this.street.classList.toggle('up', !quiet && this.race === null && this.shownFor < NAME_STAYS);
   }
 }

@@ -1,4 +1,4 @@
-import { Color, Group, PerspectiveCamera, Quaternion, RenderPipeline, Scene, Vector3, type Node, type RenderTarget } from 'three/webgpu';
+import { Color, Group, PerspectiveCamera, Quaternion, RenderPipeline, Scene, Vector3, type Node, type Object3D, type RenderTarget } from 'three/webgpu';
 import { mix, pass, pmremTexture, texture, uniform, vec4 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { VehicleState } from '../sim/vehicle-state';
@@ -41,7 +41,7 @@ export class GameScene {
   private readonly sky: Sky;
   private readonly car: CarView;
   private readonly cockpit: CockpitView;
-  private readonly night = new NightLights();
+  readonly night = new NightLights();
   readonly island: IslandView;
   /** Every car but the player's. Whoever moves them keeps this list. */
   others: readonly Stranger[] = [];
@@ -128,6 +128,11 @@ export class GameScene {
 
   setHeadlights(on: boolean): void {
     this.night.headlights.value = on ? 1 : 0;
+  }
+
+  /** Adds things that stand still, in world meters. */
+  addToWorld(...things: Object3D[]): void {
+    this.world.add(...things);
   }
 
   /** Moves everything in the cockpit that has a life of its own on by `dt` seconds. */

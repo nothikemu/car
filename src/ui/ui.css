@@ -360,6 +360,199 @@ kbd {
   background: linear-gradient(90deg, #d3301a calc(var(--share) * 100%), rgb(0 0 0 / 0.16) 0);
 }
 
+/* Races. The place stands on a route marker, and the others on a sign like the ones that tell how far it is to the next towns. */
+
+#race {
+  position: absolute;
+  top: 22px;
+  left: 24px;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 12px 14px;
+  align-items: center;
+  pointer-events: none;
+}
+
+#place {
+  display: grid;
+  place-items: center;
+  width: 92px;
+  height: 92px;
+  padding-top: 9px;
+  border-radius: 9px;
+  background: var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 92 92'%3E%3Cpath fill='%23fff' d='M24 7c4 3 9 4 13 2 3-1 6-3 9-3s6 2 9 3c4 2 9 1 13-2l12 13c-5 6-6 12-3 19 5 12 5 22-3 31-6 7-18 8-28 16-10-8-22-9-28-16-8-9-8-19-3-31 3-7 2-13-3-19z'/%3E%3C/svg%3E") center / 100% no-repeat;
+  color: var(--ink);
+}
+
+#place-number {
+  font-size: 54px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+#race-clock {
+  padding: 9px 15px 6px;
+  border-radius: 9px;
+  background: rgb(0 0 0 / 0.55);
+}
+
+#race-clock p {
+  margin: 0;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+#race-clock #race-time {
+  font-size: 28px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+#gaps {
+  grid-column: 1 / -1;
+  justify-self: start;
+  width: 224px;
+  margin: 0;
+  padding: 9px 8px 7px;
+  border-radius: 10px;
+  box-shadow:
+    inset 0 0 0 3px var(--guide),
+    inset 0 0 0 5px var(--paint);
+  background: var(--guide);
+  list-style: none;
+}
+
+#gaps li,
+#race-order li {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 10px 1px;
+  border-radius: 5px;
+  font-weight: 600;
+  white-space: pre;
+}
+
+#gaps b,
+#race-order b {
+  font-variant-numeric: tabular-nums;
+}
+
+#gaps .me,
+#race-order .me {
+  background: var(--paint);
+  color: var(--guide);
+}
+
+#lights {
+  position: absolute;
+  top: 9vh;
+  left: 50%;
+  display: flex;
+  gap: 14px;
+  padding: 14px 18px;
+  border: 3px solid #2c2c2c;
+  border-radius: 18px;
+  background: #0d0d0d;
+  transform: translateX(-50%);
+}
+
+#lights i {
+  width: 74px;
+  height: 74px;
+  border-radius: 50%;
+  background: #262626;
+  box-shadow: inset 0 6px 12px rgb(0 0 0 / 0.8);
+}
+
+#lights[data-phase='wait'] i:nth-child(1),
+#lights[data-phase='ready'] i:nth-child(1) {
+  background: radial-gradient(circle at 40% 35%, #ff8a70, #e2210b 62%);
+  box-shadow: 0 0 46px #ff2a10;
+}
+
+#lights[data-phase='ready'] i:nth-child(2) {
+  background: radial-gradient(circle at 40% 35%, #ffe9a0, #ffb400 62%);
+  box-shadow: 0 0 46px #ffb400;
+}
+
+#lights[data-phase='go'] i:nth-child(3) {
+  background: radial-gradient(circle at 40% 35%, #b4ffd9, #0bd06e 62%);
+  box-shadow: 0 0 56px #0bd06e;
+}
+
+#notice,
+#offer {
+  position: absolute;
+  left: 50%;
+  margin: 0;
+  padding: 13px 24px 9px;
+  border-radius: 9px;
+  transform: translateX(-50%);
+}
+
+#notice {
+  top: 24vh;
+  box-shadow:
+    inset 0 0 0 3px var(--warning),
+    inset 0 0 0 6px var(--ink);
+  background: var(--warning);
+  color: var(--ink);
+  font-size: 24px;
+  font-weight: 750;
+}
+
+#offer {
+  --line: var(--paint);
+  --face: var(--guide);
+  bottom: 34px;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  box-shadow:
+    inset 0 0 0 3px var(--guide),
+    inset 0 0 0 5px var(--paint);
+  background: var(--guide);
+  font-size: 19px;
+}
+
+#offer b {
+  margin-right: 12px;
+  font-weight: 700;
+}
+
+#race-order {
+  margin: 0 -10px 16px;
+  padding: 0;
+  list-style: none;
+  counter-reset: place;
+}
+
+#race-order li {
+  counter-increment: place;
+}
+
+#race-order span::before {
+  display: inline-block;
+  width: 1.9em;
+  content: counter(place);
+}
+
+#race-result p {
+  margin-bottom: 10px;
+}
+
+#race-result .actions {
+  margin-top: 18px;
+}
+
+#race-name,
+#map-credits {
+  font-size: 18px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
 /* The map */
 
 #map {
@@ -424,7 +617,7 @@ kbd {
   text-align: left;
 }
 
-.stop[aria-pressed='true'] {
+#map-list .stop[aria-pressed='true'] {
   background: var(--line);
   color: var(--face);
 }
@@ -472,6 +665,18 @@ kbd {
   transform-origin: 0 100%;
 }
 
+.pin.race {
+  --pin: #a3201a;
+}
+
+.pin.drift {
+  --pin: #7a3fa0;
+}
+
+.pin.speed {
+  --pin: #0b3f87;
+}
+
 .pin span {
   position: absolute;
   bottom: 30px;
@@ -512,6 +717,13 @@ button.pin:hover:not(:disabled) {
 }
 
 @media (max-width: 760px) {
+  #gaps {
+    display: none;
+  }
+  #lights i {
+    width: 46px;
+    height: 46px;
+  }
   #mini {
     width: 132px;
     height: 132px;

@@ -2,6 +2,7 @@ import '@fontsource-variable/overpass';
 import { GPUTimer } from 'three/webgpu';
 import { coupe } from '../cars/coupe';
 import { Drive } from './core/drive';
+import { MILE } from './core/math';
 import { nextFrame } from './core/next-frame';
 import { DriverControls } from './input/driver-controls';
 import { createGroundPoint } from './sim/ground';
@@ -15,12 +16,15 @@ import { PictureScale } from './render/picture-scale';
 import { GraphicsUnavailableError, createGraphics, drawnSize, graphicsCardName, timeOnGpu } from './render/renderer';
 import { GameScene } from './render/scene';
 import { Benchmark } from './ui/benchmark';
+import { Career, clockTime, newProgress } from './race/career';
+import { Festival } from './race/festival';
 import { DebugOverlay } from './ui/debug-overlay';
 import { byId, moveFocus } from './ui/dom';
 import { Hud } from './ui/hud';
 import { MapScreen, type Stop } from './ui/map-screen';
 import { Menu, defaultSettings } from './ui/menu';
 import { PaperMap } from './ui/paper-map';
+import { RaceHud } from './ui/race-hud';
 import { recall, remember } from './ui/remember';
 import { ResultSign, StartSign, showTrouble } from './ui/signs';
 import { createTestHook } from './test-hook';
@@ -36,6 +40,8 @@ const LONGEST_FRAME = 0.1;
 
 /** Under this name the browser keeps the player's settings. */
 const SETTINGS = 'vesper-settings';
+/** And under this one what they have achieved. */
+const PROGRESS = 'vesper-progress';
 
 async function start(): Promise<void> {
   const canvas = byId<HTMLCanvasElement>('view');
@@ -83,17 +89,20 @@ async function start(): Promise<void> {
   const keyboard = new Keyboard(window);
   const player = new PlayerInput(keyboard);
   const controls = new DriverControls(coupe);
-  const menu = new Menu(settings, { change: changed, close: closeMenu, backToRoad, map: openMap, benchmark: startBenchmark });
+  const menu = new Menu(settings, { change: changed, close: closeMenu, backToRoad, map: openMap, benchmark: startBenchmark, giveUp });
   const paper = new PaperMap(land);
   const map = new MapScreen(paper, { go: goTo, close: closeMap });
   const hud = new Hud(paper, land, coupe);
+  const career = new Career(recall(PROGRESS, newProgress()), (progress) => remember(PROGRESS, progress));
+  const raceHud = new RaceHud({ again: () => festival.race && startRace(festival.race.spec.id), done: leaveRace });
+  const festival = new Festival(drive, scene, raceHud, career, coupe, () => settings);
   /** Nothing moves while the player reads. */
   const reading = () => menu.visible || map.visible;
-  const signUp = () => startSign.visible || resultSign.visible;
+  const signUp = () => startSign.visible || resultSign.visible || raceHud.visible;
 
   /** Makes the game match the settings, whoever changed them. */
   function apply(): void {
-    scene.setNight(settings.night);
+    scene.setNight(festival.night ?? settings.night);
     vehicle.setMode(settings.gearbox);
     Object.assign(vehicle.aids, { antiLock: settings.help !== 'none', traction: settings.help === 'full', stability: settings.help === 'full' });
     controls.helping = settings.help !== 'none';
@@ -108,12 +117,12 @@ async function start(): Promise<void> {
   }
 
   function openMenu(): void {
-    if (benchmark.running || menu.visible) return;
+    if (benchmark.running || menu.visible || raceHud.visible) return;
     map.hide();
     startSign.hide();
     resultSign.hide();
     menuButton.hidden = true;
-    menu.open();
+    menu.open(festival.racing);
   }
 
   function closeMenu(): void {
@@ -122,7 +131,8 @@ async function start(): Promise<void> {
   }
 
   function backToRoad(): void {
-    drive.backToRoad();
+    if (festival.race) festival.rescue();
+    else drive.backToRoad();
     arrived();
     closeMenu();
   }
@@ -135,12 +145,12 @@ async function start(): Promise<void> {
   }
 
   function openMap(): void {
-    if (benchmark.running || map.visible) return;
+    if (benchmark.running || map.visible || festival.race) return;
     startSign.hide();
     resultSign.hide();
     menu.hide();
     menuButton.hidden = true;
-    map.open(stops(), drive.state);
+    map.open(stops(), drive.state, career.progress.credits);
   }
 
   function closeMap(): void {
@@ -150,14 +160,46 @@ async function start(): Promise<void> {
 
   /** Everything the map offers. */
   function stops(): Stop[] {
-    return SPOTS.map((spot) => {
+    const races = festival.venues.map(({ spec, x, z, length, path }): Stop => {
+      const known = career.progress.races[spec.id];
+      const facts = [`${((length * spec.laps) / MILE).toFixed(1)} mi`, `${spec.field} cars`, `${spec.prize.toLocaleString('en-US')} credits to win`];
+      if (known) facts.push(`Best: ${known.place === 1 ? 'won' : `place ${known.place}`}, ${clockTime(known.time)}`);
+      return { id: spec.id, name: spec.name, kind: 'race', x, z, about: spec.about, facts, action: 'Race', path };
+    });
+    const places = SPOTS.map((spot): Stop => {
       const { road, s, lateral } = findSpot(land, spot);
       const { x, z } = road.offsetAt(s, lateral);
       return { id: spot.name, name: spot.name, kind: 'place', x, z, about: spot.about, facts: [], action: 'Drive from here' };
     });
+    return [...races, ...places];
+  }
+
+  function startRace(id: string): void {
+    for (const sign of [startSign, resultSign, menu, map]) sign.hide();
+    drive.autopilot = null;
+    vehicle.startEngine();
+    festival.start(id);
+    hud.race = { path: festival.path!, others: drive.cars.slice(1) };
+    apply();
+    arrived();
+    takeTheWheel();
+  }
+
+  /** Puts the results away, or the race, and lets the player roam. */
+  function leaveRace(): void {
+    festival.leave();
+    hud.race = null;
+    apply();
+    takeTheWheel();
+  }
+
+  function giveUp(): void {
+    menu.hide();
+    leaveRace();
   }
 
   function goTo(stop: Stop): void {
+    if (stop.kind === 'race') return startRace(stop.id);
     const spot = SPOTS.find(({ name }) => name === stop.id);
     if (spot) drive.placeAt(spot);
     vehicle.repair();
@@ -167,6 +209,7 @@ async function start(): Promise<void> {
 
   keyboard.onPress('Escape', () => {
     if (benchmark.running) stopBenchmark();
+    else if (raceHud.visible) leaveRace();
     else if (map.visible) closeMap();
     else if (menu.visible) closeMenu();
     else openMenu();
@@ -178,7 +221,7 @@ async function start(): Promise<void> {
   // On signs the cross moves between buttons, A presses and B goes back.
   const onSign = (action: () => void) => () => void ((signUp() || reading()) && action());
   player.pad.onPress(PAD.a, onSign(() => (document.activeElement as HTMLElement | null)?.click()));
-  player.pad.onPress(PAD.b, onSign(() => (map.visible ? closeMap() : menu.visible && closeMenu())));
+  player.pad.onPress(PAD.b, () => (map.visible ? closeMap() : menu.visible ? closeMenu() : free(accept)()));
   player.pad.onPress(PAD.up, onSign(() => moveFocus(-1)));
   player.pad.onPress(PAD.down, onSign(() => moveFocus(1)));
 
@@ -192,6 +235,8 @@ async function start(): Promise<void> {
   onPress('KeyC', flip('inside'));
   onPress('KeyT', flip('night'));
   onPress('KeyR', backToRoad);
+  const accept = () => void (festival.offer && !signUp() && startRace(festival.offer.id));
+  onPress('Enter', accept);
   player.pad.onPress(PAD.y, free(flip('inside')));
   player.pad.onPress(PAD.x, free(backToRoad));
   player.pad.onPress(PAD.right, free(() => vehicle.requestShift(1)));
@@ -223,6 +268,8 @@ async function start(): Promise<void> {
   }
 
   function startBenchmark(): void {
+    festival.leave();
+    hud.race = null;
     startSign.hide();
     resultSign.hide();
     menu.hide();
@@ -271,7 +318,7 @@ async function start(): Promise<void> {
     last = now;
 
     const parked = signUp();
-    if (parked && !reading() && (keyboard.isDown(...DRIVE_KEYS) || player.wantsToGo())) takeTheWheel();
+    if (parked && !raceHud.visible && !reading() && (keyboard.isDown(...DRIVE_KEYS) || player.wantsToGo())) takeTheWheel();
     // The world stands still behind the menu.
     const passed = reading() ? 0 : seconds;
     const down = (...codes: string[]) => !reading() && keyboard.isDown(...codes);
@@ -282,6 +329,7 @@ async function start(): Promise<void> {
     view.update(passed, drive.state);
     driver.update(passed, drive.state, { left: down('KeyZ'), right: down('KeyX') });
     scene.advance(passed, drive.state);
+    if (!benchmark.running && !(startSign.visible || resultSign.visible)) festival.update(passed);
     hud.update(passed, drive.state, { outside: !settings.inside, quiet: parked || reading() || benchmark.running });
     if (player.pad.look.x || player.pad.look.y) driver.look(player.pad.look.x * 16, player.pad.look.y * 9);
     else if (padLooked) driver.letGo();
@@ -330,7 +378,7 @@ async function start(): Promise<void> {
   startSign.ready(land.roads.reduce((sum, road) => sum + road.length, 0));
   await renderer.setAnimationLoop(frame);
   // For looking under the hood from the browser's console, and for tests/visual/play.mjs.
-  Object.assign(window, { drivingSim: { state: drive.state, drive, benchmark, driver, picture, settings } });
+  Object.assign(window, { drivingSim: { state: drive.state, drive, benchmark, driver, picture, settings, festival, career } });
 }
 
 start().catch((error: unknown) => {

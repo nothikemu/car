@@ -12,6 +12,7 @@ import { coupe } from '../cars/coupe';
 import { RACES } from './race/events';
 import { dress } from './race/liveries';
 import { Race } from './race/race';
+import { RaceView } from './render/race-view';
 import { createVehicleState } from './sim/vehicle-state';
 import type { ModelName } from './render/fleet-model';
 import type { Stranger } from './render/fleet-view';
@@ -19,6 +20,7 @@ import type { Stranger } from './render/fleet-view';
 /** Lets automated checks put the car somewhere, run it, and take a picture. Used by tests/visual/capture.mjs. */
 export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCamera, driver: DriverCamera, scene: GameScene) {
   let inside = true;
+  let raceView: RaceView | null = null;
   const look = { left: false, right: false };
   const controls = new DriverControls(coupe);
   return {
@@ -55,12 +57,18 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
       drive.autopilot = null;
       view.snap(drive.state);
       const idle = createDriverInputs();
+      const { route, line, startAt, distance } = race;
+      raceView?.dispose();
+      raceView = new RaceView(drive.land, scene.night, route, line, startAt, distance);
+      scene.addToWorld(raceView.group);
       while (race.time < seconds) {
         drive.advance(1 / 60, idle);
         view.update(1 / 60, drive.state);
         driver.update(1 / 60, drive.state, look);
         scene.advance(1 / 60, drive.state);
       }
+      const [me] = race.runners;
+      raceView.update(me!.s, me!.progress, drive.state.speed);
       scene.arrive(drive.state);
       return race;
     },

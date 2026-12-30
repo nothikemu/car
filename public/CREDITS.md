@@ -3,6 +3,7 @@
 | Asset | Source | License |
 |---|---|---|
 | The car model | Original, built by `models/coupe.py` | Part of this project |
+| Rivals and everyday vehicles | Original, built by `models/fleet.py` | Part of this project |
 | The cockpit model and its baked light | Original, built by `models/cockpit` and `models/bake` | Part of this project |
 | The driver's gloves | Built by `models/cockpit/glove.py` on the "generic hand" of the [WebXR Input Profiles](https://github.com/immersive-web/webxr-input-profiles) assets: reshaped, thickened, sewn and posed | MIT, copyright 2019 Amazon |
 | The driver's jacket, jeans, shoes and belt | Original, built by `models/cockpit/clothes.py`, `driver.py` and `hands.py` | Part of this project |

@@ -5,6 +5,7 @@ import type { VehicleState } from '../sim/vehicle-state';
 import type { FleetModel, FleetModels, FleetShape, ModelName } from './fleet-model';
 import { createFleetMaterial } from './materials/fleet';
 import type { NightLights } from './night';
+import { SHADOW_LAYER } from '../world/sky';
 import type { WorldOrigin } from './world-origin';
 
 export type Rgb = readonly [number, number, number];
@@ -43,7 +44,8 @@ class Crowd {
   count = 0;
   private readonly cars: InstancedInterleavedBuffer;
 
-  constructor(shape: FleetShape, material: Material, readonly most: number) {
+  /** `shadow` tells whether these cars throw one, or are there for nothing else. */
+  constructor(shape: FleetShape, material: Material, readonly most: number, shadow: 'yes' | 'no' | 'only') {
     const geometry = new InstancedBufferGeometry();
     const fixed = new InterleavedBuffer(shape.vertices, 8);
     geometry.setAttribute('position', new InterleavedBufferAttribute(fixed, 3, 0));
@@ -56,7 +58,9 @@ class Crowd {
     geometry.instanceCount = 0;
     this.mesh = new Mesh(geometry, material);
     this.mesh.frustumCulled = false;
-    this.mesh.castShadow = this.mesh.receiveShadow = true;
+    this.mesh.castShadow = shadow !== 'no';
+    this.mesh.receiveShadow = shadow !== 'only';
+    if (shadow === 'only') this.mesh.layers.set(SHADOW_LAYER);
     this.mesh.visible = false;
   }
 
@@ -82,7 +86,8 @@ class Crowd {
 /** Every car but the player's: rivals and traffic, in a few draw calls however many there are. */
 export class FleetView {
   readonly group = new Group();
-  private readonly crowds: Record<string, { model: FleetModel; body: Crowd[]; wheel: Crowd[] }> = {};
+  /** For each model its levels of detail, and a lighter one of those that throw shadows close by. */
+  private readonly crowds: Record<string, { model: FleetModel; body: Crowd[]; wheel: Crowd[]; shadow: Crowd }> = {};
   private readonly shades: Crowd;
   private readonly glows: Glows;
   private readonly car = new Matrix4();
@@ -92,15 +97,15 @@ export class FleetView {
     this.group.name = 'fleet';
     const material = createFleetMaterial(models.kinds, night);
     for (const [name, model] of Object.entries(models.models)) {
-      const crowd = (most: number) => (shape: FleetShape) => {
-        const one = new Crowd(shape, material, most);
+      const crowd = (shape: FleetShape, most: number, shadow: 'yes' | 'no' | 'only') => {
+        const one = new Crowd(shape, material, most, shadow);
         this.group.add(one.mesh);
         return one;
       };
-      this.crowds[name] = { model, body: model.body.map(crowd(MOST)), wheel: model.wheel.map(crowd(MOST * 4)) };
+      const all = (shapes: FleetShape[], most: number, near: 'yes' | 'no') => shapes.map((shape, level) => crowd(shape, most, level < 2 ? near : 'yes'));
+      this.crowds[name] = { model, body: all(model.body, MOST, 'no'), wheel: all(model.wheel, MOST * 4, 'no'), shadow: crowd(model.body[2]!, MOST, 'only') };
     }
-    this.shades = new Crowd(ground(), createShadeMaterial(occlusion), MOST * 2);
-    this.shades.mesh.castShadow = false;
+    this.shades = new Crowd(ground(), createShadeMaterial(occlusion), MOST * 2, 'no');
     this.shades.mesh.renderOrder = 1;
     this.glows = new Glows();
     this.group.add(this.shades.mesh, this.glows.mesh);
@@ -114,15 +119,16 @@ export class FleetView {
       const away = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z);
       const level = LEVELS.findIndex((far) => away < far);
       if (level < 0) continue;
-      const { model, body, wheel } = this.crowds[stranger.model]!;
+      const { model, body, wheel, shadow } = this.crowds[stranger.model]!;
       const at = place.set(p.x - origin.x, p.y, p.z - origin.z);
       this.car.compose(at, turn.set(q.x, q.y, q.z, q.w), ONE);
       body[level]!.add(this.car, stranger, lights);
+      if (level < 2) shadow.add(this.car, stranger, 0);
       this.addWheels(stranger, model, wheel[level]!);
       if (away < 260) this.addShade(stranger, model, at);
       if (lights > 0) this.glows.add(this.car, model, pose.brake, eye, origin);
     }
-    for (const { body, wheel } of Object.values(this.crowds)) for (const crowd of [...body, ...wheel]) crowd.send();
+    for (const { body, wheel, shadow } of Object.values(this.crowds)) for (const crowd of [...body, ...wheel, shadow]) crowd.send();
     this.shades.send();
     this.glows.send();
   }

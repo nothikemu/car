@@ -15,6 +15,8 @@ export interface Stop {
   facts: string[];
   /** What the main button says. */
   action: string;
+  /** The way of a race. */
+  path?: Path2D;
 }
 
 const NEAREST = 0.62;
@@ -45,13 +47,13 @@ export class MapScreen {
     return !this.screen.hidden;
   }
 
-  open(stops: readonly Stop[], car: VehicleState): void {
+  open(stops: readonly Stop[], car: VehicleState, credits: number): void {
     this.car = car;
+    byId('map-credits').textContent = `${credits.toLocaleString('en-US')} credits`;
     this.screen.hidden = false;
     this.show(stops);
     this.fit();
     this.pick(this.picked ? this.picked.id : stops[0]!.id);
-    this.draw();
     this.marks.get(this.picked!.id)?.row.focus({ preventScroll: true });
   }
 
@@ -98,6 +100,7 @@ export class MapScreen {
     byId('map-about').textContent = mark.stop.about;
     byId('map-facts').replaceChildren(...mark.stop.facts.map((fact) => Object.assign(document.createElement('li'), { textContent: fact })));
     this.go.textContent = mark.stop.action;
+    this.draw();
   }
 
   /** The whole island, beside the panel. */
@@ -124,6 +127,7 @@ export class MapScreen {
     const pen = paper.getContext('2d')!;
     const sharp = { ...view, scale: view.scale * ratio };
     this.map.draw(pen, sharp);
+    if (this.picked?.path) this.map.way(pen, sharp, this.picked.path);
     this.map.label(pen, sharp, 13 * ratio);
     if (car) drawCar(pen, paper.width / 2 + (car.position.x - view.x) * sharp.scale, paper.height / 2 + (car.position.z - view.z) * sharp.scale, headingOf(car.orientation), 13 * ratio);
     for (const { stop, pin } of this.marks.values()) {

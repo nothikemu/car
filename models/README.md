@@ -87,3 +87,13 @@ python models/land_textures.py
 ## The trees
 
 `models/trees/make.mjs` grows them in a headless browser. Its first lines say how to run it.
+
+## Rivals and traffic
+
+```bash
+python models/fleet.py
+```
+
+This makes `models/fleet.bin`: lighter copies of the coupe for rivals, and six everyday vehicles, each in three levels of
+detail with baked shade. It takes about fifteen seconds and needs `models/coupe.glb`. `--preview some/folder van` renders
+the van from both ends instead.

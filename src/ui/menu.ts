@@ -1,4 +1,5 @@
 import type { Detail } from '../render/picture-scale';
+import type { Level } from '../race/race';
 import type { ShiftMode } from '../sim/gearbox';
 import { byId } from './dom';
 
@@ -9,13 +10,16 @@ export interface Settings {
   gearbox: ShiftMode;
   /** How much the car looks after itself. */
   help: 'full' | 'some' | 'none';
+  /** How fast the others in a race are, and whether the road shows the way. */
+  level: Level;
+  line: boolean;
   detail: Detail | 'auto';
   /** Meters up and back from where the seat stands, and degrees wider than usual. */
   seat: { height: number; reach: number; fov: number };
   readout: boolean;
 }
 
-export const defaultSettings = (): Settings => ({ night: false, inside: true, gearbox: 'automatic', help: 'full', detail: 'auto', seat: { height: 0, reach: 0, fov: 0 }, readout: false });
+export const defaultSettings = (): Settings => ({ night: false, inside: true, gearbox: 'automatic', help: 'full', level: 'medium', line: true, detail: 'auto', seat: { height: 0, reach: 0, fov: 0 }, readout: false });
 
 interface MenuActions {
   /** A setting has changed. */
@@ -24,6 +28,7 @@ interface MenuActions {
   backToRoad(): void;
   map(): void;
   benchmark(): void;
+  giveUp(): void;
 }
 
 /** The sign with all the choices that nobody needs while driving. Changes show behind it at once. */
@@ -31,10 +36,11 @@ export class Menu {
   private readonly sign = byId('menu');
   private readonly seat = { height: byId<HTMLInputElement>('seat-height'), reach: byId<HTMLInputElement>('seat-reach'), fov: byId<HTMLInputElement>('seat-fov') };
   private readonly readout = byId<HTMLInputElement>('show-readout');
+  private readonly line = byId<HTMLInputElement>('show-line');
 
   constructor(
     private readonly settings: Settings,
-    { change, close, backToRoad, map, benchmark }: MenuActions,
+    { change, close, backToRoad, map, benchmark, giveUp }: MenuActions,
   ) {
     this.sign.addEventListener('input', () => {
       this.read();
@@ -45,14 +51,18 @@ export class Menu {
     byId('menu-road').addEventListener('click', backToRoad);
     byId('menu-map').addEventListener('click', map);
     byId('menu-measure').addEventListener('click', benchmark);
+    byId('menu-give-up').addEventListener('click', giveUp);
   }
 
   get visible(): boolean {
     return !this.sign.hidden;
   }
 
-  open(): void {
+  /** During a race the menu offers the way out of it instead of the map and the benchmark. */
+  open(racing: boolean): void {
     this.show();
+    byId('menu-map').hidden = byId('menu-measure').hidden = racing;
+    byId('menu-give-up').hidden = !racing;
     this.sign.hidden = false;
     byId('menu-close').focus({ preventScroll: true });
   }
@@ -69,6 +79,8 @@ export class Menu {
     this.pick('gearbox', settings.gearbox);
     this.pick('help', settings.help);
     this.pick('detail', settings.detail);
+    this.pick('level', settings.level);
+    this.line.checked = settings.line;
     for (const name of ['height', 'reach', 'fov'] as const) this.seat[name].value = String(settings.seat[name]);
     this.readout.checked = settings.readout;
     for (const name of ['gearbox', 'help'] as const) {
@@ -83,6 +95,8 @@ export class Menu {
     settings.gearbox = this.picked('gearbox') as ShiftMode;
     settings.help = this.picked('help') as Settings['help'];
     settings.detail = this.picked('detail') as Settings['detail'];
+    settings.level = this.picked('level') as Level;
+    settings.line = this.line.checked;
     for (const name of ['height', 'reach', 'fov'] as const) settings.seat[name] = Number(this.seat[name].value);
     settings.readout = this.readout.checked;
   }

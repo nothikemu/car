@@ -21,10 +21,15 @@ const SHARES = [1, 0.7, 0.5, 0.35, 0.25, 0.2, 0.15, 0.1];
 const LOOK_EVERY = 10;
 
 export type Level = 'easy' | 'medium' | 'hard';
-const PACE: Record<Level, number> = { easy: 0.84, medium: 0.91, hard: 0.975 };
+const PACE: Record<Level, number> = { easy: 0.78, medium: 0.87, hard: 0.965 };
 
 /** The others in the field. All made up. */
 const NAMES = ['Ilse', 'Mateo', 'Yuna', 'Bram', 'Sade', 'Oskar', 'Priya', 'Levi', 'Noor', 'Hanae'];
+
+/** Where on its route a race starts: behind the line there is room for the grid. A loop has that anyway. */
+export function startLine(route: Route, { field }: RaceSpec): number {
+  return route.closed ? 0 : 8 + Math.ceil(field / 2) * ROW;
+}
 
 /** One race from the grid to the last car home. Time runs with the physics, so nothing here depends on the frame rate. */
 export class Race {
@@ -53,8 +58,7 @@ export class Race {
   ) {
     this.route = new Route(drive.land, spec.route);
     this.line = new RacingLine(this.route);
-    const rows = Math.ceil(spec.field / 2);
-    this.startAt = this.route.closed ? 0 : 8 + rows * ROW;
+    this.startAt = startLine(this.route, spec);
     this.distance = this.route.closed ? this.route.length * spec.laps : this.findFinish() - this.startAt;
 
     drive.clear();
@@ -131,6 +135,7 @@ export class Race {
   end(): void {
     this.drive.onStep = null;
     this.drive.me.pilot = null;
+    this.drive.vehicle.held = false;
     this.drive.clear();
   }
 

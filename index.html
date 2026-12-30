@@ -54,11 +54,38 @@
       </div>
     </div>
 
+    <div id="race" hidden>
+      <div id="place">
+        <b id="place-number">1</b>
+      </div>
+      <div id="race-clock">
+        <p id="place-field"></p>
+        <p id="race-time">0:00.0</p>
+        <p id="race-lap"></p>
+      </div>
+      <ol id="gaps"></ol>
+    </div>
+
+    <div id="lights" data-phase="off" aria-hidden="true" hidden><i></i><i></i><i></i></div>
+    <p id="notice" role="status" hidden></p>
+    <p id="offer" role="status" hidden><b id="offer-name"></b><kbd>Enter</kbd><span>Race</span></p>
+
+    <section id="race-result" class="sign guide" role="dialog" aria-labelledby="race-title" hidden>
+      <h2><span id="race-title"></span><span id="race-name"></span></h2>
+      <ol id="race-order"></ol>
+      <p id="race-best">Your best time here.</p>
+      <p id="race-prize"></p>
+      <div class="actions">
+        <button id="race-done" class="main">Drive on</button>
+        <button id="race-again">Race again</button>
+      </div>
+    </section>
+
     <section id="map" role="dialog" aria-labelledby="map-title" hidden>
       <canvas id="map-paper" aria-hidden="true"></canvas>
       <div id="map-pins"></div>
       <div id="map-panel" class="sign guide">
-        <h2 id="map-title">Vesper Island</h2>
+        <h2><span id="map-title">Vesper Island</span><span id="map-credits"></span></h2>
         <div id="map-list"></div>
         <div id="map-card">
           <h3 id="map-name"></h3>
@@ -127,6 +154,15 @@
               <label><input type="radio" name="detail" value="low" /><span>Fastest</span></label>
             </div>
           </div>
+          <div role="radiogroup" aria-labelledby="menu-level" class="spaced">
+            <h3 id="menu-level">Rivals</h3>
+            <div class="pick">
+              <label><input type="radio" name="level" value="easy" /><span>Easy</span></label>
+              <label><input type="radio" name="level" value="medium" /><span>Medium</span></label>
+              <label><input type="radio" name="level" value="hard" /><span>Hard</span></label>
+            </div>
+          </div>
+          <label class="check"><input id="show-line" type="checkbox" /><span>Show the racing line on the road</span></label>
           <div class="slides">
             <label for="seat-height">Seat height</label>
             <input id="seat-height" type="range" min="-0.05" max="0.045" step="0.005" />
@@ -142,6 +178,7 @@
         <button id="menu-close" class="main">Drive on</button>
         <button id="menu-map">Map</button>
         <button id="menu-road">Back to the road</button>
+        <button id="menu-give-up" hidden>Give up the race</button>
         <button id="menu-measure">Run benchmark</button>
       </div>
     </section>

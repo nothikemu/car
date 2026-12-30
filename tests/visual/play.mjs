@@ -2,7 +2,7 @@
  * Plays the built game with real key presses and clicks, and checks that it does what it is told.
  *
  *     npm run build
- *     node tests/visual/play.mjs [drive|cockpit|map|gamepad|benchmark ...]
+ *     node tests/visual/play.mjs [drive|cockpit|map|race|gamepad|benchmark ...]
  *
  * Without a graphics card a frame takes a good part of a second, and the game never runs more than a tenth of a second per
  * frame. So the page draws its picture small, and each part still needs about a minute. Two at a time are faster.
@@ -112,10 +112,10 @@ async function cockpit(page, url) {
   await page.locator('#seat-height').fill('0.03');
   assert.match(await page.locator('#menu').innerText(), /E shifts up, Q down/);
   assert.match(await page.locator('#menu').innerText(), /Easy on the gas/);
-  const wanted = { night: true, inside: true, gearbox: 'manual', help: 'none', detail: 'auto', seat: { height: 0.03, reach: 0, fov: 0 }, readout: false };
+  const wanted = { night: true, inside: true, gearbox: 'manual', help: 'none', level: 'medium', line: true, detail: 'auto', seat: { height: 0.03, reach: 0, fov: 0 }, readout: false };
   assert.deepEqual(await settings(page), wanted);
   assert.deepEqual(await page.evaluate(() => ({ ...drivingSim.drive.vehicle.aids })), { antiLock: false, traction: false, stability: false });
-  await page.getByText('Drive on').click();
+  await page.locator('#menu-close').click();
   await page.locator('#menu').waitFor({ state: 'hidden' });
   step('the menu button opens the menu: night, gear lever, help and seat');
 
@@ -156,6 +156,50 @@ async function map(page, url) {
   await page.keyboard.press('Escape');
   await page.locator('#map').waitFor({ state: 'hidden' });
   step('M opens the map while driving, and Esc closes it');
+}
+
+async function race(page, url) {
+  await open(page, url);
+  await page.locator('#pick-place').click();
+  await page.locator('.stop.race').first().click();
+  assert.match(await page.locator('#map-card').innerText(), /Harbor Circuit[\s\S]*3\.\d mi[\s\S]*6 cars[\s\S]*4,000 credits/);
+  await page.locator('#map-go').click();
+  await page.locator('#race').waitFor({ state: 'visible' });
+  assert.match(await page.locator('#race').innerText(), /6[\s\S]*of 6[\s\S]*Lap 1 of 3/);
+  step('a race from the map: the player stands last on the grid');
+
+  await page.keyboard.press('KeyC');
+  await page.keyboard.down('KeyW');
+  await until(page, 'drivingSim.festival.race.time < 0 && s.speed === 0 && s.rpm > 2000');
+  await until(page, 'drivingSim.festival.race.time > 0.5 && s.speed > 3');
+  await page.keyboard.up('KeyW');
+  step('held on the grid with the engine up, and off when the light turns green');
+
+  // The rest of the race in fast motion, with someone else at the wheel.
+  const fast = (seconds) => page.evaluate((seconds) => {
+    const { drive, festival } = drivingSim;
+    const { race } = festival;
+    drive.me.pilot = race.racers[0];
+    for (let t = 0; t < seconds && !race.runners[0].finished; t += 0.1) drive.advance(0.1, drive.me.inputs);
+    return race.runners.map((r) => r.car.mishaps).reduce((a, b) => a + b, 0);
+  }, seconds);
+  assert.equal(await fast(60), 0);
+  await page.waitForFunction(() => /Lap 2 of 3/.test(document.querySelector('#race').textContent), null, { timeout: 30000 });
+  step('laps are counted');
+
+  await fast(400);
+  await page.locator('#race-result').waitFor({ state: 'visible', timeout: 60000 });
+  const result = await page.locator('#race-result').innerText();
+  assert.match(result, /(You won|Finished \d(st|nd|rd|th))[\s\S]*Harbor Circuit[\s\S]*You[\s\S]*2:[\s\S]*credits earned/);
+  step(`the results are up: ${result.split('\n')[0]}`);
+
+  await page.locator('#race-done').click();
+  await page.locator('#race-result').waitFor({ state: 'hidden' });
+  assert.equal(await page.evaluate(() => drivingSim.drive.cars.length), 1);
+  await page.keyboard.press('KeyM');
+  await page.locator('#map').waitFor({ state: 'visible' });
+  assert.doesNotMatch(await page.locator('#map-credits').innerText(), /^0 /);
+  step('the others are gone, and the credits are on the map');
 }
 
 async function gamepad(page, url) {
@@ -229,7 +273,7 @@ async function benchmark(page, url) {
   step('a driving key puts the sign away');
 }
 
-const parts = { drive, cockpit, map, gamepad, benchmark };
+const parts = { drive, cockpit, map, race, gamepad, benchmark };
 const wanted = process.argv.slice(2);
 for (const name of wanted.length ? wanted : Object.keys(parts)) {
   const { page, url, errors, close } = await openGame({ width: 1100, height: 620 });

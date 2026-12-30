@@ -89,6 +89,18 @@ export class PaperMap {
     pen.translate(-x, -z);
   }
 
+  /** The way of a race, on top of the roads. */
+  way(pen: Pen, view: MapView, path: Path2D, bold = 1): void {
+    this.enter(pen, view);
+    pen.lineJoin = pen.lineCap = 'round';
+    for (const [wide, ink] of [[9, '#ffffff'], [5.5, '#a3201a']] as const) {
+      pen.lineWidth = (wide * bold) / view.scale;
+      pen.strokeStyle = ink;
+      pen.stroke(path);
+    }
+    pen.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
   /** Names of the big roads, written along the way they run. */
   label(pen: Pen, view: MapView, size: number): void {
     pen.textAlign = 'center';
