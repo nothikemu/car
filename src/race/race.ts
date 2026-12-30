@@ -75,6 +75,7 @@ export class Race {
     this.standIn = this.racers[0]!;
     this.lineUp();
     drive.onStep = (dt) => this.step(dt);
+    drive.watch(this, ...this.runners, ...this.racers);
   }
 
   /** The last spot of an open route from which a car at full speed can still stop before its end. */
@@ -137,6 +138,7 @@ export class Race {
     this.drive.me.pilot = null;
     this.drive.vehicle.held = false;
     this.drive.clear();
+    this.drive.watch();
   }
 
   private step(dt: number): void {

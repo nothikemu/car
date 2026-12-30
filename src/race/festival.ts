@@ -2,6 +2,7 @@ import type { CarSpec } from '../sim/car-spec';
 import type { Drive } from '../core/drive';
 import { headingOf, wrapAngle } from '../core/math';
 import { archLegs, createArch, crossingAt, drawBanner, RaceView } from '../render/race-view';
+import type { Stranger } from '../render/fleet-view';
 import type { GameScene } from '../render/scene';
 import type { RaceHud } from '../ui/race-hud';
 import type { Career } from './career';
@@ -36,6 +37,8 @@ export class Festival {
   race: Race | null = null;
   /** The race that begins right here, for a player who stops at its arch. */
   offer: RaceSpec | null = null;
+  /** The others in the race that is on, as the picture needs them. */
+  rivals: readonly Stranger[] = [];
   private view: RaceView | null = null;
   private sinceFinish = 0;
   private wrongWay = 0;
@@ -95,7 +98,7 @@ export class Festival {
     this.race = race;
     this.view = new RaceView(drive.land, scene.night, race.route, race.line, race.startAt, race.distance);
     scene.addToWorld(this.view.group);
-    scene.others = drive.cars.slice(1).map(dress);
+    this.rivals = drive.cars.slice(1).map(dress);
     this.sinceFinish = this.wrongWay = 0;
     this.booked = false;
     this.offer = null;
@@ -107,7 +110,7 @@ export class Festival {
     if (!this.race) return;
     this.race.end();
     this.view?.dispose();
-    this.scene.others = [];
+    this.rivals = [];
     this.race = this.view = null;
     this.hud.end();
   }

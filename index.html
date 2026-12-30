@@ -29,6 +29,7 @@
         <li><kbd>Space</kbd><span>Handbrake</span></li>
         <li><kbd>C</kbd><span>Outside</span></li>
         <li><kbd>M</kbd><span>Map</span></li>
+        <li><kbd>B</kbd><span>Rewind</span></li>
         <li><kbd>Drag</kbd><span>Look around</span></li>
         <li><kbd>Esc</kbd><span>Menu</span></li>
       </ul>
@@ -68,6 +69,9 @@
 
     <div id="lights" data-phase="off" aria-hidden="true" hidden><i></i><i></i><i></i></div>
     <p id="notice" role="status" hidden></p>
+    <div id="score" hidden><span id="score-label"></span><b id="score-points"></b><i id="score-times"></i></div>
+    <p id="outcome" role="status" hidden><b id="outcome-name"></b><span id="outcome-text"></span><i id="outcome-stars"></i></p>
+    <p id="hint" role="status" hidden><kbd>B</kbd><span>Hold to go back in time</span></p>
     <p id="offer" role="status" hidden><b id="offer-name"></b><kbd>Enter</kbd><span>Race</span></p>
 
     <section id="race-result" class="sign guide" role="dialog" aria-labelledby="race-title" hidden>
@@ -163,6 +167,7 @@
             </div>
           </div>
           <label class="check"><input id="show-line" type="checkbox" /><span>Show the racing line on the road</span></label>
+          <label class="check"><input id="with-traffic" type="checkbox" /><span>Traffic on the roads</span></label>
           <div class="slides">
             <label for="seat-height">Seat height</label>
             <input id="seat-height" type="range" min="-0.05" max="0.045" step="0.005" />

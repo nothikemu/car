@@ -5,11 +5,13 @@ import type { Vehicle } from '../sim/vehicle';
 import type { VehicleState } from '../sim/vehicle-state';
 import { Autopilot } from '../world/autopilot';
 import type { Land } from '../world/island/land';
+import { Traffic } from '../world/traffic/traffic';
 import type { Road } from '../world/island/road';
 import { findSpot, laneOf, SPOTS, type Spot } from '../world/island/spots';
 import { FixedStepClock } from './fixed-step';
 import { headingOf } from './math';
 import { RoadCar, type Pilot } from './road-car';
+import { Tape } from './tape';
 
 /** Physics steps per second. Tires and clutches are stiff enough to need this many. */
 export const PHYSICS_RATE = 1000;
@@ -20,6 +22,9 @@ const PILOT_INTERVAL = 10;
 /** A car this close behind another is out of the wind, and this much less of it hits: meters, and a share. */
 const WAKE = 32;
 const CALM_AIR = 0.38;
+
+/** Moments are remembered this often, and for so long, in seconds. */
+const TAPE = { every: 0.05, reach: 25 };
 
 /** Deeper than this in the sea, or this long on its roof, and the car needs help. In meters and seconds. */
 const DROWNED = -0.9;
@@ -34,9 +39,13 @@ export class Drive {
   readonly clock = new FixedStepClock(1 / PHYSICS_RATE);
   /** Road, distance right of its middle, and speed for the autopilot, or null while the player drives. */
   autopilot: { road: Road; lateral: number; speed: number } | null = null;
+  /** Everyday cars around the player. Off until someone turns it on. */
+  readonly traffic: Traffic;
   /** Called before every physics step, for what else has to keep time with the cars. */
   onStep: ((dt: number) => void) | null = null;
 
+  /** Remembers the last seconds of everything that moves. */
+  private tape: Tape;
   private readonly pilot: Autopilot;
   private readonly followRoad: Pilot;
   private count = 0;
@@ -47,6 +56,8 @@ export class Drive {
     car: CarSpec,
   ) {
     this.me = this.add(car);
+    this.traffic = new Traffic(land);
+    this.tape = new Tape([this.me, this.traffic], TAPE.every, TAPE.reach);
     this.pilot = new Autopilot(car);
     this.followRoad = { drive: ({ vehicle }, _dt, out) => void (this.autopilot && this.pilot.drive(vehicle.state, this.autopilot.road, this.autopilot.lateral, this.autopilot.speed, out)) };
     this.placeAt(SPOTS[0]!);
@@ -83,6 +94,25 @@ export class Drive {
     this.me.place(at.x, at.z, at.heading + (way < 0 ? Math.PI : 0), speed);
     this.pilot.reset();
     this.count = this.helpless = 0;
+    this.tape.clear();
+  }
+
+  /** Remembers all cars there are now, and what else belongs to a race. Forgets what came before. */
+  watch(...more: object[]): void {
+    this.tape = new Tape([...this.cars, this.traffic, ...more], TAPE.every, TAPE.reach);
+  }
+
+  /** Seconds one can go back. */
+  get memory(): number {
+    return this.tape.length;
+  }
+
+  /** Takes back the last seconds. */
+  rewind(seconds: number): void {
+    this.tape.rewind(seconds);
+    for (const car of this.cars) car.jumped();
+    this.traffic.show(0);
+    this.helpless = 0;
   }
 
   /** Puts the car back on the nearest road, stopped, facing the way it was going, and in good repair. */
@@ -113,6 +143,8 @@ export class Drive {
     if (!me.pilot) Object.assign(me.inputs, player);
     const blend = this.clock.advance(frameSeconds, (dt) => this.step(dt));
     for (const car of cars) car.show(blend);
+    this.traffic.show(blend);
+    this.tape.record(frameSeconds);
     const upright = this.vehicle.chassis.body.up.y > 0.25;
     this.helpless = upright || Math.abs(this.state.speed) > 3 ? 0 : this.helpless + frameSeconds;
   }
@@ -130,6 +162,7 @@ export class Drive {
     for (let i = 0; i < cars.length; i++) {
       for (let j = i + 1; j < cars.length; j++) collide(cars[i]!.vehicle.chassis, cars[j]!.vehicle.chassis);
     }
+    this.traffic.step(dt, cars);
     this.count++;
   }
 

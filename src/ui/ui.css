@@ -482,6 +482,7 @@ kbd {
 }
 
 #notice,
+#hint,
 #offer {
   position: absolute;
   left: 50%;
@@ -502,6 +503,7 @@ kbd {
   font-weight: 750;
 }
 
+#hint,
 #offer {
   --line: var(--paint);
   --face: var(--guide);
@@ -516,9 +518,80 @@ kbd {
   font-size: 19px;
 }
 
+#hint {
+  --face: var(--service);
+  background: var(--service);
+}
+
 #offer b {
   margin-right: 12px;
   font-weight: 700;
+}
+
+/* Points hang in the air like chalk on asphalt: no sign, so that they do not cover the road. */
+
+#score {
+  position: absolute;
+  top: 17vh;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-weight: 650;
+  text-shadow:
+    0 1px 3px rgb(0 0 0 / 0.75),
+    0 0 14px rgb(0 0 0 / 0.45);
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+#score-points {
+  font-size: 52px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+#score-times {
+  color: var(--warning);
+  font-size: 25px;
+  font-weight: 800;
+  font-style: normal;
+  line-height: 1.1;
+}
+
+#score[data-state='booked'] #score-points {
+  color: #8dffc9;
+}
+
+#score[data-state='lost'] #score-points {
+  color: var(--slow);
+  text-decoration: line-through;
+}
+
+#outcome {
+  position: absolute;
+  top: 26px;
+  left: 50%;
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin: 0;
+  padding: 13px 22px 9px;
+  border-radius: 9px;
+  box-shadow:
+    inset 0 0 0 3px var(--service),
+    inset 0 0 0 5px var(--paint);
+  background: var(--service);
+  font-size: 21px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+#outcome i {
+  color: var(--warning);
+  font-style: normal;
+  letter-spacing: 0.08em;
 }
 
 #race-order {

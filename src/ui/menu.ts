@@ -13,13 +13,15 @@ export interface Settings {
   /** How fast the others in a race are, and whether the road shows the way. */
   level: Level;
   line: boolean;
+  /** Whether other cars are on the roads. */
+  traffic: boolean;
   detail: Detail | 'auto';
   /** Meters up and back from where the seat stands, and degrees wider than usual. */
   seat: { height: number; reach: number; fov: number };
   readout: boolean;
 }
 
-export const defaultSettings = (): Settings => ({ night: false, inside: true, gearbox: 'automatic', help: 'full', level: 'medium', line: true, detail: 'auto', seat: { height: 0, reach: 0, fov: 0 }, readout: false });
+export const defaultSettings = (): Settings => ({ night: false, inside: true, gearbox: 'automatic', help: 'full', level: 'medium', line: true, traffic: true, detail: 'auto', seat: { height: 0, reach: 0, fov: 0 }, readout: false });
 
 interface MenuActions {
   /** A setting has changed. */
@@ -37,6 +39,7 @@ export class Menu {
   private readonly seat = { height: byId<HTMLInputElement>('seat-height'), reach: byId<HTMLInputElement>('seat-reach'), fov: byId<HTMLInputElement>('seat-fov') };
   private readonly readout = byId<HTMLInputElement>('show-readout');
   private readonly line = byId<HTMLInputElement>('show-line');
+  private readonly traffic = byId<HTMLInputElement>('with-traffic');
 
   constructor(
     private readonly settings: Settings,
@@ -81,6 +84,7 @@ export class Menu {
     this.pick('detail', settings.detail);
     this.pick('level', settings.level);
     this.line.checked = settings.line;
+    this.traffic.checked = settings.traffic;
     for (const name of ['height', 'reach', 'fov'] as const) this.seat[name].value = String(settings.seat[name]);
     this.readout.checked = settings.readout;
     for (const name of ['gearbox', 'help'] as const) {
@@ -97,6 +101,7 @@ export class Menu {
     settings.detail = this.picked('detail') as Settings['detail'];
     settings.level = this.picked('level') as Level;
     settings.line = this.line.checked;
+    settings.traffic = this.traffic.checked;
     for (const name of ['height', 'reach', 'fov'] as const) settings.seat[name] = Number(this.seat[name].value);
     settings.readout = this.readout.checked;
   }

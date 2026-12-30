@@ -27,6 +27,11 @@ export class GamepadInput {
     this.presses.set(button, action);
   }
 
+  /** Whether a button is down right now. */
+  holds(button: number): boolean {
+    return this.pads().some((p) => p?.connected && p.mapping === 'standard' && p.buttons[button]?.pressed);
+  }
+
   /** Reads the pad into `out`. Returns false, and leaves `out` alone, when there is no pad or nobody touches it. */
   read(out: Wishes): boolean {
     const pad = this.pads().find((p) => p?.connected && p.mapping === 'standard');

@@ -47,6 +47,7 @@ const SHOTS = {
   lighthouse: [['Lighthouse Road', 0.85, 1.4, 12], AUTO, 1],
   drift: [['Runway', 0.5, 4, 24], { throttle: 1, steer: 0.5, handbrake: 0 }, 1.2],
   parade: [{ parade: ['Runway', 0.5, 0, 0] }, null, 0, [-3.4, 1.7, -1.5, 2.2, 0.6, -17]],
+  traffic: [{ traffic: ['Ring Road', 300, 1.85, 12], after: 6, auto: true }, null, 0],
   grid: [{ race: 'climb', after: -1 }, null, 0],
   race: [{ race: 'east', after: 14 }, null, 0],
   numbers: [{ race: 'climb', after: -1 }, null, 0, [-1.2, 1.5, 1.5, -3.4, 0.6, -9]],
@@ -89,9 +90,10 @@ try {
       if (place.race) drivingSim.race(place.race, place.after);
       else {
         drivingSim.scene.others = [];
-        drivingSim.place(...(place.parade ?? place));
+        drivingSim.place(...(place.parade ?? place.traffic ?? place));
         if (seconds) drivingSim.run(seconds, inputs);
         if (place.parade) drivingSim.parade();
+        if (place.traffic) drivingSim.traffic(place.after ?? 4, place.auto);
       }
       drivingSim.vehicle.setMode(move === 'shift' ? 'manual' : 'automatic');
       if (move === 'shift') {

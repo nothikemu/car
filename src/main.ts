@@ -2,7 +2,7 @@ import '@fontsource-variable/overpass';
 import { GPUTimer } from 'three/webgpu';
 import { coupe } from '../cars/coupe';
 import { Drive } from './core/drive';
-import { MILE } from './core/math';
+import { MILE, MPH } from './core/math';
 import { nextFrame } from './core/next-frame';
 import { DriverControls } from './input/driver-controls';
 import { createGroundPoint } from './sim/ground';
@@ -17,7 +17,12 @@ import { GraphicsUnavailableError, createGraphics, drawnSize, graphicsCardName, 
 import { GameScene } from './render/scene';
 import { Benchmark } from './ui/benchmark';
 import { Career, clockTime, newProgress } from './race/career';
+import { Challenges } from './race/challenges';
 import { Festival } from './race/festival';
+import { Skills } from './race/skills';
+import { ChallengeView } from './render/challenge-view';
+import { ScoreHud } from './ui/score-hud';
+import { starsFor } from './race/career';
 import { DebugOverlay } from './ui/debug-overlay';
 import { byId, moveFocus } from './ui/dom';
 import { Hud } from './ui/hud';
@@ -30,13 +35,22 @@ import { ResultSign, StartSign, showTrouble } from './ui/signs';
 import { createTestHook } from './test-hook';
 import './ui/ui.css';
 import { Land } from './world/island/land';
-import { findSpot, SPOTS } from './world/island/spots';
+import { findSpot, laneOf, SPOTS } from './world/island/spots';
+import { TrafficDress } from './world/traffic/dress';
+import type { Stranger } from './render/fleet-view';
 
 /** The benchmark comes into the harbor along the coast, in the right lane, as fast as the bends allow. */
 const BENCHMARK = { road: 'Ring Road', start: 20_000, lateral: 1.85, speed: 38 };
 
 /** The longest frame the car, camera and controls react to. After a stall they carry on instead of catching up. */
 const LONGEST_FRAME = 0.1;
+
+/** How much faster than life time runs backward. */
+const REWIND = 2.4;
+/** After a knock this hard the player hears about rewinding, for so many seconds, and only the first few times. */
+const HARD = 0.45;
+const HINT_STAYS = 3.5;
+const HINTS = 3;
 
 /** Under this name the browser keeps the player's settings. */
 const SETTINGS = 'vesper-settings';
@@ -96,6 +110,14 @@ async function start(): Promise<void> {
   const career = new Career(recall(PROGRESS, newProgress()), (progress) => remember(PROGRESS, progress));
   const raceHud = new RaceHud({ again: () => festival.race && startRace(festival.race.spec.id), done: leaveRace });
   const festival = new Festival(drive, scene, raceHud, career, coupe, () => settings);
+  const scoreHud = new ScoreHud();
+  const skills = new Skills((credits) => career.earn(credits));
+  const challenges = new Challenges(land, career, (outcome) => scoreHud.tell(outcome));
+  const challengeView = new ChallengeView(land, scene.night, challenges);
+  scene.addToWorld(challengeView.group);
+  const trafficDress = new TrafficDress(drive.traffic);
+  const others: Stranger[] = [];
+  scene.others = others;
   /** Nothing moves while the player reads. */
   const reading = () => menu.visible || map.visible;
   const signUp = () => startSign.visible || resultSign.visible || raceHud.visible;
@@ -108,6 +130,8 @@ async function start(): Promise<void> {
     controls.helping = settings.help !== 'none';
     driver.sit(settings.seat);
     overlay.toggle(settings.readout);
+    // Races have the roads to themselves, and measurements must be the same every time.
+    drive.traffic.active = settings.traffic && !festival.race && !benchmark.running;
     fit();
   }
 
@@ -142,6 +166,10 @@ async function start(): Promise<void> {
     view.snap(drive.state);
     driver.snap();
     scene.arrive(drive.state);
+    drive.traffic.clear();
+    skills.reset();
+    challenges.reset();
+    hud.moved();
   }
 
   function openMap(): void {
@@ -171,7 +199,18 @@ async function start(): Promise<void> {
       const { x, z } = road.offsetAt(s, lateral);
       return { id: spot.name, name: spot.name, kind: 'place', x, z, about: spot.about, facts: [], action: 'Drive from here' };
     });
-    return [...races, ...places];
+    const stars = (value: number, marks: readonly [number, number, number], best: string) => (value > 0 ? [`Best: ${best}`, `${starsFor(value, marks)} of 3 stars`] : ['Not tried yet']);
+    const drifts = challenges.zones.map(({ spec, road }): Stop => {
+      const { x, z } = road.pointAt((spec.from + spec.to) / 2);
+      const best = career.progress.drifts[spec.id] ?? 0;
+      return { id: spec.id, name: spec.name, kind: 'drift', x, z, about: spec.about, facts: stars(best, spec.marks, `${Math.round(best).toLocaleString('en-US')} points`), action: 'Drive from here' };
+    });
+    const traps = challenges.traps.map(({ spec, road, s }): Stop => {
+      const { x, z } = road.pointAt(s);
+      const best = (career.progress.speeds[spec.id] ?? 0) / MPH;
+      return { id: spec.id, name: spec.name, kind: 'speed', x, z, about: spec.about, facts: stars(best, spec.marks, `${Math.round(best)} mph`), action: 'Drive from here' };
+    });
+    return [...races, ...drifts, ...traps, ...places];
   }
 
   function startRace(id: string): void {
@@ -201,7 +240,12 @@ async function start(): Promise<void> {
   function goTo(stop: Stop): void {
     if (stop.kind === 'race') return startRace(stop.id);
     const spot = SPOTS.find(({ name }) => name === stop.id);
+    const zone = challenges.zones.find(({ spec }) => spec.id === stop.id);
+    const trap = challenges.traps.find(({ spec }) => spec.id === stop.id);
     if (spot) drive.placeAt(spot);
+    if (zone) drive.place(zone.road, zone.spec.from - 90, laneOf(zone.road, 1));
+    // Far enough away to get up to speed.
+    if (trap) drive.place(trap.road, trap.road.wrap(trap.s - trap.spec.way * trap.spec.lead), laneOf(trap.road, trap.spec.way), 0, trap.spec.way);
     vehicle.repair();
     arrived();
     closeMap();
@@ -285,6 +329,7 @@ async function start(): Promise<void> {
     drive.autopilot = { road, lateral: BENCHMARK.lateral, speed: BENCHMARK.speed };
     arrived();
     benchmark.start();
+    drive.traffic.active = false;
     fit();
     progress.hidden = false;
     canvas.focus();
@@ -310,6 +355,8 @@ async function start(): Promise<void> {
     if (document.hidden) stopBenchmark();
   });
 
+  const hint = byId('hint');
+  let [hinted, hintLeft] = [0, 0];
   let last: number | undefined;
   let padLooked = false;
   function frame(now: number): void {
@@ -324,17 +371,39 @@ async function start(): Promise<void> {
     const down = (...codes: string[]) => !reading() && keyboard.isDown(...codes);
 
     const inputs = controls.update(passed, player.read(!reading()), drive.state);
-    drive.advance(passed, inputs);
-    if (drive.stuck && !benchmark.running) backToRoad();
-    view.update(passed, drive.state);
+    const rewinding = passed > 0 && !parked && !benchmark.running && (!festival.race || festival.racing) && (down('KeyB') || player.pad.holds(PAD.down));
+    if (rewinding) {
+      drive.rewind(passed * REWIND);
+      skills.reset();
+      challenges.reset();
+      view.snap(drive.state);
+      hinted = HINTS;
+    } else {
+      drive.advance(passed, inputs);
+      if (drive.stuck && !benchmark.running) backToRoad();
+      view.update(passed, drive.state);
+    }
+    if (drive.state.hit > HARD && hintLeft <= 0 && hinted < HINTS && !parked) [hinted, hintLeft] = [hinted + 1, HINT_STAYS];
+    hintLeft -= passed;
+    hint.hidden = hintLeft <= 0 || rewinding || parked || reading();
     driver.update(passed, drive.state, { left: down('KeyZ'), right: down('KeyX') });
     scene.advance(passed, drive.state);
     if (!benchmark.running && !(startSign.visible || resultSign.visible)) festival.update(passed);
+    const watching = !parked && !reading() && !benchmark.running;
+    if (watching && !(festival.race && !festival.racing)) {
+      skills.update(passed, drive.state, drive.traffic.cars);
+      if (!festival.race) challenges.update(passed, drive.state);
+    }
+    challengeView.update(passed, drive.state);
+    scoreHud.update(passed, skills, festival.race ? null : challenges.zone, !watching);
     hud.update(passed, drive.state, { outside: !settings.inside, quiet: parked || reading() || benchmark.running });
     if (player.pad.look.x || player.pad.look.y) driver.look(player.pad.look.x * 16, player.pad.look.y * 9);
     else if (padLooked) driver.letGo();
     padLooked = player.pad.look.x !== 0 || player.pad.look.y !== 0;
 
+    others.length = 0;
+    others.push(...festival.rivals);
+    trafficDress.collect(passed, others);
     const draw = () => scene.render(drive.state, settings.inside ? driver : view);
     if (overlay.visible || benchmark.running) {
       timeOnGpu(gpuTimer, draw, (ms) => {
@@ -378,7 +447,7 @@ async function start(): Promise<void> {
   startSign.ready(land.roads.reduce((sum, road) => sum + road.length, 0));
   await renderer.setAnimationLoop(frame);
   // For looking under the hood from the browser's console, and for tests/visual/play.mjs.
-  Object.assign(window, { drivingSim: { state: drive.state, drive, benchmark, driver, picture, settings, festival, career } });
+  Object.assign(window, { drivingSim: { state: drive.state, drive, benchmark, driver, picture, settings, festival, career, challenges, skills } });
 }
 
 start().catch((error: unknown) => {

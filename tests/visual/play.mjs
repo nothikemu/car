@@ -2,7 +2,7 @@
  * Plays the built game with real key presses and clicks, and checks that it does what it is told.
  *
  *     npm run build
- *     node tests/visual/play.mjs [drive|cockpit|map|race|gamepad|benchmark ...]
+ *     node tests/visual/play.mjs [drive|cockpit|map|race|roam|gamepad|benchmark ...]
  *
  * Without a graphics card a frame takes a good part of a second, and the game never runs more than a tenth of a second per
  * frame. So the page draws its picture small, and each part still needs about a minute. Two at a time are faster.
@@ -112,7 +112,7 @@ async function cockpit(page, url) {
   await page.locator('#seat-height').fill('0.03');
   assert.match(await page.locator('#menu').innerText(), /E shifts up, Q down/);
   assert.match(await page.locator('#menu').innerText(), /Easy on the gas/);
-  const wanted = { night: true, inside: true, gearbox: 'manual', help: 'none', level: 'medium', line: true, detail: 'auto', seat: { height: 0.03, reach: 0, fov: 0 }, readout: false };
+  const wanted = { night: true, inside: true, gearbox: 'manual', help: 'none', level: 'medium', line: true, traffic: true, detail: 'auto', seat: { height: 0.03, reach: 0, fov: 0 }, readout: false };
   assert.deepEqual(await settings(page), wanted);
   assert.deepEqual(await page.evaluate(() => ({ ...drivingSim.drive.vehicle.aids })), { antiLock: false, traction: false, stability: false });
   await page.locator('#menu-close').click();
@@ -202,6 +202,47 @@ async function race(page, url) {
   step('the others are gone, and the credits are on the map');
 }
 
+async function roam(page, url) {
+  await open(page, url);
+  await page.locator('#drive').click();
+  await page.keyboard.press('KeyC');
+  await page.waitForFunction('drivingSim.drive.traffic.cars.length > 4', null, { timeout: 60000 });
+  step('there is traffic on the roads');
+
+  await page.locator('#menu-button').click();
+  await page.locator('#with-traffic').uncheck();
+  await page.locator('#menu-close').click();
+  await page.waitForFunction('drivingSim.drive.traffic.cars.length === 0', null, { timeout: 60000 });
+  step('the menu clears the roads');
+
+  // Through the speed trap on the highway.
+  await page.evaluate(() => {
+    const { drive } = drivingSim;
+    const road = drive.land.road('Valley Highway');
+    drive.place(road, 0.56 * road.length - 60, 5.3, 66);
+  });
+  await page.locator('#outcome').waitFor({ state: 'visible', timeout: 60000 });
+  assert.match(await page.locator('#outcome').innerText(), /Valley straight\s+14\d mph, your best\s+★☆☆/);
+  assert.equal(await page.evaluate(() => drivingSim.career.progress.credits), 500);
+  step('the speed trap measures, gives a star and pays for it');
+
+  const far = await state(page);
+  await page.keyboard.down('KeyB');
+  await until(page, `Math.hypot(s.position.x - ${far.position.x}, s.position.z - ${far.position.z}) > 30`);
+  await page.keyboard.up('KeyB');
+  const back = await state(page);
+  assert.ok(back.speed > 55, `still at full speed: ${back.speed}`);
+  await until(page, `Math.hypot(s.position.x - ${back.position.x}, s.position.z - ${back.position.z}) > 20`);
+  step('B goes back in time, and letting go drives on from there');
+
+  await page.keyboard.press('KeyM');
+  await page.getByRole('button', { name: 'Valley straight', exact: true }).first().click();
+  assert.match(await page.locator('#map-facts').innerText(), /Best: 14\d mph\s+1 of 3 stars/);
+  await page.getByRole('button', { name: 'South hairpins', exact: true }).first().click();
+  assert.match(await page.locator('#map-facts').innerText(), /Not tried yet/);
+  step('the map knows the best results');
+}
+
 async function gamepad(page, url) {
   // A pad of the standard kind that this test pushes around.
   await page.addInitScript(() => {
@@ -273,7 +314,7 @@ async function benchmark(page, url) {
   step('a driving key puts the sign away');
 }
 
-const parts = { drive, cockpit, map, race, gamepad, benchmark };
+const parts = { drive, cockpit, map, race, roam, gamepad, benchmark };
 const wanted = process.argv.slice(2);
 for (const name of wanted.length ? wanted : Object.keys(parts)) {
   const { page, url, errors, close } = await openGame({ width: 1100, height: 620 });

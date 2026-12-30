@@ -31,7 +31,7 @@ export interface Stranger {
 /** Up to these distances a car is drawn in its finer models, and at all, in meters. */
 const LEVELS = [17, 62, 1100] as const;
 /** Cars of one model in one level of detail. */
-const MOST = 48;
+const MOST = 40;
 /** Numbers each car hands to the graphics card. */
 const STRIDE = 24;
 /** Size of the baked shading under the coupe, in meters. Others stretch it. Must match models/coupe.py. */

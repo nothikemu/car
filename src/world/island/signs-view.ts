@@ -17,7 +17,7 @@ const GLARE = 1.3;
 const ROW = { wide: 1024, tall: 96 };
 const BOARD = { tall: 0.66, high: 2.5 };
 
-interface Spot {
+export interface SignSpot {
   x: number;
   y: number;
   z: number;
@@ -33,15 +33,27 @@ export function createSignsView(land: Land, night: NightLights): Group {
   return group;
 }
 
+/** Whether a sign with boards `half` meters to each side would stand in a building or right in front of its windows. */
+function isBuilt(land: Land, x: number, z: number, half: number): boolean {
+  return land.data.places.some((place) => {
+    const [dx, dz] = [x - place.x, z - place.z];
+    if (Math.abs(dx) > 60 || Math.abs(dz) > 60) return false;
+    // The plan starts at the middle of its front edge and goes back from there.
+    const [sin, cos] = [Math.sin(place.heading), Math.cos(place.heading)];
+    const [across, back] = [dx * cos - dz * sin, dx * sin + dz * cos];
+    return Math.abs(across) < place.wide / 2 + half && back > -half - 0.4 && back < place.deep + half;
+  });
+}
+
 /** Stands a sign `out` meters beyond the flat strip of a road, looking at the traffic that comes along `way`. */
-function beside(land: Land, road: Road, s: number, side: 1 | -1, way: 1 | -1, out: number): Spot {
+export function beside(land: Land, road: Road, s: number, side: 1 | -1, way: 1 | -1, out: number): SignSpot {
   const p = road.pointAt(s);
   const at = road.offsetAt(s, side * (p.flat + out));
   return { x: at.x, y: Math.max(land.height(at.x, at.z), at.y - 0.6), z: at.z, heading: p.heading + (way > 0 ? Math.PI : 0) };
 }
 
 function arrows(land: Land, night: NightLights): InstancedMesh[] {
-  const [left, right]: [Spot[], Spot[]] = [[], []];
+  const [left, right]: [SignSpot[], SignSpot[]] = [[], []];
   for (const road of land.roads) {
     if (road.kind === 'street' || road.kind === 'dirt' || road.kind === 'runway') continue;
     let since = APART;
@@ -83,7 +95,7 @@ function arrows(land: Land, night: NightLights): InstancedMesh[] {
 
 /** Green signs with the name of a side road and which way it goes. */
 function names(land: Land, night: NightLights): Mesh[] {
-  const signs: { spot: Spot; name: string; left: boolean }[] = [];
+  const signs: { spot: SignSpot; name: string; left: boolean }[] = [];
   for (const road of land.roads) {
     if (road.kind === 'street' && !road.record.name.startsWith('Harbor')) continue;
     for (const joint of [road.record.start, road.record.end]) {
@@ -95,8 +107,10 @@ function names(land: Land, night: NightLights): Mesh[] {
         const before = joint.s - way * ahead;
         if (!main.record.closed && (before < 5 || before > main.length - 5)) continue;
         const s = main.wrap(before);
-        // On the driver's right, looking back at them.
-        signs.push({ spot: beside(land, main, s, way, way, main.kind === 'highway' ? 2.6 : 1.9), name: road.record.name.startsWith('Harbor') ? 'Town, Vesper Pass' : road.record.name, left: joint.side !== way });
+        // On the driver's right, looking back at them, where there is room for it.
+        const spot = beside(land, main, s, way, way, main.kind === 'highway' ? 2.6 : 1.9);
+        if (isBuilt(land, spot.x, spot.z, 1.6)) continue;
+        signs.push({ spot, name: road.record.name.startsWith('Harbor') ? 'Town, Vesper Pass' : road.record.name, left: joint.side !== way });
       }
     }
   }
@@ -136,7 +150,7 @@ function names(land: Land, night: NightLights): Mesh[] {
   const uvs: number[] = [];
   const normals: number[] = [];
   const index: number[] = [];
-  const posts: Spot[] = [];
+  const posts: SignSpot[] = [];
   signs.forEach(({ spot }, i) => {
     const share = shares[i]!;
     const half = (share * tall * ROW.wide) / ROW.tall / 2;
@@ -161,7 +175,7 @@ function names(land: Land, night: NightLights): Mesh[] {
   return [mesh, placed(new BoxGeometry(0.07, high + tall + 0.7, 0.07).translate(0, (high + tall - 0.7) / 2, 0), zinc(night), posts)];
 }
 
-function drawn(width: number, height: number, draw: (pen: CanvasRenderingContext2D) => void): CanvasTexture {
+export function drawn(width: number, height: number, draw: (pen: CanvasRenderingContext2D) => void): CanvasTexture {
   const canvas = Object.assign(document.createElement('canvas'), { width, height });
   draw(canvas.getContext('2d')!);
   const picture = new CanvasTexture(canvas);
@@ -171,7 +185,7 @@ function drawn(width: number, height: number, draw: (pen: CanvasRenderingContext
 }
 
 /** Sheeting that throws headlights straight back. */
-function sheet(picture: CanvasTexture, night: NightLights): MeshStandardNodeMaterial {
+export function sheet(picture: CanvasTexture, night: NightLights): MeshStandardNodeMaterial {
   const material = new MeshStandardNodeMaterial({ roughness: 0.55 });
   const color = texture(picture).rgb.mul(vec3(0.8)).toVar();
   material.colorNode = color;
@@ -180,13 +194,13 @@ function sheet(picture: CanvasTexture, night: NightLights): MeshStandardNodeMate
   return material;
 }
 
-function zinc(night: NightLights): MeshStandardNodeMaterial {
+export function zinc(night: NightLights): MeshStandardNodeMaterial {
   const material = new MeshStandardNodeMaterial({ color: new Color().setRGB(0.27, 0.275, 0.28), roughness: 0.6 });
   material.emissiveNode = night.shine(vec3(0.27, 0.275, 0.28) as never, { toCar: 0.2 });
   return material;
 }
 
-function placed(geometry: BufferGeometry, material: MeshStandardNodeMaterial, spots: Spot[]): InstancedMesh {
+export function placed(geometry: BufferGeometry, material: MeshStandardNodeMaterial, spots: SignSpot[]): InstancedMesh {
   const mesh = new InstancedMesh(geometry, material, spots.length);
   const [matrix, turn, one, at] = [new Matrix4(), new Quaternion(), new Vector3(1, 1, 1), new Vector3()];
   // Shapes are drawn looking along +Z, and a heading of zero looks along -Z.

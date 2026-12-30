@@ -101,3 +101,22 @@ describe('Race', () => {
     expect(prizes.at(-1)).toBeGreaterThan(0);
   });
 });
+
+describe('rewinding a race', () => {
+  test('takes back everyone, the clock and the traffic light, and it goes on from there', () => {
+    const { drive, race } = start('harbor', { field: 4, laps: 2 });
+    run(drive, 14, () => {});
+    const then = { time: race.time, progress: race.runners.map((r) => r.progress), x: race.runners.map((r) => r.car.state.position.x) };
+    run(drive, 6, () => {});
+    expect(race.runners[1]!.progress).toBeGreaterThan(then.progress[1]! + 50);
+    drive.rewind(6);
+    expect(Math.abs(race.time - then.time)).toBeLessThan(0.08);
+    race.runners.forEach((r, i) => {
+      expect(Math.abs(r.progress - then.progress[i]!)).toBeLessThan(4);
+      expect(Math.abs(r.car.state.position.x - then.x[i]!)).toBeLessThan(4);
+    });
+    run(drive, 40, () => {});
+    expect(race.runners.every((r) => r.progress > then.progress[0]! + 700)).toBe(true);
+    expect(race.racers.every((r) => r.rescues === 0)).toBe(true);
+  }, 60000);
+});

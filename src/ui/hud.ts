@@ -35,6 +35,12 @@ export class Hud {
   /** The way of the race that is on, and where the others are. */
   race: { path: Path2D; others: readonly { state: VehicleState }[] } | null = null;
 
+  /** After a jump the name of the road before means nothing. */
+  moved(): void {
+    this.shownFor = Infinity;
+    this.road = this.coming = '';
+  }
+
   /** `outside` is false in the driver's seat, where the car has gauges and a map of its own. */
   update(dt: number, state: VehicleState, { outside, quiet }: { outside: boolean; quiet: boolean }): void {
     this.cluster.hidden = !outside || quiet;

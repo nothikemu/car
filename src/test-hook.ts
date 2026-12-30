@@ -16,6 +16,7 @@ import { RaceView } from './render/race-view';
 import { createVehicleState } from './sim/vehicle-state';
 import type { ModelName } from './render/fleet-model';
 import type { Stranger } from './render/fleet-view';
+import { TrafficDress } from './world/traffic/dress';
 
 /** Lets automated checks put the car somewhere, run it, and take a picture. Used by tests/visual/capture.mjs. */
 export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCamera, driver: DriverCamera, scene: GameScene) {
@@ -71,6 +72,24 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
       raceView.update(me!.s, me!.progress, drive.state.speed);
       scene.arrive(drive.state);
       return race;
+    },
+    /** Lets the roads around the car fill up, and runs everyone for a while with the car standing still or on autopilot. */
+    traffic(seconds: number, auto = false) {
+      drive.traffic.active = true;
+      drive.traffic.clear();
+      const dress = new TrafficDress(drive.traffic);
+      const others: Stranger[] = [];
+      const hit = drive.land.nearestRoad(drive.state.position.x, drive.state.position.z);
+      drive.autopilot = auto && hit ? { road: hit.road, lateral: hit.lateral, speed: drive.state.speed } : null;
+      for (let t = 0; t < seconds; t += 1 / 60) {
+        drive.advance(1 / 60, createDriverInputs());
+        view.update(1 / 60, drive.state);
+        driver.update(1 / 60, drive.state, look);
+        scene.advance(1 / 60, drive.state);
+      }
+      dress.collect(0, others);
+      scene.others = others;
+      return others.length;
     },
     /** Lines up one car of every kind to the right of the player's, each a little farther ahead. */
     parade() {
