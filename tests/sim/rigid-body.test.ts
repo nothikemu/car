@@ -9,6 +9,23 @@ const run = (b: RigidBody, seconds: number, each?: () => void) => {
   }
 };
 
+describe('a body that tumbles through the air', () => {
+  test('never gains energy, however fast it spins', () => {
+    const body = new RigidBody(1600, { x: 2650, y: 2850, z: 640 });
+    body.place({ x: 0, y: 100, z: 0 }, { x: 0, y: 0, z: 0, w: 1 });
+    Object.assign(body.spin, { x: 9, y: -14, z: 21 });
+    const energy = () => {
+      const { spin: w, right: r, up: u, back: b } = body;
+      const along = (a: typeof r) => w.x * a.x + w.y * a.y + w.z * a.z;
+      return 2650 * along(r) ** 2 + 2850 * along(u) ** 2 + 640 * along(b) ** 2;
+    };
+    const before = energy();
+    for (let i = 0; i < 20000; i++) body.step(0.001);
+    expect(energy() / before).toBeLessThan(1.0001);
+    expect(energy() / before).toBeGreaterThan(0.9);
+  });
+});
+
 describe('a rigid body', () => {
   test('falls like anything else', () => {
     const b = body();

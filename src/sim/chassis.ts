@@ -61,16 +61,18 @@ export class Chassis {
   readonly crash: Crash;
   /** What the driver feels, in m/s²: forward and to the right. */
   readonly felt = { forward: 0, right: 0 };
+  /** Share of the wind that a car ahead keeps off, 0 to 1. */
+  shelter = 0;
   /** Which way is straight out of the ground the car stands on, or last stood on. */
   readonly slope: Vec3 = { x: 0, y: 1, z: 0 };
 
   /** From the center of mass to the point on the ground midway between the axles. */
-  private readonly middle: { y: number; z: number };
+  readonly middle: { y: number; z: number };
   private readonly footing: Footing[];
   private count = 0;
 
   constructor(
-    private readonly car: CarSpec,
+    readonly car: CarSpec,
     private readonly ground: Ground,
   ) {
     const { massKg, inertia, frontWeight, wheelbase, massHeight, trackFront, trackRear } = car;
@@ -241,10 +243,10 @@ export class Chassis {
     const { velocity: v, up, back } = body;
     const speed = Math.hypot(v.x, v.y, v.z);
     if (speed < 0.5) return;
-    const wind = 0.5 * AIR_DENSITY * speed;
+    const wind = 0.5 * AIR_DENSITY * speed * (1 - this.shelter);
     body.push(body.position, -wind * car.dragArea * v.x, -wind * car.dragArea * v.y, -wind * car.dragArea * v.z);
     const ahead = -(v.x * back.x + v.y * back.y + v.z * back.z);
-    const press = 0.5 * AIR_DENSITY * car.liftArea * ahead * ahead;
+    const press = 0.5 * AIR_DENSITY * car.liftArea * ahead * ahead * (1 - this.shelter);
     for (const [share, wheel] of [[car.liftFront, wheels[0]], [1 - car.liftFront, wheels[2]]] as const) {
       body.push(body.point(scratch.p, 0, 0, wheel.z), -up.x * press * share, -up.y * press * share, -up.z * press * share);
     }

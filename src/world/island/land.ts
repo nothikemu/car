@@ -1,6 +1,7 @@
 import { lerp } from '../../core/math';
 import { SURFACES, type Ground, type GroundPoint, type Obstacle, type Surface } from '../../sim/ground';
 import { readMap, type IslandData } from './data';
+import { findMouths, isMouth, openedHalf, type Mouth } from './ribbons';
 import { createRoadPoint, Road, STEP, type RoadPoint } from './road';
 
 /** Roads shape the land this far beyond their flat strip, in meters. Farther out the stored map already knows. */
@@ -38,6 +39,7 @@ export class Land implements Ground {
   readonly solid: ((x: number, z: number, radius: number, out: Obstacle[]) => void)[] = [];
   /** For each square of the map: pairs of road and stretch that can matter there. */
   private readonly near: (Int32Array | undefined)[];
+  private readonly mouths: Mouth[][];
   private readonly squares: number;
   private readonly half: number;
 
@@ -47,6 +49,7 @@ export class Land implements Ground {
     this.squares = (2 * this.half) / SQUARE;
     this.paveQuay();
     this.near = this.listRoads();
+    this.mouths = findMouths(this.roads);
   }
 
   /** Turns the strip between the coast road and the harbor into one paved square. */
@@ -207,7 +210,7 @@ export class Land implements Ground {
     if (hit && (!hit.bridge || near > hit.point.y - 2.5)) {
       const { lateral, point, road } = hit;
       const [sin, cos] = [Math.sin(point.heading), Math.cos(point.heading)];
-      const paved = Math.abs(lateral) < point.half;
+      const paved = this.isPaved(hit);
       const onCurb = !paved && (road.kind === 'street' || (lateral < 0 && isSquare(road, hit.s)));
       out.height = point.y + lateral * point.bank + (onCurb ? CURB : 0);
       // Ahead is (-sin, -cos) and right is (cos, -sin).
@@ -229,6 +232,14 @@ export class Land implements Ground {
     out.nz = -dz * k;
     out.surface = this.wild(x, z, here, 1 / k);
     return out;
+  }
+
+  /** Whether a spot on a road's flat strip is pavement: the road itself, or where a side road opens into it. */
+  isPaved({ road, s, lateral, point }: RoadHit): boolean {
+    const far = Math.abs(lateral);
+    if (far < point.half) return true;
+    const mouths = this.mouths[road.index]!;
+    return (mouths.length > 0 && isMouth(road, mouths, s, Math.sign(lateral))) || far < openedHalf(this.roads, road, s, point.half);
   }
 
   private pavement({ kind }: Road, paved: boolean): Surface {

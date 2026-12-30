@@ -24,7 +24,7 @@ export interface Mouth {
 }
 
 /** Radius of the rounded corners where roads meet. */
-const CORNER: Record<Road['kind'], number> = { highway: 16, coast: 11, pass: 8, lane: 6, street: 3.2, dirt: 6, runway: 10 };
+export const CORNER: Record<Road['kind'], number> = { highway: 16, coast: 11, pass: 8, lane: 6, street: 3.2, dirt: 6, runway: 10 };
 /** Grass beside a road is drawn with it, this far out, so that its edge follows the road exactly. */
 export const VERGE = 3.4;
 
@@ -48,6 +48,18 @@ export function isMouth(road: Road, mouths: readonly Mouth[], s: number, side: n
     const off = road.record.closed ? road.wrap(s - m.from + road.length / 2) - road.length / 2 : s - m.from;
     return off > -room && off < m.to - m.from + room;
   });
+}
+
+/** Half the width of the pavement near the end of a road, where it opens up toward the road it joins. */
+export function openedHalf(roads: readonly Road[], road: Road, s: number, half: number): number {
+  let widest = half;
+  for (const [joint, d] of [[road.record.start, s], [road.record.end, road.length - s]] as const) {
+    if (!joint || joint.side === 0) continue;
+    const r = CORNER[road.kind];
+    const off = d - roads[joint.road]!.pointAt(joint.s).flat;
+    if (off < r) widest = Math.max(widest, half + r - Math.sqrt(Math.max(r * r - (r - Math.max(off, 0)) ** 2, 0)));
+  }
+  return widest;
 }
 
 /** Distances along a road where cross sections go: closer together where it bends or meets another. */
@@ -94,12 +106,10 @@ export class Ribbons {
 
   /** Half the width of the pavement, opened up where the road meets another. */
   private halfAt(road: Road, s: number, p: RoadPoint): { half: number; join: number } {
-    let [half, join] = [p.half, 0];
+    const half = openedHalf(this.land.roads, road, s, p.half);
+    let join = 0;
     for (const [joint, d] of [[road.record.start, s], [road.record.end, road.length - s]] as const) {
       if (!joint || joint.side === 0) continue;
-      const r = CORNER[road.kind];
-      const off = d - this.cut(joint);
-      if (off < r) half = Math.max(half, p.half + r - Math.sqrt(Math.max(r * r - (r - Math.max(off, 0)) ** 2, 0)));
       // Its sign says which end this is, and so which side of the road leads up to the other one.
       const near = smoothstep(26, 0, d - this.cut(joint));
       if (near > Math.abs(join)) join = joint === road.record.end ? near : -near;

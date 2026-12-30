@@ -64,6 +64,8 @@ export class Vehicle {
   readonly gearbox: Gearbox;
   readonly chassis: Chassis;
   readonly aids: Aids = { ...ALL_AIDS };
+  /** Someone holds the car where it stands, on the grid of a race. The driver can still rev the engine for the start. */
+  held = false;
   private readonly driveline: Driveline;
 
   private stoppedOnBrake = 0;
@@ -89,6 +91,7 @@ export class Vehicle {
   /** Puts the car somewhere, moving straight ahead at `speed`, in a fitting gear. The engine stays as it is. */
   reset(x: number, z: number, heading: number, speed = 0): void {
     this.stoppedOnBrake = this.clutchPedal = this.sliding = 0;
+    this.held = false;
     copyVehicleState(this.state, createVehicleState());
     this.chassis.place(x, z, heading, speed);
     this.state.speed = speed;
@@ -197,8 +200,8 @@ export class Vehicle {
     const { gearbox, state } = this;
     let throttle = clamp(inputs.throttle, 0, 1);
     let brake = clamp(inputs.brake, 0, 1);
-
-    if (gearbox.mode === 'automatic') {
+    if (this.held) [this.stoppedOnBrake, brake] = [0, 1];
+    else if (gearbox.mode === 'automatic') {
       const stopped = Math.abs(state.speed) < STANDING;
       const reversing = gearbox.gear === -1 || (gearbox.shift.active && gearbox.shift.to === -1);
       if (!reversing) {

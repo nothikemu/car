@@ -117,17 +117,22 @@ export class RigidBody {
     w.z += r.z * a + u.z * c + b.z * d;
   }
 
-  /** A long body tumbling through the air trades spin between its axes. */
+  /**
+   * A long body tumbling through the air trades spin between its axes. It only trades: without the correction at the end,
+   * finite steps would add a little energy each time, and a fast tumble would run away.
+   */
   private wobble(dt: number): void {
     const { right: r, up: u, back: b, inertia: i, spin: w } = this;
     const x = w.x * r.x + w.y * r.y + w.z * r.z;
     const y = w.x * u.x + w.y * u.y + w.z * u.z;
     const z = w.x * b.x + w.y * b.y + w.z * b.z;
-    this.twist(
-      ((i.y - i.z) * y * z * r.x + (i.z - i.x) * z * x * u.x + (i.x - i.y) * x * y * b.x) * dt,
-      ((i.y - i.z) * y * z * r.y + (i.z - i.x) * z * x * u.y + (i.x - i.y) * x * y * b.y) * dt,
-      ((i.y - i.z) * y * z * r.z + (i.z - i.x) * z * x * u.z + (i.x - i.y) * x * y * b.z) * dt,
-    );
+    const before = i.x * x * x + i.y * y * y + i.z * z * z;
+    if (before < 1e-6) return;
+    const [a, c, d] = [x + (((i.y - i.z) * y * z) / i.x) * dt, y + (((i.z - i.x) * z * x) / i.y) * dt, z + (((i.x - i.y) * x * y) / i.z) * dt];
+    const k = Math.sqrt(before / (i.x * a * a + i.y * c * c + i.z * d * d));
+    w.x = (r.x * a + u.x * c + b.x * d) * k;
+    w.y = (r.y * a + u.y * c + b.y * d) * k;
+    w.z = (r.z * a + u.z * c + b.z * d) * k;
   }
 
   private turnAxes(): void {
