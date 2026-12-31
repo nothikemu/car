@@ -25,6 +25,8 @@ export interface Mouth {
 
 /** Radius of the rounded corners where roads meet. */
 export const CORNER: Record<Road['kind'], number> = { highway: 16, coast: 11, pass: 8, lane: 6, street: 3.2, dirt: 6, runway: 10 };
+/** Where another road runs, that grass goes this far down. */
+const DUCKS = 0.35;
 /** Grass beside a road is drawn with it, this far out, so that its edge follows the road exactly. */
 export const VERGE = 3.4;
 
@@ -98,8 +100,11 @@ export function openedHalf(roads: readonly Road[], road: Road, s: number, half: 
 
 /** Distances along a road where cross sections go: closer together where it bends or meets another. */
 function rows(road: Road, from: number, to: number, mouths: readonly Mouth[]): number[] {
-  // The pavement widens at once where a mouth begins, so there is a section on either side of that.
-  const edges = mouths.flatMap((m) => [m.from, m.to]).map((s) => road.wrap(s)).flatMap((s) => [s - 0.04, s + 0.04]);
+  // The pavement widens at once where a mouth begins, so there is a section on either side of that, and more in between.
+  const edges = mouths.flatMap((m) => {
+    const between = Array.from({ length: Math.max(Math.floor((m.to - m.from) / 1.5), 1) }, (_, i) => m.from + 1 + i * 1.5).filter((s) => s < m.to - 0.5);
+    return [...[m.from, m.to].flatMap((s) => [road.wrap(s) - 0.04, road.wrap(s) + 0.04]), ...between.map((s) => road.wrap(s))];
+  });
   const plain = spread(road, from, to);
   return [...plain, ...edges.filter((s) => s > from && s < to)].sort((a, b) => a - b);
 }
@@ -224,7 +229,8 @@ export class Ribbons {
         let [dx, dz] = [-sin * q.grade + cos * q.bank, -cos * q.grade - sin * q.bank];
         if (seam !== 0) [dx, dz] = [dx + (this.land.seam(road, at, x + 0.5, z) - seam) * 2, dz + (this.land.seam(road, at, x, z + 0.5) - seam) * 2];
         if (high === null) {
-          y = this.land.height(x, z);
+          // Goes under where another road runs.
+          y = this.land.height(x, z) - (this.land.nearestRoad(x, z, 0, (other) => other !== road) ? DUCKS : 0);
           const e = 0.8;
           dx = (this.land.height(x + e, z) - this.land.height(x - e, z)) / (2 * e);
           dz = (this.land.height(x, z + e) - this.land.height(x, z - e)) / (2 * e);
