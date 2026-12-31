@@ -275,34 +275,19 @@ export class Racer implements Pilot {
     }
     if (this.limit <= 0) return false;
     this.standing += dt;
-    if (this.standing > (lost ? STUCK : HOPELESS) && this.isFree()) {
-      this.rescue();
-      return true;
-    }
+    if (this.standing > (lost ? STUCK : HOPELESS) && this.rescue()) return true;
     if (this.standing < STUCK || this.standing > STUCK + 2.2) return false;
     // Slowly backward. In reverse the brake pedal is the gas.
     Object.assign(out, { throttle: 0, brake: car.vehicle.state.speed > -3.5 ? 1 : 0.1, steer: clamp(astray * 2, -1, 1) });
     return true;
   }
 
-  /** Whether nobody is, or is about to be, where the car would be put back. */
-  private isFree(): boolean {
-    return this.field.every((other) => {
-      const gap = this.me.gapTo(other);
-      return other === this.me || gap > 9 || gap < -14 - Math.max(other.car.vehicle.state.speed, 0) * 1.2;
-    });
-  }
-
-  /** Puts the car back on the route where it left it, already rolling. */
-  rescue(): void {
-    const { me, line } = this;
-    const { path } = line.route;
-    const spot = path.offsetAt(me.s, line.lateralAt(me.s));
-    me.car.vehicle.repair();
-    me.car.place(spot.x, spot.z, spot.heading, 9);
-    me.follow(0);
+  /** Puts the car back on the route, already rolling. Returns whether there was room. */
+  rescue(): boolean {
+    if (!this.me.putBack(this.field, (s) => this.line.lateralAt(s), 9)) return false;
     this.standing = this.offset = this.moving = 0;
     this.rescues++;
+    return true;
   }
 }
 

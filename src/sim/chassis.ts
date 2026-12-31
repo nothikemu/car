@@ -1,4 +1,4 @@
-import { clamp, quatFromAngles, type Quat, type Vec3 } from '../core/math';
+import { clamp, lerp, quatFromAngles, smoothstep, type Quat, type Vec3 } from '../core/math';
 import type { AxleSpec, CarSpec } from './car-spec';
 import { Crash } from './crash';
 import { bumpAt, createGroundPoint, SURFACES, type Ground, type GroundPoint, type Surface } from './ground';
@@ -11,14 +11,15 @@ const AIR_DENSITY = 1.2;
 /** The ground under each wheel is looked up this often, in steps. In between it goes on as straight as it was. */
 const LOOK_EVERY = 4;
 const BUMPS_EVERY = 2;
-/** Springs that hit the stop are stiff and hardly bounce. */
+/** Springs that hit the stop are stiff, and the stop gives back only this share of what it took. */
 const STOP_SPRING = 420_000;
 const STOP_DAMPING = 9000;
+const STOP_RETURNS = 0.12;
 /** Seconds over which the speed of a wheel's movement is measured. */
 const TRAVEL_LAG = 0.004;
 /** Where the ground rises like a wall, a wheel gives way this far past its stop and presses no harder than this, in newtons. */
 const PAST_STOP = 0.09;
-const HARDEST = 55_000;
+const HARDEST = 48_000;
 
 /** One wheel: where it hangs, what it stands on, and how it turns. */
 export interface Wheel {
@@ -192,7 +193,7 @@ export class Chassis {
       const other = wheels[i ^ 1]!;
       let push = rest + springs.spring * travel + (moving > 0 ? springs.bump : springs.rebound) * clamp(moving, -4, 4);
       push += springs.antiRoll * (travel - other.travel);
-      if (travel > springs.up) push += STOP_SPRING * (travel - springs.up) + STOP_DAMPING * Math.max(moving, 0);
+      if (travel > springs.up) push += STOP_SPRING * (travel - springs.up) * lerp(STOP_RETURNS, 1, smoothstep(-0.25, 0.05, moving)) + STOP_DAMPING * Math.max(moving, 0);
       wheel.load = clamp(push, 0, HARDEST);
     }
   }
@@ -223,7 +224,7 @@ export class Chassis {
       tire.step(dt, wheel.load, wheel.speed * radius, v.x * fx + v.y * fy + v.z * fz, v.x * lx + v.y * ly + v.z * lz, surface);
       // Springs push along the body's own up, the ground along its normal and its surface.
       const lean = Math.max(up.x * nx + up.y * ny + up.z * nz, 0.2);
-      const press = wheel.load / lean;
+      const press = Math.min(wheel.load / lean, HARDEST);
       body.push(p, nx * press + fx * tire.forward + lx * tire.right, ny * press + fy * tire.forward + ly * tire.right, nz * press + fz * tire.forward + lz * tire.right);
     } else {
       tire.step(dt, 0, wheel.speed * radius, wheel.speed * radius, 0, surface);

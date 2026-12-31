@@ -1,6 +1,6 @@
-import { smoothstep } from '../../core/math';
+import { clamp, smoothstep } from '../../core/math';
 import type { Land } from './land';
-import { createRoadPoint, type Joint, type Road, type RoadPoint } from './road';
+import { createRoadPoint, type Joint, type Road } from './road';
 
 /** Triangles for a strip along a road. Positions are measured from `origin`, in world meters. */
 export interface Strip {
@@ -50,14 +50,48 @@ export function isMouth(road: Road, mouths: readonly Mouth[], s: number, side: n
   });
 }
 
-/** Half the width of the pavement near the end of a road, where it opens up toward the road it joins. */
-export function openedHalf(roads: readonly Road[], road: Road, s: number, half: number): number {
+/** Where a road opens into another one. */
+interface Opening {
+  /** Meters along the road to its end there, and whether its count goes up or down from there. */
+  at: number;
+  way: 1 | -1;
+  /** Meters from that end to where its middle comes out from under the main road. */
+  edge: number;
+  /** How much farther along the main road's edge lies for each meter to the right. Not 0 where the two meet at a slant. */
+  slant: number;
+}
+
+const openings = new WeakMap<Road, readonly Opening[]>();
+
+function openingsOf(roads: readonly Road[], road: Road): readonly Opening[] {
+  let known = openings.get(road);
+  if (!known) {
+    known = ([[road.record.start, 0, 1], [road.record.end, road.length, -1]] as const).flatMap(([joint, at, way]) => {
+      if (!joint || joint.side === 0) return [];
+      const main = roads[joint.road]!.pointAt(joint.s);
+      const { heading } = road.pointAt(at + way * main.flat);
+      // Out of the main road, seen along the side road and across it.
+      const [nx, nz] = [Math.cos(main.heading) * joint.side, -Math.sin(main.heading) * joint.side];
+      const along = Math.max((-Math.sin(heading) * nx - Math.cos(heading) * nz) * way, 0.5);
+      const across = Math.cos(heading) * nx - Math.sin(heading) * nz;
+      return [{ at, way, edge: main.flat / along, slant: across / along }];
+    });
+    openings.set(road, known);
+  }
+  return known;
+}
+
+/** Meters from the middle to the edge of the pavement on one side, near the end of a road where it opens up toward the road it joins. */
+export function openedHalf(roads: readonly Road[], road: Road, s: number, half: number, side: number): number {
   let widest = half;
-  for (const [joint, d] of [[road.record.start, s], [road.record.end, road.length - s]] as const) {
-    if (!joint || joint.side === 0) continue;
-    const r = CORNER[road.kind];
-    const off = d - roads[joint.road]!.pointAt(joint.s).flat;
-    if (off < r) widest = Math.max(widest, half + r - Math.sqrt(Math.max(r * r - (r - Math.max(off, 0)) ** 2, 0)));
+  for (const { at, edge, slant } of openingsOf(roads, road)) {
+    // A blunt corner needs less rounding.
+    const r = CORNER[road.kind] / (1 + 1.5 * Math.max(side * slant, 0));
+    const off = Math.abs(s - at) - edge + side * half * slant;
+    if (off >= r) continue;
+    // At a sharp corner no farther than to the middle of the main road.
+    const most = side * slant < 0 ? Math.abs(s - at) / (-side * slant) : Infinity;
+    widest = Math.max(widest, Math.min(half + r - Math.sqrt(Math.max(r * r - (r - Math.max(off, 0)) ** 2, 0)), most));
   }
   return widest;
 }
@@ -104,21 +138,22 @@ export class Ribbons {
     return [Math.max(this.cut(road.record.start) - 1.5, 0), road.length - Math.max(this.cut(road.record.end) - 1.5, 0)];
   }
 
-  /** Half the width of the pavement, opened up where the road meets another. */
-  private halfAt(road: Road, s: number, p: RoadPoint): { half: number; join: number } {
-    const half = openedHalf(this.land.roads, road, s, p.half);
+  /** How far the road leads up to another one: 0 not at all, 1 or -1 all the way, by which of its ends does. */
+  private joinAt(road: Road, s: number): number {
     let join = 0;
     for (const [joint, d] of [[road.record.start, s], [road.record.end, road.length - s]] as const) {
       if (!joint || joint.side === 0) continue;
-      // Its sign says which end this is, and so which side of the road leads up to the other one.
       const near = smoothstep(26, 0, d - this.cut(joint));
       if (near > Math.abs(join)) join = joint === road.record.end ? near : -near;
     }
-    return { half, join };
+    return join;
   }
 
-  /** Brings a point of a road's end onto the edge of the road it joins, so that the two meet without overlap. */
-  private trim(road: Road, s: number, lateral: number): number {
+  /**
+   * Brings a point of a road's end onto the edge of the road it joins, so that the two meet without overlap. The very last
+   * row also goes forward to that edge where it ends too early, as one corner of it does at a slant.
+   */
+  private trim(road: Road, s: number, lateral: number, last: boolean): number {
     for (const [joint, at, way] of [[road.record.start, 0, 1], [road.record.end, road.length, -1]] as const) {
       if (!joint || joint.side === 0) continue;
       const main = this.land.roads[joint.road]!;
@@ -126,14 +161,22 @@ export class Ribbons {
       if (Math.abs(s - at) > edge + 14) continue;
       let at_ = s;
       for (let i = 0; i < 5; i++) {
-        const spot = road.offsetAt(at_, lateral);
+        const spot = this.spot(road, at_, lateral);
         const inside = edge - main.project(spot.x, spot.z, joint.s).lateral * joint.side;
-        if (inside <= 0) break;
+        if (inside <= 0 && !last) break;
         at_ += inside * way;
       }
       return at_;
     }
     return s;
+  }
+
+  /** A place beside a road, which goes straight on beyond its end. */
+  private spot(road: Road, s: number, lateral: number): { x: number; z: number } {
+    const { x, z, heading } = road.pointAt(s);
+    const over = road.record.closed ? 0 : s - clamp(s, 0, road.length);
+    const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+    return { x: x + cos * lateral - sin * over, z: z - sin * lateral - cos * over };
   }
 
   /**
@@ -158,20 +201,28 @@ export class Ribbons {
       indices: new Uint32Array((sections.length - 1) * (across - 1) * 6),
     };
     const mouths = this.mouths[road.index]!;
+    const ends = this.drawn(road);
     sections.forEach((s, row) => {
       road.pointAt(s, p);
-      const { half, join } = this.halfAt(road, s, p);
+      const join = this.joinAt(road, s);
       const [left, right] = [isMouth(road, mouths, s, -1), isMouth(road, mouths, s, 1)];
-      const marks = [half, Number(left), Number(right), join];
-      lines(half, p.flat + half - p.half, left, right).forEach((lateral, line) => {
+      const halves = [openedHalf(this.land.roads, road, s, p.half, -1), openedHalf(this.land.roads, road, s, p.half, 1)] as const;
+      // The two sides of a road can open differently.
+      const [onLeft, onRight] = halves.map((half) => lines(half, p.flat + half - p.half, left, right)) as [number[], number[]];
+      onLeft.forEach((there, line) => {
+        const lateral = there < 0 ? there : onRight[line]!;
+        const half = lateral < 0 ? halves[0] : lateral > 0 ? halves[1] : (halves[0] + halves[1]) / 2;
+        const marks = [half, Number(left), Number(right), join];
         const v = row * across + line;
-        const at = this.trim(road, s, lateral);
+        const at = this.trim(road, s, lateral, s === ends[0] || s === ends[1]);
         const q = at === s ? p : road.pointAt(at);
         const [sin, cos] = [Math.sin(q.heading), Math.cos(q.heading)];
-        const [x, z] = [q.x + cos * lateral, q.z - sin * lateral];
+        const { x, z } = this.spot(road, at, lateral);
         const high = lift(line, left, right);
-        let y = q.y + lateral * q.bank + (high ?? 0);
+        const seam = this.land.seam(road, at, x, z);
+        let y = q.y + lateral * q.bank + seam + (high ?? 0);
         let [dx, dz] = [-sin * q.grade + cos * q.bank, -cos * q.grade - sin * q.bank];
+        if (seam !== 0) [dx, dz] = [dx + (this.land.seam(road, at, x + 0.5, z) - seam) * 2, dz + (this.land.seam(road, at, x, z + 0.5) - seam) * 2];
         if (high === null) {
           y = this.land.height(x, z);
           const e = 0.8;

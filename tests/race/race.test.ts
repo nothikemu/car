@@ -52,6 +52,43 @@ describe('Race', () => {
     expect(hardest).toBe(0);
   }, 60000);
 
+  test('two cars that end up on their roofs side by side are both back in the race soon', () => {
+    // The player stays on the grid, far behind.
+    const { drive, race } = start('harbor', { field: 3 }, false);
+    run(drive, 30, () => race.time > 11);
+    const wrecks = race.runners.slice(1);
+    const { s } = wrecks[0]!;
+    wrecks.forEach((runner, i) => {
+      const spot = race.route.path.offsetAt(s + i * 1.5, i ? 2.4 : -2.4);
+      runner.car.place(spot.x, spot.z, spot.heading);
+      const { body } = runner.car.vehicle.chassis;
+      Object.assign(body.orientation, { x: Math.sin(spot.heading / 2), y: 0, z: Math.cos(spot.heading / 2), w: 0 });
+      body.position.y += 0.7;
+      body.step(0);
+      runner.follow(0);
+    });
+    const before = wrecks.map((r) => r.progress);
+    run(drive, 14, () => {});
+    wrecks.forEach((runner, i) => {
+      expect(runner.car.vehicle.chassis.body.up.y).toBeGreaterThan(0.9);
+      expect(runner.progress - before[i]!).toBeGreaterThan(60);
+    });
+  }, 60000);
+
+  test('a player who asks for help is not put on top of somebody', () => {
+    const { drive, race } = start('harbor', { field: 3 }, false);
+    run(drive, 6, () => race.time > 1);
+    const [me, other] = race.runners;
+    other!.car.pilot = null;
+    const spot = race.route.path.offsetAt(me!.s + 1, race.line.lateralAt(me!.s));
+    other!.car.place(spot.x, spot.z, spot.heading);
+    other!.follow(0);
+    race.rescuePlayer();
+    expect(Math.abs(me!.gapTo(other!))).toBeGreaterThan(6);
+    run(drive, 1, () => {});
+    expect(me!.car.vehicle.state.hit).toBe(0);
+  }, 60000);
+
   test('nobody moves before it is go, and the player starts last', () => {
     const { drive, race } = start('climb', { field: 6 }, false);
     expect(race.order.at(-1)).toBe(race.runners[0]);

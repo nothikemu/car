@@ -6,6 +6,10 @@ import type { Route } from './route';
 const WINDOW = 14;
 /** Farther beside the route than this, in meters, a car has left it. */
 const ASTRAY = 32;
+/** A spot is free with nobody so close before it and behind it, in meters, or arriving there within so many seconds. */
+const CLEAR = { ahead: 9, behind: 7, seconds: 1.6 };
+/** How far back such a spot is looked for, and in which steps. */
+const BACK = { most: 80, step: 10 };
 
 /** A car that takes part in a race, and how far it has come. */
 export class Runner {
@@ -44,6 +48,33 @@ export class Runner {
     const { path, closed } = this.route;
     const d = other.s - this.s;
     return closed ? path.wrap(d + path.length / 2) - path.length / 2 : d;
+  }
+
+  /** Whether nobody is, or is about to be, `back` meters behind where this car last was on the route. */
+  private isFree(field: readonly Runner[], back: number): boolean {
+    return field.every((other) => {
+      const gap = this.gapTo(other) + back;
+      return other === this || gap > CLEAR.ahead || gap < -CLEAR.behind - Math.max(other.car.vehicle.state.speed, 0) * CLEAR.seconds;
+    });
+  }
+
+  /**
+   * Puts the car back on its wheels and on the route, `lateralAt` meters beside the middle, where it left it or as little
+   * behind that as the others allow. Returns whether there was a spot.
+   */
+  putBack(field: readonly Runner[], lateralAt: (s: number) => number, speed: number): boolean {
+    const { path, closed } = this.route;
+    for (let back = 0; back <= BACK.most; back += BACK.step) {
+      if ((!closed && back > this.s) || !this.isFree(field, back)) continue;
+      this.s = path.wrap(this.s - back);
+      this.progress -= back;
+      const spot = path.offsetAt(this.s, lateralAt(this.s));
+      this.car.vehicle.repair();
+      this.car.place(spot.x, spot.z, spot.heading, speed);
+      this.follow(0);
+      return true;
+    }
+    return false;
   }
 
   /** Finds the car on the route again, `dt` seconds after the last time. It can only have moved a little since. */

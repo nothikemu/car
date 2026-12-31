@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import { createGroundPoint } from '../../src/sim/ground';
 import { unpackIsland, type IslandData } from '../../src/world/island/data';
 import { Land } from '../../src/world/island/land';
+import { CORNER, openedHalf } from '../../src/world/island/ribbons';
 
 let data: IslandData;
 let land: Land;
@@ -77,7 +78,8 @@ describe('the land', () => {
       for (let s = 2; s < road.length; s += 2) {
         const p = road.pointAt(s);
         expect(Math.abs(p.grade)).toBeLessThan(0.24);
-        expect(Math.abs(p.grade - last.grade)).toBeLessThan(0.06);
+        // The sharpest is the dip where the Eagle Track comes down to the coast road.
+        expect(Math.abs(p.grade - last.grade)).toBeLessThan(0.064);
         expect(Math.abs(p.curvature)).toBeLessThan(1 / 9);
         expect(p.y).toBeGreaterThan(1.5);
         last = p;
@@ -117,5 +119,66 @@ describe('the land', () => {
       expect(hit.road).toBe(ring);
       expect(hit.lateral).toBeCloseTo(3, 1);
     }
+  });
+});
+
+describe('where roads meet', () => {
+  /** The highest step between points a hand's breadth apart, along the edge where the pavement of a side road opens into a main one. */
+  const steps = () => {
+    const ground = createGroundPoint();
+    const at = (x: number, z: number, y: number) => land.at(x, z, y + 1, ground).height;
+    const out: { name: string; step: number; at: number }[] = [];
+    for (const road of land.roads) {
+      for (const [joint, end] of [[road.record.start, 0], [road.record.end, road.length]] as const) {
+        if (!joint || joint.side === 0) continue;
+        const main = land.roads[joint.road]!;
+        const flat = main.pointAt(joint.s).flat;
+        const half = road.pointAt(end).half;
+        let [worst, where] = [0, 0];
+        for (let along = -half; along <= half; along += 0.5) {
+          const a = main.offsetAt(joint.s + along, joint.side * (flat - 0.06));
+          const b = main.offsetAt(joint.s + along, joint.side * (flat + 0.06));
+          // Grass and gravel beside the pavement may rise.
+          if (![a, b].every((p) => land.nearestRoad(p.x, p.z, 0, (r) => r === main || r === road))) continue;
+          const step = Math.abs(at(a.x, a.z, a.y) - at(b.x, b.z, b.y));
+          if (step > worst) [worst, where] = [step, along];
+        }
+        out.push({ name: `${road.record.name} into ${main.record.name}`, step: worst, at: where });
+      }
+    }
+    return out.sort((a, b) => b.step - a.step);
+  };
+
+  test('the rounded corners are as even as they look: the ground lies where the pavement is drawn', () => {
+    const ground = createGroundPoint();
+    let spots = 0;
+    for (const road of land.roads) {
+      for (const [joint, end, way] of [[road.record.start, 0, 1], [road.record.end, road.length, -1]] as const) {
+        if (!joint || joint.side === 0) continue;
+        const main = land.roads[joint.road]!;
+        const { flat } = main.pointAt(joint.s);
+        for (let off = 0.3; off < 1.6 * CORNER[road.kind]; off += 0.7) {
+          const s = end + way * (flat + off);
+          const p = road.pointAt(s);
+          for (const side of [-1, 1]) {
+            const opened = openedHalf(land.roads, road, s, p.half, side);
+            for (let lateral = p.half; lateral < opened - 0.2; lateral += 0.7) {
+              const spot = road.offsetAt(s, side * lateral);
+              if (main.project(spot.x, spot.z, joint.s).lateral * joint.side < flat) continue;
+              const drawn = spot.y + land.seam(road, s, spot.x, spot.z);
+              expect(Math.abs(land.at(spot.x, spot.z, drawn + 1, ground).height - drawn), `${road.record.name} into ${main.record.name}`).toBeLessThan(0.05);
+              expect(['asphalt', 'dirt'], `${road.record.name} into ${main.record.name}, ${off.toFixed(1)} m out, ${(side * lateral).toFixed(1)} of ${opened.toFixed(1)} m aside`).toContain(ground.surface.name);
+              spots++;
+            }
+          }
+        }
+      }
+    }
+    expect(spots).toBeGreaterThan(800);
+  });
+
+  test('there is no step to trip over', () => {
+    const [worst] = steps();
+    expect(worst!.step, `${worst!.name}, ${worst!.at} m from its middle`).toBeLessThan(0.06);
   });
 });

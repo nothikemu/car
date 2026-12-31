@@ -20,7 +20,7 @@ export const SURFACES = {
   dirt: { name: 'dirt', grip: 0.74, slip: 1.8, drag: 0.018, rough: 3.6, loose: 1 },
   grass: { name: 'grass', grip: 0.62, slip: 1.9, drag: 0.045, rough: 4.2, loose: 0.5 },
   sand: { name: 'sand', grip: 0.55, slip: 2.6, drag: 0.1, rough: 3, loose: 1 },
-  rock: { name: 'rock', grip: 0.85, slip: 1.1, drag: 0.01, rough: 6, loose: 0.1 },
+  rock: { name: 'rock', grip: 0.5, slip: 1.4, drag: 0.02, rough: 6, loose: 0.2 },
   water: { name: 'water', grip: 0.35, slip: 2, drag: 0.5, rough: 1, loose: 1 },
 } as const satisfies Record<string, Surface>;
 

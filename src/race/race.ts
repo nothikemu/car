@@ -17,11 +17,12 @@ const PARKING = 70;
 /** Share of the first prize for each place. */
 const SHARES = [1, 0.7, 0.5, 0.35, 0.25, 0.2, 0.15, 0.1];
 
-/** Drivers looks at the others this often, in physics steps, like the pilots do. */
+/** Drivers look at the others this often, in physics steps, like the pilots do. */
 const LOOK_EVERY = 10;
 
 export type Level = 'easy' | 'medium' | 'hard';
-const PACE: Record<Level, number> = { easy: 0.78, medium: 0.87, hard: 0.965 };
+/** Share of the best possible speed the middle of the field manages. A careful driver with a keyboard gets to about 0.7. */
+const PACE: Record<Level, number> = { easy: 0.62, medium: 0.76, hard: 0.92 };
 
 /** The others in the field. All made up. */
 const NAMES = ['Ilse', 'Mateo', 'Yuna', 'Bram', 'Sade', 'Oskar', 'Priya', 'Levi', 'Noor', 'Hanae'];
@@ -123,13 +124,11 @@ export class Race {
     return Math.round((this.spec.prize * (SHARES[place - 1] ?? 0)) / 50) * 50;
   }
 
-  /** Puts the player's car back where it left the route, standing. */
+  /** Puts the player's car back where it left the route, standing. If somebody is in the way everywhere, on top of them. */
   rescuePlayer(): void {
     const me = this.runners[0]!;
-    const spot = this.route.path.offsetAt(me.s, this.line.lateralAt(me.s));
-    me.car.vehicle.repair();
-    me.car.place(spot.x, spot.z, spot.heading);
-    me.follow(0);
+    const beside = (s: number) => this.line.lateralAt(s);
+    if (!me.putBack(this.runners, beside, 0)) me.putBack([], beside, 0);
   }
 
   /** Leaves the others on the road and lets go of the clock. */

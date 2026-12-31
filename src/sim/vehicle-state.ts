@@ -90,6 +90,8 @@ export interface VehicleState {
   limiting: boolean;
   /** Traction control is holding the engine back. */
   traction: boolean;
+  /** A slide is what the driver wants: they pulled the handbrake for it, or switched off what would prevent it. */
+  meant: boolean;
   /** A shift was just refused, or the gears ground. */
   refused: boolean;
 }
@@ -125,7 +127,7 @@ const SMOOTH = [
 ] as const satisfies readonly (keyof VehicleState)[];
 
 /** Values that jump. A blend takes them from the newer state. */
-const SUDDEN = ['gear', 'mode', 'running', 'cranking', 'limiting', 'traction', 'refused'] as const satisfies readonly (keyof VehicleState)[];
+const SUDDEN = ['gear', 'mode', 'running', 'cranking', 'limiting', 'traction', 'meant', 'refused'] as const satisfies readonly (keyof VehicleState)[];
 
 const wheel = (): WheelState => ({ steer: 0, spin: 0, travel: 0, load: 0, slip: 0, loose: 0, giving: 1 });
 
@@ -168,6 +170,7 @@ export function createVehicleState(): VehicleState {
     cranking: false,
     limiting: false,
     traction: false,
+    meant: false,
     refused: false,
   };
 }

@@ -1,8 +1,8 @@
-import { lerp } from '../../core/math';
+import { clamp, lerp, smoothstep } from '../../core/math';
 import { SURFACES, type Ground, type GroundPoint, type Obstacle, type Surface } from '../../sim/ground';
 import { readMap, type IslandData } from './data';
-import { findMouths, isMouth, openedHalf, type Mouth } from './ribbons';
-import { createRoadPoint, Road, STEP, type RoadPoint } from './road';
+import { CORNER, findMouths, isMouth, openedHalf, type Mouth } from './ribbons';
+import { createRoadPoint, Road, STEP, type Joint, type RoadPoint } from './road';
 
 /** Roads shape the land this far beyond their flat strip, in meters. Farther out the stored map already knows. */
 const REACH = 26;
@@ -12,8 +12,24 @@ const SQUARE = 32;
 const CURB = 0.13;
 /** The quay: from the coast road to the water, along the front of the town. In meters from the middle of the road. */
 const QUAY = 41.5;
+/** Over this many meters a side road takes up the height and slope of the road it opens into, and how gently it lets go of them. */
+const TILTS = 34;
+const EASE = 8;
+/** What a side road still lacks to the main road is made up within this many meters of the seam. */
+const FADES = 14;
 /** Lava rock and cinders begin around here. */
 const BARE = 560;
+
+/** Where a side road opens into a main one: what its surface still lacks to that of the main road, all along the seam. */
+interface Seam {
+  main: Road;
+  joint: Joint;
+  /** Meters along the side road to its end there, and from the middle of the main road to its edge. */
+  at: number;
+  flat: number;
+  /** Every meter along the main road's edge, the joint in the middle. */
+  lacks: Float32Array;
+}
 
 /** A road close to a spot. */
 export interface RoadHit {
@@ -40,6 +56,9 @@ export class Land implements Ground {
   /** For each square of the map: pairs of road and stretch that can matter there. */
   private readonly near: (Int32Array | undefined)[];
   private readonly mouths: Mouth[][];
+  /** For each road how far its flat strip reaches to the left and to the right of each point, with squares and rounded corners. */
+  private readonly wide: (readonly [Float32Array, Float32Array])[];
+  private readonly seams: Seam[][];
   private readonly squares: number;
   private readonly half: number;
 
@@ -48,8 +67,104 @@ export class Land implements Ground {
     this.half = (data.land.n * data.land.cell) / 2;
     this.squares = (2 * this.half) / SQUARE;
     this.paveQuay();
+    this.levelMouths();
+    this.wide = this.roads.map((road) => this.widths(road));
+    this.seams = this.roads.map((road) => this.seamsOf(road));
     this.near = this.listRoads();
     this.mouths = findMouths(this.roads);
+  }
+
+  /**
+   * Lays the last stretch of each side road into the surface of the road it opens into, in height and in slope, so that
+   * the two meet without a step across the whole width of the mouth.
+   */
+  private levelMouths(): void {
+    for (const road of this.roads) {
+      const { record, count, length } = road;
+      for (const [joint, from] of [[record.start, 0], [record.end, length]] as const) {
+        if (!joint || joint.side === 0) continue;
+        const main = this.roads[joint.road]!;
+        const mouth = main.pointAt(joint.s).flat + 3;
+        /** Height of the main road's surface, which goes on beyond its edge. */
+        const surface = (x: number, z: number) => {
+          const { s, lateral } = main.project(x, z, joint.s);
+          const p = main.pointAt(s);
+          return p.y + lateral * p.bank;
+        };
+        /** What the side road lacks to that surface at a distance from its end: on its left, on its right. */
+        const lacks = (away: number) => {
+          const at = Math.abs(from - away);
+          const { x, y, z, heading, half, bank } = road.pointAt(at);
+          const [dx, dz] = [Math.cos(heading) * half, -Math.sin(heading) * half];
+          return [surface(x - dx, z - dz) - y + bank * half, surface(x + dx, z + dz) - y - bank * half, half] as const;
+        };
+        const reach = Math.min(mouth + TILTS, length * 0.45);
+        const changes: [k: number, y: number, bank: number][] = [];
+        for (let k = 0; k < count; k++) {
+          const away = Math.abs(k * STEP - from);
+          if (away > reach) continue;
+          // Beyond the mouth the correction stops growing, and fades.
+          const over = Math.max(away - mouth, 0);
+          const [left, right, half] = lacks(Math.min(away, mouth) + EASE * (1 - Math.exp(-over / EASE)));
+          const share = smoothstep(reach, mouth, away);
+          changes.push([k, ((left + right) / 2) * share, ((right - left) / (2 * half)) * share]);
+        }
+        for (const [k, y, bank] of changes) {
+          record.y[k]! += y;
+          record.bank[k]! += bank;
+        }
+      }
+    }
+  }
+
+  /** A road's flat strip is wider where a square lies beside it, and in the rounded corners where it opens into another road. */
+  private widths(road: Road): [Float32Array, Float32Array] {
+    const { record, count } = road;
+    const side = (wide: Float32Array, hand: -1 | 1) => Float32Array.from({ length: count }, (_, k) => wide[k]! + openedHalf(this.roads, road, k * STEP, record.half[k]!, hand) - record.half[k]!);
+    return [side(record.square ?? record.flat, -1), side(record.flat, 1)];
+  }
+
+  /** Meters from the middle to the edge of the flat strip on one side, a share `t` of the way from one of a road's points to the next. */
+  private strip(index: number, side: number, k: number, next: number, t: number): number {
+    const wide = this.wide[index]![side < 0 ? 0 : 1];
+    const { record } = this.roads[index]!;
+    if (this.seams[index]!.length === 0 || (wide[k] === record.flat[k] && wide[next] === record.flat[next])) return lerp(wide[k]!, wide[next]!, t);
+    // Rounded corners are too small for points this far apart.
+    const half = lerp(record.half[k]!, record.half[next]!, t);
+    return lerp(record.flat[k]!, record.flat[next]!, t) - half + openedHalf(this.roads, this.roads[index]!, (k + t) * STEP, half, side < 0 ? -1 : 1);
+  }
+
+  private seamsOf(road: Road): Seam[] {
+    const { record, length } = road;
+    return ([[record.start, 0], [record.end, length]] as const).flatMap(([joint, at]) => {
+      if (!joint || joint.side === 0) return [];
+      const main = this.roads[joint.road]!;
+      const { flat } = main.pointAt(joint.s);
+      const reach = Math.ceil((road.pointAt(at).half + CORNER[road.kind]) * 1.4);
+      const lacks = Float32Array.from({ length: 2 * reach + 1 }, (_, i) => {
+        const edge = main.offsetAt(joint.s + i - reach, joint.side * flat);
+        const { s, lateral } = road.project(edge.x, edge.z, Math.abs(at - flat));
+        const p = road.pointAt(s);
+        return edge.y - p.y - lateral * p.bank;
+      });
+      return [{ main, joint, at, flat, lacks }];
+    });
+  }
+
+  /** What to add to a side road's height at a spot on it so that it meets the main road without a step, however wide it opens. */
+  seam(road: Road, s: number, x: number, z: number): number {
+    let sum = 0;
+    for (const { main, joint, at, flat, lacks } of this.seams[road.index]!) {
+      const half = (lacks.length - 1) / 2;
+      if (Math.abs(s - at) > flat + FADES + half) continue;
+      const spot = main.project(x, z, joint.s);
+      const beyond = spot.lateral * joint.side - flat;
+      if (beyond > FADES) continue;
+      const i = clamp((main.record.closed ? main.wrap(spot.s - joint.s + main.length / 2) - main.length / 2 : spot.s - joint.s) + half, 0, lacks.length - 1.001);
+      const k = Math.floor(i);
+      sum += lerp(lacks[k]!, lacks[k + 1]!, i - k) * smoothstep(FADES, 0, Math.max(beyond, 0));
+    }
+    return sum;
   }
 
   /** Turns the strip between the coast road and the harbor into one paved square. */
@@ -70,9 +185,10 @@ export class Land implements Ground {
   private listRoads(): (Int32Array | undefined)[] {
     const lists: (number[] | undefined)[] = new Array(this.squares ** 2);
     for (const { record, index, stretches, count } of this.roads) {
+      const [left, right] = this.wide[index]!;
       for (let k = 0; k < stretches; k++) {
         const next = (k + 1) % count;
-        const r = Math.max(record.flat[k]!, record.flat[next]!, record.square?.[k] ?? 0, record.square?.[next] ?? 0) + REACH + 1;
+        const r = Math.max(left[k]!, left[next]!, right[k]!, right[next]!) + REACH + 1;
         const [x0, x1] = [Math.min(record.x[k]!, record.x[next]!) - r, Math.max(record.x[k]!, record.x[next]!) + r];
         const [z0, z1] = [Math.min(record.z[k]!, record.z[next]!) - r, Math.max(record.z[k]!, record.z[next]!) + r];
         for (let j = Math.floor((z0 + this.half) / SQUARE); j <= Math.floor((z1 + this.half) / SQUARE); j++) {
@@ -136,11 +252,15 @@ export class Land implements Ground {
       const [dx, dz] = [x - ax - ex * t, z - az - ez * t];
       const far = Math.sqrt(dx * dx + dz * dz);
       const side = (dz * ex - dx * ez) / Math.sqrt(l2);
-      const wide = side < 0 && record.square ? record.square : record.flat;
-      const flat = wide[k]! + (wide[next]! - wide[k]!) * t;
+      const flat = this.strip(list[m]!, side, k, next, t);
       if (far > flat + REACH) continue;
       const edge = side < -flat ? -flat : side > flat ? flat : side;
-      const y = record.y[k]! + (record.y[next]! - record.y[k]!) * t + edge * (record.bank[k]! + (record.bank[next]! - record.bank[k]!) * t);
+      let y = record.y[k]! + (record.y[next]! - record.y[k]!) * t + edge * (record.bank[k]! + (record.bank[next]! - record.bank[k]!) * t);
+      const road = list[m]!;
+      if (this.seams[road]!.length > 0) {
+        const l = Math.sqrt(l2);
+        y += this.seam(this.roads[road]!, (k + t) * STEP, ax + ex * t - (ez / l) * edge, az + ez * t + (ex / l) * edge);
+      }
       const d = far > flat ? far - flat : 0;
       if (far - flat < this.clear) [this.clear, this.level] = [far - flat, y];
       const hand = side > 0 ? 1 : 0;
@@ -174,8 +294,7 @@ export class Land implements Ground {
       const raw = ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez);
       if (raw < -0.6 || raw > 1.6) continue;
       const t = raw < 0 ? 0 : raw > 1 ? 1 : raw;
-      const wide = record.square && (z - az) * ex - (x - ax) * ez < 0 ? record.square : record.flat;
-      const beyond = Math.hypot(x - ax - ex * t, z - az - ez * t) - lerp(wide[k]!, wide[next]!, t);
+      const beyond = Math.hypot(x - ax - ex * t, z - az - ez * t) - this.strip(list[m]!, (z - az) * ex - (x - ax) * ez, k, next, t);
       if (beyond >= reach || !accept(road)) continue;
       const known = found.find((f) => f.road === road);
       if (!known) found.push({ road, beyond, s: (k + t) * STEP });
@@ -202,7 +321,9 @@ export class Land implements Ground {
     road.pointAt(s, point);
     const lateral = (x - point.x) * Math.cos(point.heading) - (z - point.z) * Math.sin(point.heading);
     const over = Math.hypot(x - point.x, z - point.z);
-    return { road, s, lateral, beyond: over - point.flat, bridge: road.record.bridge[Math.min(Math.round(s / STEP), road.count - 1)] === 1, point };
+    const k = Math.min(Math.floor(s / STEP), road.stretches - 1);
+    const flat = this.strip(road.index, lateral, k, (k + 1) % road.count, s / STEP - k);
+    return { road, s, lateral, beyond: over - flat, bridge: road.record.bridge[Math.min(Math.round(s / STEP), road.count - 1)] === 1, point };
   }
 
   at(x: number, z: number, near: number, out: GroundPoint): GroundPoint {
@@ -212,9 +333,11 @@ export class Land implements Ground {
       const [sin, cos] = [Math.sin(point.heading), Math.cos(point.heading)];
       const paved = this.isPaved(hit);
       const onCurb = !paved && (road.kind === 'street' || (lateral < 0 && isSquare(road, hit.s)));
-      out.height = point.y + lateral * point.bank + (onCurb ? CURB : 0);
+      const seam = this.seam(road, hit.s, x, z);
+      out.height = point.y + lateral * point.bank + seam + (onCurb ? CURB : 0);
       // Ahead is (-sin, -cos) and right is (cos, -sin).
-      const [dx, dz] = [-sin * point.grade + cos * point.bank, -cos * point.grade - sin * point.bank];
+      let [dx, dz] = [-sin * point.grade + cos * point.bank, -cos * point.grade - sin * point.bank];
+      if (seam !== 0) [dx, dz] = [dx + (this.seam(road, hit.s, x + 0.5, z) - seam) * 2, dz + (this.seam(road, hit.s, x, z + 0.5) - seam) * 2];
       const k = 1 / Math.hypot(dx, 1, dz);
       out.nx = -dx * k;
       out.ny = k;
@@ -239,7 +362,7 @@ export class Land implements Ground {
     const far = Math.abs(lateral);
     if (far < point.half) return true;
     const mouths = this.mouths[road.index]!;
-    return (mouths.length > 0 && isMouth(road, mouths, s, Math.sign(lateral))) || far < openedHalf(this.roads, road, s, point.half);
+    return (mouths.length > 0 && isMouth(road, mouths, s, Math.sign(lateral))) || far < openedHalf(this.roads, road, s, point.half, Math.sign(lateral));
   }
 
   private pavement({ kind }: Road, paved: boolean): Surface {

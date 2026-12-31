@@ -29,6 +29,8 @@ const CLUTCH_RELEASE = 1.6;
 const WIND_ON = { eager: 12, fastest: 6.4 };
 const RUN_BACK = { eager: 9, fastest: 9.4 };
 const SLIDING = { eager: 15, fastest: 15 };
+/** On the open road hands wind the wheel on more calmly, so that a short tap is a small correction: a share, and between which speeds in m/s. */
+const CALM_HANDS = { share: 0.55, from: 24, to: 52 };
 /** Arms and the wheel have weight: the most they speed up, in rad/s². */
 const HEAVE = 95;
 const SLIDING_HEAVE = 190;
@@ -47,6 +49,8 @@ const DRIVING = 5;
 /** Slip of the rear tires, in multiples of their best, between which the car counts as sliding. */
 const SLIDE_FROM = 1;
 const SLIDE_TO = 1.9;
+/** How far the tail hangs out in a fast corner without anyone calling it a slide, in radians. */
+const CORNERING_SLIDE = 0.07;
 /** The slide that a held key into the corner asks for, in radians: as far as the front wheels can still follow. */
 const DRIFT = 0.5;
 /** How hard the front wheels work toward it, and against the car swinging, in slip per radian and per rad/s. */
@@ -90,7 +94,8 @@ export class DriverControls {
     for (let i = 0; i < steps; i++) {
       const back = Math.abs(wanted) < Math.abs(inputs.steer) || wanted * inputs.steer < 0;
       const hands = back ? RUN_BACK : WIND_ON;
-      const eager = hands.eager + (SLIDING.eager - hands.eager) * sliding;
+      const calm = back ? 1 : lerp(1, CALM_HANDS.share, smoothstep(CALM_HANDS.from, CALM_HANDS.to, Math.abs(state.speed)));
+      const eager = hands.eager * calm + (SLIDING.eager - hands.eager * calm) * sliding;
       const limit = (hands.fastest + (SLIDING.fastest - hands.fastest) * sliding) / car.steeringLock;
       const heave = (HEAVE + (SLIDING_HEAVE - HEAVE) * sliding) / car.steeringLock;
       this.steerRate += clamp(eager * eager * (wanted - inputs.steer) - 2 * eager * this.steerRate, -heave, heave) * (dt / steps);
@@ -128,7 +133,8 @@ export class DriverControls {
     // How far the nose points to the right of the way the car goes, and how fast that grows.
     const out = -Math.atan2(sideways, speed);
     const swing = -yawRate - accelRight / Math.max(speed, 4);
-    const work = clamp(DRIFT_PULL * (wish * DRIFT - out) - DRIFT_CALM * swing, -DRIFT_SLIP * best, DRIFT_SLIP * best);
+    // In a slide that is meant, the key says how deep it should be. Out of any other the car is steered straight again.
+    const work = clamp(DRIFT_PULL * (wish * (state.meant ? DRIFT : CORNERING_SLIDE) - out) - DRIFT_CALM * swing, -DRIFT_SLIP * best, DRIFT_SLIP * best);
     const angle = lerp(gripping, front + work, sliding);
     return { angle: clamp(wish * lock + (angle - wish * lock) * driving, -lock, lock), sliding };
   }

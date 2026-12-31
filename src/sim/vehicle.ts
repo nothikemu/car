@@ -32,8 +32,16 @@ const DEEP_TO = 0.85;
 /** The angles at which the car counts as sliding, in radians, between which traction control loosens its hold. */
 const SLIDING_FROM = 0.1;
 const SLIDING_TO = 0.26;
-/** Stability control lets the car slide up to here, in radians, and stops it from going round beyond. */
-const CATCH = { slow: { from: 0.5, to: 0.85 }, fast: { from: 0.09, to: 0.24 } };
+/** Stability control lets the car slide up to here, in radians, and stops it from going round beyond. Much less when nobody asked for a slide. */
+const CATCH = { slow: { from: 0.5, to: 0.85 }, fast: { from: 0.09, to: 0.24 }, unasked: { from: 0.05, to: 0.16 } };
+/** A wheel that carries less than this, in newtons, has left the ground. */
+const LIFTED = 250;
+/** What turns a tipping car back: newton meters for the sine of its angle beyond `from`, against its rolling, and at most. */
+const UPRIGHT = { from: 0.08, spring: 17_000, damping: 2600, most: 13_000 };
+/** Pulling the handbrake this far asks for a slide. It is over when the car goes straight again for so long: radians and seconds. */
+const ASKS = 0.3;
+const STRAIGHT = 0.07;
+const SETTLED = 0.35;
 const CATCH_SLOW = 18;
 const CATCH_FAST = 48;
 const CATCH_TORQUE = 13_000;
@@ -73,6 +81,9 @@ export class Vehicle {
   private clock = 0;
   /** How far the car is into a slide, 0 to 1. */
   private sliding = 0;
+  /** Whether the driver wants to slide, and for how long the car has gone straight since. */
+  private asked = false;
+  private straight = 0;
   private readonly lastInputs: DriverInputs = { throttle: 0, brake: 0, steer: 0, clutch: 0, handbrake: 0 };
   private readonly pace = { forward: 0, right: 0 };
 
@@ -90,7 +101,8 @@ export class Vehicle {
 
   /** Puts the car somewhere, moving straight ahead at `speed`, in a fitting gear. The engine stays as it is. */
   reset(x: number, z: number, heading: number, speed = 0): void {
-    this.stoppedOnBrake = this.clutchPedal = this.sliding = 0;
+    this.stoppedOnBrake = this.clutchPedal = this.sliding = this.straight = 0;
+    this.asked = false;
     this.held = false;
     copyVehicleState(this.state, createVehicleState());
     this.chassis.place(x, z, heading, speed);
@@ -157,7 +169,11 @@ export class Vehicle {
     const ratio = gearbox.ratio();
     const drift = Math.atan2(Math.abs(state.sideways), Math.abs(state.speed) + 2);
     this.sliding = smoothstep(SLIDING_FROM, SLIDING_TO, drift);
-    const loose = this.aids.traction ? this.sliding * (1 - 0.75 * smoothstep(DEEP_FROM, DEEP_TO, drift)) : 1;
+    this.straight = drift < STRAIGHT ? this.straight + dt : 0;
+    if (pedals.handbrake > ASKS) this.asked = true;
+    else if (this.straight > SETTLED) this.asked = false;
+    // Traction control lets go only for a slide that is meant.
+    const loose = this.aids.traction ? (this.asked ? this.sliding * (1 - 0.75 * smoothstep(DEEP_FROM, DEEP_TO, drift)) : 0) : 1;
     // Torque at the crankshaft that takes the driven tires to their limit in this gear. In a slide that is their whole
     // grip, not just what cornering leaves of it, because spinning them is what keeps the slide going.
     const usable = ratio === 0 ? Infinity : (this.driveGrip(loose) * car.rollingRadius) / (Math.abs(ratio) * 0.88);
@@ -176,7 +192,10 @@ export class Vehicle {
 
     state.steeringWheel = -clamp(inputs.steer, -1, 1) * car.steeringLock;
     chassis.wheels[0].steer = chassis.wheels[1].steer = state.steeringWheel / car.steeringRatio;
-    if (this.aids.stability) this.catchSpin();
+    if (this.aids.stability) {
+      this.catchSpin();
+      this.keepUpright();
+    }
     chassis.step(dt);
 
     state.trip += Math.abs(state.speed) * dt;
@@ -188,6 +207,7 @@ export class Vehicle {
     });
     state.brake = pedals.brake;
     state.handbrake = pedals.handbrake;
+    state.meant = this.asked || !this.aids.traction;
     state.traction = !launching && this.aids.traction && ratio !== 0 && engine.held;
     this.report();
   }
@@ -308,21 +328,42 @@ export class Vehicle {
     const { state } = this;
     const pace = Math.hypot(state.speed, state.sideways);
     if (pace < 6) return;
+    // It works by braking single wheels, so it needs them on the ground.
+    const holding = this.chassis.wheels.reduce((sum, wheel) => sum + (wheel.load > 0 ? 0.25 : 0), 0);
+    if (holding < 0.5 || body.up.y < 0.3) return;
     const fast = smoothstep(CATCH_SLOW, CATCH_FAST, Math.abs(state.speed));
     // A pulled handbrake means the driver wants the car to come around.
-    const wanted = 1 - state.handbrake * (1 - fast);
+    const wanted = holding * (1 - state.handbrake * (1 - fast));
 
     // How fast the car turns compared to its path.
     const swing = state.yawRate + (state.accelRight * Math.sign(state.speed)) / pace;
     let push = -swing * CALM_TORQUE * this.sliding;
     const nose = Math.atan2(state.sideways, Math.abs(state.speed));
     if (nose * state.yawRate > 0) {
-      const deep = smoothstep(lerp(CATCH.slow.from, CATCH.fast.from, fast), lerp(CATCH.slow.to, CATCH.fast.to, fast), Math.abs(nose));
+      const { slow, fast: quick, unasked } = CATCH;
+      const deep = this.asked ? smoothstep(lerp(slow.from, quick.from, fast), lerp(slow.to, quick.to, fast), Math.abs(nose)) : smoothstep(unasked.from, unasked.to, Math.abs(nose));
       push -= Math.sign(nose) * deep * CATCH_TORQUE * clamp(Math.abs(state.yawRate) * 1.5, 0.2, 1.6);
     }
     body.torque.x += slope.x * push * wanted;
     body.torque.y += slope.y * push * wanted;
     body.torque.z += slope.z * push * wanted;
+  }
+
+  /**
+   * Holds the car down when two of its wheels leave the ground and it is about to roll over. No real car can do that for
+   * itself. It is help for the driver, and gone without stability control.
+   */
+  private keepUpright(): void {
+    const { body, wheels } = this.chassis;
+    const lifted = wheels.reduce((n, wheel) => n + (wheel.load < LIFTED ? 1 : 0), 0);
+    const sure = clamp(lifted - 1, 0, 1) * smoothstep(0.02, 0.3, body.up.y);
+    if (sure === 0) return;
+    // Tipped to the left is positive, like turning around the axis that points back.
+    const tipped = body.right.y;
+    const push = sure * clamp(UPRIGHT.spring * Math.sign(tipped) * Math.max(Math.abs(tipped) - UPRIGHT.from, 0) + UPRIGHT.damping * dot(body.spin, body.back), -UPRIGHT.most, UPRIGHT.most);
+    body.torque.x -= body.back.x * push;
+    body.torque.y -= body.back.y * push;
+    body.torque.z -= body.back.z * push;
   }
 
   /** Copies what the car is doing into the state everyone reads. */

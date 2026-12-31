@@ -31,6 +31,34 @@ describe('with keys', () => {
     expect(car.state.speed).toBeGreaterThan(mph * MPH * 0.85);
   });
 
+  test('nobody slides by accident: quick taps left and right with the gas down leave the car planted', () => {
+    for (const mph of [35, 60, 90]) {
+      const car = new Vehicle(coupe);
+      car.reset(0, 0, 0, mph * MPH);
+      let worst = 0;
+      play(car, 7, (t) => ({ steer: t < 5 ? (Math.floor(t / 0.42) % 2 ? 1 : -1) : 0, throttle: 1 }), () => (worst = Math.max(worst, Math.abs(slide(car)))));
+      expect(worst, `${mph} mph`).toBeLessThan(11);
+      expect(Math.abs(slide(car)), `${mph} mph`).toBeLessThan(1);
+    }
+  });
+
+  test('a corner taken with the gas down turns wide instead of around', () => {
+    const car = new Vehicle(coupe);
+    car.reset(0, 0, 0, 40 * MPH);
+    let worst = 0;
+    play(car, 5, () => ({ steer: 1, throttle: 1 }), () => (worst = Math.max(worst, Math.abs(slide(car)))));
+    expect(worst).toBeLessThan(12);
+  });
+
+  test('without traction and stability control the gas pedal alone brings the tail around', () => {
+    const car = new Vehicle(coupe);
+    Object.assign(car.aids, { traction: false, stability: false });
+    car.reset(0, 0, 0, 40 * MPH);
+    let worst = 0;
+    play(car, 4, () => ({ steer: 1, throttle: 1 }), () => (worst = Math.max(worst, Math.abs(slide(car)))));
+    expect(worst).toBeGreaterThan(18);
+  });
+
   test('a tap of the handbrake starts a drift, and gas with the same key held keeps it going', () => {
     const car = new Vehicle(coupe);
     car.reset(0, 0, 0, 55 * MPH);
