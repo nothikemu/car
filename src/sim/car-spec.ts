@@ -10,6 +10,35 @@ export interface EngineSpec {
   inertia: number;
   /** Boost the wastegates hold, in bar above the air outside. */
   boostTarget: number;
+  voice: VoiceSpec;
+}
+
+/** A stretch of an exhaust: its length and width in meters, and how much its walls swallow, 0 to 1. */
+export interface PipeSection {
+  long: number;
+  wide: number;
+  soft?: number;
+}
+
+/** What makes one engine sound unlike another. */
+export interface VoiceSpec {
+  /** For each exhaust, the crank angles in degrees, out of 720, at which its cylinders fire. */
+  fires: readonly (readonly number[])[];
+  /** Meters between the shortest and the longest way from a cylinder to where they meet. */
+  uneven: number;
+  /** The exhaust from there to its open end. */
+  pipe: readonly PipeSection[];
+  /** How sharp its puffs are: 0 soft, 1 like a race car. */
+  edge: number;
+  /** How gladly it pops when the driver lifts, 0 to 1. */
+  pops: number;
+  /** Loudness of the air it draws in, of its valves and of its gears, 1 being the first car's. */
+  intake: number;
+  valves: number;
+  gears: number;
+  /** Loudness of the turbo's whistle and of the air it lets go, 0 without one. */
+  whistle: number;
+  vent: number;
 }
 
 /** Springs of one axle, as felt at one of its wheels. */

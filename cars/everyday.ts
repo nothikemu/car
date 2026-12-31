@@ -1,4 +1,4 @@
-import type { CarSpec } from '../src/sim/car-spec';
+import type { CarSpec, VoiceSpec } from '../src/sim/car-spec';
 import { coupe } from './coupe';
 
 /** What tells everyday vehicles apart for the physics. Sizes must match models/fleet.py. */
@@ -24,6 +24,16 @@ const FRAMES = {
 export type EverydayModel = keyof typeof FRAMES;
 export const EVERYDAY = Object.keys(FRAMES) as EverydayModel[];
 
+/** A small four-cylinder that nobody should notice, and the diesel of a delivery truck, which everybody does. */
+const FOUR: VoiceSpec = {
+  fires: [[0, 180, 360, 540]],
+  uneven: 0.08,
+  pipe: [{ long: 1.2, wide: 0.045 }, { long: 0.4, wide: 0.13, soft: 0.4 }, { long: 1, wide: 0.045 }, { long: 0.5, wide: 0.15, soft: 0.35 }, { long: 0.3, wide: 0.045 }],
+  edge: 0.1, pops: 0, intake: 0.35, valves: 0.8, gears: 0.5, whistle: 0, vent: 0,
+};
+const DIESEL: VoiceSpec = { ...FOUR, fires: [[0, 120, 240, 360, 480, 600]], uneven: 0.2, edge: 0.35, valves: 4, intake: 0.7, whistle: 0.5 };
+export const everydayVoice = (model: EverydayModel): VoiceSpec => (model === 'truck' || model === 'van' ? DIESEL : FOUR);
+
 /** Swings of the body on its springs per second. Softer than a sports car. */
 const SWINGS = 1.45;
 
@@ -41,6 +51,7 @@ export function everyday(model: EverydayModel): CarSpec {
   return {
     ...coupe,
     id: model,
+    engine: { ...coupe.engine, voice: everydayVoice(model) },
     massKg,
     frontWeight: 0.54,
     wheelbase,

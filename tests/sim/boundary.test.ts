@@ -19,6 +19,16 @@ describe('driving logic and road geometry never import the renderer', () => {
   });
 });
 
+describe('sound is made without a browser', () => {
+  const files = ['bells', 'cast', 'dsp', 'echo', 'engine-voice', 'moment', 'neighbors', 'orchestra', 'pipe', 'place-voice', 'road-voice', 'surroundings'].map((f) => join(root, `src/audio/${f}.ts`));
+
+  test.each(files.map((f) => [relative(root, f), f]))('%s', (_name, file) => {
+    const code = readFileSync(file, 'utf8');
+    expect(code).not.toMatch(/from\s+'(three|.*\/render\/|.*\/ui\/)/);
+    expect(code).not.toMatch(/\b(window|document|AudioContext|AudioNode|performance)\b/);
+  });
+});
+
 describe('the simulation stays free of graphics and browser code', () => {
   const files = [...sources('src/sim'), ...sources('cars')];
 

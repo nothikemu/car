@@ -1,0 +1,66 @@
+# Milestones 5 to 9: sound, garage, sky, spectacle, polish
+
+The owner asked on 2026-12-31 to finish all of them without stopping in between. Each still ends with a report in
+`docs/milestones`, tests, a push and an updated page.
+
+## 5 Sound
+
+**Done when:** eyes closed, you can tell rpm, load, gear and place.
+
+- **No recordings.** Every sound is worked out from the physics, sample by sample. Engines are pulses from each cylinder,
+  sent through a simulated exhaust pipe, so that a different firing order or pipe is a different engine.
+- **The sound code knows no browser.** It runs in an audio worklet in the game, and in plain tests that measure pitch,
+  loudness and spectrum. Nobody can listen where this is built, and the report has to say so.
+- **Inside and outside** are two mixes of the same sources.
+- **Place** comes from the island: sea by distance, birds and cicadas by day, crickets at night, echoes between houses.
+
+- [x] Engine: pulses, exhaust pipe, intake, gears, turbo, blow-off, pops, limiter, starter
+- [x] Tires, road, wind, knocks and crashes
+- [x] Surroundings and echoes
+- [x] Other cars, with distance and doppler
+- [x] Signals: race start, results, stars, menu
+- [x] Mixer, volume in the menu, nothing plays before the first click or while the page is hidden
+- [x] Measured balance, report, page
+
+## 6 Garage
+
+**Done when:** cars feel distinct and choosing is hard.
+
+- [ ] Drivetrains: front and all-wheel drive, engines without turbo, gearboxes with other numbers of gears
+- [ ] Five more cars with their own bodies, engines, sounds, handling and cockpits
+- [ ] Buying with credits, choosing, paint
+- [ ] Upgrades and tuning, with a rating that says what a car is good for
+- [ ] Rivals drive different cars that fit the player's
+- [ ] Report, page
+
+## 7 Sky and weather
+
+**Done when:** the same road looks and drives differently each hour.
+
+- [ ] A sun that moves, and light, fog and stars that follow
+- [ ] Clouds, rain, wet roads, puddles, spray, drops and wipers on the windshield, thunder
+- [ ] Grip that follows the weather, wind in trees and grass
+- [ ] Report, page
+
+## 8 Spectacle
+
+**Done when:** screenshots get shared.
+
+- [ ] Tire smoke, dust, spray, sparks, skid marks
+- [ ] Damage: dents, scratches, lost lights
+- [ ] Motion blur, photo mode, replays
+- [ ] The festival: a site with stage, stands and people
+- [ ] Report, page
+
+## 9 Polish
+
+**Done when:** 60 fps on a mid-range PC, as far as that can be judged without one.
+
+- [ ] Own key bindings, rumble, steering wheels
+- [ ] Settings for the picture, faster loading, less work per frame
+- [ ] Everything that still looks fake on the lists of the older reports
+- [ ] Last report, page
+
+## Where this stands
+
+Milestone 5 is finished, report in [05-sound.md](../../milestones/05-sound.md). Milestone 6 comes next.

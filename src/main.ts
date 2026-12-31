@@ -1,6 +1,9 @@
 import '@fontsource-variable/overpass';
 import { GPUTimer } from 'three/webgpu';
 import { coupe } from '../cars/coupe';
+import { Bells } from './audio/bells';
+import { Cast } from './audio/cast';
+import { Sound } from './audio/sound';
 import { Drive } from './core/drive';
 import { MILE, MPH } from './core/math';
 import { nextFrame } from './core/next-frame';
@@ -111,8 +114,17 @@ async function start(): Promise<void> {
   const raceHud = new RaceHud({ again: () => festival.race && startRace(festival.race.spec.id), done: leaveRace });
   const festival = new Festival(drive, scene, raceHud, career, coupe, () => settings);
   const scoreHud = new ScoreHud();
-  const skills = new Skills((credits) => career.earn(credits));
-  const challenges = new Challenges(land, career, (outcome) => scoreHud.tell(outcome));
+  const sound = new Sound(land, coupe.engine.voice);
+  const cast = new Cast();
+  const bells = new Bells((signal) => sound.signal(signal));
+  const skills = new Skills((credits) => {
+    career.earn(credits);
+    if (credits > 0) sound.signal('points');
+  });
+  const challenges = new Challenges(land, career, (outcome) => {
+    scoreHud.tell(outcome);
+    sound.signal(outcome.stars > 0 ? 'star' : 'points');
+  });
   const challengeView = new ChallengeView(land, scene.night, challenges);
   scene.addToWorld(challengeView.group);
   const trafficDress = new TrafficDress(drive.traffic);
@@ -130,6 +142,7 @@ async function start(): Promise<void> {
     controls.helping = settings.help !== 'none';
     driver.sit(settings.seat);
     overlay.toggle(settings.readout);
+    sound.set(settings.volume);
     // Races have the roads to themselves, and measurements must be the same every time.
     drive.traffic.active = settings.traffic && !festival.race && !benchmark.running;
     fit();
@@ -301,6 +314,10 @@ async function start(): Promise<void> {
   });
   for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) canvas.addEventListener(end, () => driver.letGo());
 
+  // Browsers stay silent until the player has done something.
+  for (const event of ['pointerdown', 'keydown', 'touchend'] as const) window.addEventListener(event, () => sound.wake(), { capture: true, passive: true });
+  document.addEventListener('click', (event) => event.target instanceof HTMLButtonElement && sound.signal('tick'));
+
   /** Hides the signs and gives the player the car. */
   function takeTheWheel(): void {
     startSign.hide();
@@ -401,6 +418,20 @@ async function start(): Promise<void> {
     else if (padLooked) driver.letGo();
     padLooked = player.pad.look.x !== 0 || player.pad.look.y !== 0;
 
+    bells.update(festival.race);
+    sound.update(seconds, {
+      state: drive.state,
+      spec: vehicle.car,
+      under: vehicle.chassis.wheels.map(({ surface }) => surface.name),
+      inside: settings.inside,
+      night: (festival.night ?? settings.night) ? 1 : 0,
+      rain: 0,
+      wet: 0,
+      wind: 3,
+      others: cast.collect(drive),
+      present: reading() ? 0 : rewinding ? 0.4 : 1,
+    });
+
     others.length = 0;
     others.push(...festival.rivals);
     trafficDress.collect(passed, others);
@@ -447,7 +478,7 @@ async function start(): Promise<void> {
   startSign.ready(land.roads.reduce((sum, road) => sum + road.length, 0));
   await renderer.setAnimationLoop(frame);
   // For looking under the hood from the browser's console, and for tests/visual/play.mjs.
-  Object.assign(window, { drivingSim: { state: drive.state, drive, benchmark, driver, picture, settings, festival, career, challenges, skills } });
+  Object.assign(window, { drivingSim: { state: drive.state, drive, benchmark, driver, picture, settings, festival, career, challenges, skills, sound } });
 }
 
 start().catch((error: unknown) => {

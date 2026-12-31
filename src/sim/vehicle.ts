@@ -392,6 +392,7 @@ export class Vehicle {
       out.giving = wheel.surface.slip;
     }
     state.hit = chassis.crash.hit;
+    state.rub = chassis.crash.rub;
 
     state.rpm = driveline.engineSpeed / RPM;
     state.throttle = engine.plate;

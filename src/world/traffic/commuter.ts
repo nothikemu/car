@@ -70,7 +70,8 @@ export class Commuter implements Mover {
   /** Which way it signals: -1 left, 1 right. */
   signal: -1 | 0 | 1 = 0;
 
-  private accel = 0;
+  /** How hard it speeds up, in m/s². */
+  accel = 0;
   private turn: Turn | null = null;
   /** The branch it has thought about, and whether it takes it. */
   private considered: Crossroad | null = null;

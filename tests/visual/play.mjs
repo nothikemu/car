@@ -314,7 +314,64 @@ async function benchmark(page, url) {
   step('a driving key puts the sign away');
 }
 
-const parts = { drive, cockpit, map, race, roam, gamepad, benchmark };
+/** For checks that only listen: a tiny and simple picture leaves the machine time for the rest. */
+const squint = (page) => page.addInitScript(() => {
+  if (!localStorage.getItem('vesper-settings')) localStorage.setItem('vesper-settings', JSON.stringify({ inside: false, detail: 'low', traffic: false }));
+  document.addEventListener('DOMContentLoaded', () => document.head.insertAdjacentHTML('beforeend', '<style>#view{width:64px!important;height:36px!important}</style>'));
+});
+
+async function sound(page, url) {
+  await squint(page);
+  await open(page, url);
+  assert.equal(await page.evaluate(() => drivingSim.sound.playing), false);
+  step('silent before the player does anything');
+  await page.locator('#drive').click();
+  await page.waitForFunction('drivingSim.sound.playing', null, { timeout: 60000 });
+  step('the first click wakes it');
+
+  /** How loud the game is right now, measured where it leaves for the speakers. */
+  const loud = () => page.evaluate(async () => {
+    const { mixer } = drivingSim.sound;
+    const meter = mixer.context.createAnalyser();
+    meter.fftSize = 32768;
+    mixer.all.connect(meter);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    const data = new Float32Array(meter.fftSize);
+    meter.getFloatTimeDomainData(data);
+    mixer.all.disconnect(meter);
+    return Math.sqrt(data.reduce((sum, v) => sum + v * v, 0) / data.length);
+  });
+  await page.keyboard.down('KeyW');
+  await until(page, 's.speed > 6');
+  const driving = await loud();
+  assert.ok(driving > 0.02, `driving can be heard: ${driving}`);
+  await page.keyboard.up('KeyW');
+  step('the engine can be heard');
+
+  await page.locator('#menu-button').click();
+  await page.waitForTimeout(2500);
+  const reading = await loud();
+  assert.ok(reading < driving * 0.05, `quiet behind the menu: ${reading} after ${driving}`);
+  await page.locator('#volume-all').fill('0');
+  await page.locator('#menu-close').click();
+  await page.waitForTimeout(2500);
+  assert.ok((await loud()) < 0.001, 'silent when turned down');
+  assert.equal(await page.evaluate(() => drivingSim.settings.volume.all), 0);
+  step('the menu quiets it, and the slider turns it off');
+}
+
+/** A browser or a page that keeps sound off its own thread. */
+async function plainsound(page, url) {
+  await squint(page);
+  await page.addInitScript(() => void (window.AudioWorkletNode = class { constructor() { throw new Error('not here'); } }));
+  await open(page, url);
+  await page.locator('#drive').click();
+  await page.waitForFunction('drivingSim.sound.playing', null, { timeout: 60000 });
+  await page.waitForTimeout(1500);
+  step('plays without a thread of its own too');
+}
+
+const parts = { drive, cockpit, map, race, roam, gamepad, benchmark, sound, plainsound };
 const wanted = process.argv.slice(2);
 for (const name of wanted.length ? wanted : Object.keys(parts)) {
   const { page, url, errors, close } = await openGame({ width: 1100, height: 620 });

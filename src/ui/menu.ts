@@ -19,9 +19,11 @@ export interface Settings {
   /** Meters up and back from where the seat stands, and degrees wider than usual. */
   seat: { height: number; reach: number; fov: number };
   readout: boolean;
+  /** Loudness of everything, of the player's own engine, and of all the rest, 0 to 1. */
+  volume: { all: number; engine: number; around: number };
 }
 
-export const defaultSettings = (): Settings => ({ night: false, inside: true, gearbox: 'automatic', help: 'full', level: 'medium', line: true, traffic: true, detail: 'auto', seat: { height: 0, reach: 0, fov: 0 }, readout: false });
+export const defaultSettings = (): Settings => ({ night: false, inside: true, gearbox: 'automatic', help: 'full', level: 'medium', line: true, traffic: true, detail: 'auto', seat: { height: 0, reach: 0, fov: 0 }, readout: false, volume: { all: 0.8, engine: 0.9, around: 0.9 } });
 
 interface MenuActions {
   /** A setting has changed. */
@@ -37,6 +39,7 @@ interface MenuActions {
 export class Menu {
   private readonly sign = byId('menu');
   private readonly seat = { height: byId<HTMLInputElement>('seat-height'), reach: byId<HTMLInputElement>('seat-reach'), fov: byId<HTMLInputElement>('seat-fov') };
+  private readonly volume = { all: byId<HTMLInputElement>('volume-all'), engine: byId<HTMLInputElement>('volume-engine'), around: byId<HTMLInputElement>('volume-around') };
   private readonly readout = byId<HTMLInputElement>('show-readout');
   private readonly line = byId<HTMLInputElement>('show-line');
   private readonly traffic = byId<HTMLInputElement>('with-traffic');
@@ -86,6 +89,7 @@ export class Menu {
     this.line.checked = settings.line;
     this.traffic.checked = settings.traffic;
     for (const name of ['height', 'reach', 'fov'] as const) this.seat[name].value = String(settings.seat[name]);
+    for (const name of ['all', 'engine', 'around'] as const) this.volume[name].value = String(settings.volume[name]);
     this.readout.checked = settings.readout;
     for (const name of ['gearbox', 'help'] as const) {
       for (const text of this.sign.querySelectorAll<HTMLElement>(`[data-${name}]`)) text.hidden = text.dataset[name] !== settings[name];
@@ -103,6 +107,7 @@ export class Menu {
     settings.line = this.line.checked;
     settings.traffic = this.traffic.checked;
     for (const name of ['height', 'reach', 'fov'] as const) settings.seat[name] = Number(this.seat[name].value);
+    for (const name of ['all', 'engine', 'around'] as const) settings.volume[name] = Number(this.volume[name].value);
     settings.readout = this.readout.checked;
   }
 

@@ -77,6 +77,8 @@ export interface VehicleState {
   clunk: number;
   /** Strength of the last hit against something solid, 0 to 1. Fades within half a second. */
   hit: number;
+  /** How hard the body scrapes along something right now, 0 to 1. */
+  rub: number;
   /** 1 is a sound engine, 0 a dead one. */
   health: number;
 
@@ -123,6 +125,7 @@ const SMOOTH = [
   'blowOff',
   'clunk',
   'hit',
+  'rub',
   'health',
 ] as const satisfies readonly (keyof VehicleState)[];
 
@@ -162,6 +165,7 @@ export function createVehicleState(): VehicleState {
     blowOff: 0,
     clunk: 0,
     hit: 0,
+    rub: 0,
     health: 1,
     gear: 0,
     shift: { active: false, from: 0, to: 0, progress: 0, lever: 1, asked: false },

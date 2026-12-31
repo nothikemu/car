@@ -17,6 +17,9 @@ import { createVehicleState } from './sim/vehicle-state';
 import type { ModelName } from './render/fleet-model';
 import type { Stranger } from './render/fleet-view';
 import { TrafficDress } from './world/traffic/dress';
+import { Cast } from './audio/cast';
+import type { Score } from './audio/orchestra';
+import { Listener, record } from './audio/sound';
 
 /** Lets automated checks put the car somewhere, run it, and take a picture. Used by tests/visual/capture.mjs. */
 export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCamera, driver: DriverCamera, scene: GameScene) {
@@ -131,6 +134,33 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
         driver.update(1 / 60, drive.state, look);
         scene.advance(1 / 60, drive.state);
       }
+    },
+    /**
+     * Drives by a plan, which lists until when to do what, and returns what a player would hear on the way: both channels
+     * one after the other, as numbers in base64.
+     */
+    async listen(plan: [until: number, inputs: Partial<DriverInputs> | 'auto'][], { inside = false, night = false, others = false } = {}) {
+      const listener = new Listener(drive.land);
+      const cast = new Cast();
+      const scores: { at: number; score: Score }[] = [];
+      const { vehicle } = drive;
+      if (others) drive.traffic.active = true;
+      const end = plan.at(-1)![0];
+      for (let t = 0; t < end; t += 1 / 60) {
+        const inputs = plan.find(([until]) => t < until)![1];
+        const { x, z } = drive.state.position;
+        const hit = inputs === 'auto' && !drive.autopilot ? drive.land.nearestRoad(x, z) : null;
+        if (hit) drive.autopilot = { road: hit.road, lateral: hit.lateral, speed: drive.state.speed };
+        else if (inputs !== 'auto') drive.autopilot = null;
+        drive.advance(1 / 60, { ...createDriverInputs(), ...(inputs === 'auto' ? {} : inputs) });
+        const score = listener.hear(1 / 60, { state: drive.state, spec: vehicle.car, under: vehicle.chassis.wheels.map((w) => w.surface.name), inside, night: night ? 1 : 0, rain: 0, wet: 0, wind: 3, others: cast.collect(drive), present: 1 });
+        scores.push({ at: t, score: structuredClone(score) });
+      }
+      const sound = await record(vehicle.car.engine.voice, scores, end, inside, listener.echoes, { all: 0.8, engine: 0.9, around: 0.9 });
+      const bytes = new Uint8Array(await new Blob([sound.getChannelData(0), sound.getChannelData(1)]).arrayBuffer());
+      let text = '';
+      for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768));
+      return btoa(text);
     },
     /** Draws the current moment off screen and returns it as raw pixels, top row first. */
     async snapshot() {

@@ -37,6 +37,27 @@ export const coupe: CarSpec = {
     ],
     inertia: 0.28,
     boostTarget: 1.25,
+    // A cross-plane V8: each side fires unevenly, which is where its rumble comes from. Turbos soften it, short pipes do not.
+    voice: {
+      fires: [[0, 180, 450, 630], [90, 270, 360, 540]],
+      uneven: 0.34,
+      pipe: [
+        { long: 0.5, wide: 0.055 },
+        { long: 0.08, wide: 0.044 },
+        { long: 1.25, wide: 0.07 },
+        { long: 0.24, wide: 0.088, soft: 0.22 },
+        { long: 0.8, wide: 0.07 },
+        { long: 0.3, wide: 0.115, soft: 0.12 },
+        { long: 0.34, wide: 0.076 },
+      ],
+      edge: 0.62,
+      pops: 0.75,
+      intake: 1,
+      valves: 1,
+      gears: 1,
+      whistle: 1,
+      vent: 1,
+    },
   },
 
   // Gears run out at 62, 89, 119, 151 and 187 mph; sixth would reach 224 and meets the wind at about 205.

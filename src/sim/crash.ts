@@ -33,6 +33,8 @@ function skin({ size, wheelbase }: CarSpec): Vec3[] {
 export class Crash {
   /** Strength of the last hit, 0 to 1. Fades within half a second. */
   hit = 0;
+  /** How hard the body scrapes along something, 0 to 1. Gone in a tenth of a second. */
+  rub = 0;
   private readonly near: Obstacle[] = [];
   private readonly points: { at: Vec3; ground: ReturnType<typeof createGroundPoint>; x: number; z: number; close: boolean }[];
 
@@ -46,7 +48,7 @@ export class Crash {
   }
 
   reset(): void {
-    this.hit = 0;
+    this.hit = this.rub = 0;
     this.near.length = 0;
     // What lay under the car before is not what lies under it now.
     for (const point of this.points) point.close = false;
@@ -55,6 +57,7 @@ export class Crash {
   step(dt: number, count: number): void {
     const { body, near } = this;
     this.hit *= Math.exp(-dt / 0.16);
+    this.rub *= Math.exp(-dt / 0.045);
     if (count % LOOK_EVERY === 0) {
       near.length = 0;
       this.ground.obstacles(body.position.x, body.position.z, NEARBY, near);
@@ -88,6 +91,7 @@ export class Crash {
       const [sx, sy, sz] = [v.x + into * nx, v.y + into * ny, v.z + into * nz];
       const drag = (press * SKIN_GRIP) / Math.max(Math.hypot(sx, sy, sz), 0.5);
       body.push(p, nx * press - sx * drag, ny * press - sy * drag, nz * press - sz * drag);
+      this.rub = Math.max(this.rub, clamp((Math.hypot(sx, sy, sz) - 1) / 18, 0, 1) * clamp(press / 9000, 0, 1));
       if (into > 1.5) this.hit = Math.max(this.hit, clamp((into - 1) / HARD, 0, 1));
     }
   }
@@ -157,6 +161,7 @@ export class Crash {
     const along = v.x * tx + v.z * tz;
     const scrape = clamp(-along / body.give(at, tx, 0, tz), -SCRAPE * knock, SCRAPE * knock);
     body.knock(at, nx * knock + tx * scrape, 0, nz * knock + tz * scrape);
+    this.rub = Math.max(this.rub, clamp((Math.abs(along) - 1) / 18, 0, 1));
     this.hit = Math.max(this.hit, clamp((into - 0.6) / HARD, 0, 1));
   }
 }

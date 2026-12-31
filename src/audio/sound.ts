@@ -1,0 +1,211 @@
+import { headingOf } from '../core/math';
+import type { CarSpec, VoiceSpec } from '../sim/car-spec';
+import type { VehicleState } from '../sim/vehicle-state';
+import type { Land } from '../world/island/land';
+import { silence } from './engine-voice';
+import { Mixer, type Volumes } from './mixer';
+import { momentOf, roadOf } from './moment';
+import { Neighbors, type Ear, type Source } from './neighbors';
+import { CHANNELS, LAYOUT, Orchestra, PARTS, type Part, type Score } from './orchestra';
+import { nowhere } from './place-voice';
+import { standing } from './road-voice';
+import { playSignal, type Signal } from './signals';
+import { Surroundings, type Echoes } from './surroundings';
+import type { Message } from './worklet';
+import workletUrl from './worklet.ts?worker&url';
+
+/** What the player's ears need to know about one frame. */
+export interface Hearing {
+  state: VehicleState;
+  spec: CarSpec;
+  /** The ground under each wheel. */
+  under: readonly string[];
+  inside: boolean;
+  /** From 0 to 1. */
+  night: number;
+  rain: number;
+  wet: number;
+  /** In m/s. */
+  wind: number;
+  others: readonly { key: object; source: Source }[];
+  /** How present the world is: 1 while driving, less while time runs backward, 0 behind a menu. */
+  present: number;
+}
+
+/** Behind the car, where the outside view is taken from, in meters. */
+const BEHIND = 5.5;
+/** A new knock is louder than what is left of the last one by this much. */
+const NEW_HIT = 0.05;
+/** Samples per block where the browser has no thread for sound. */
+const PLAIN_BLOCK = 2048;
+
+/** Where the parts of the orchestra come out, whether it plays on its own thread or not. */
+async function orchestraFor(context: BaseAudioContext, voice: VoiceSpec): Promise<{ tap: (part: Part) => AudioNode; tell: (message: Message) => void }> {
+  try {
+    await context.audioWorklet.addModule(workletUrl);
+    const node = new AudioWorkletNode(context, 'orchestra', { numberOfInputs: 0, numberOfOutputs: PARTS.length, outputChannelCount: PARTS.map((part) => CHANNELS[part]), processorOptions: { voice } });
+    const tap = (part: Part) => {
+      const out = context.createGain();
+      node.connect(out, PARTS.indexOf(part));
+      return out;
+    };
+    return { tap, tell: (message) => node.port.postMessage(message) };
+  } catch (error) {
+    // Some browsers and pages do not allow it. The same code then runs between the frames.
+    console.warn('Sound runs on the main thread:', error);
+    const orchestra = new Orchestra(voice, context.sampleRate);
+    const node = context.createScriptProcessor(PLAIN_BLOCK, 0, LAYOUT.length);
+    node.onaudioprocess = ({ outputBuffer }) => {
+      const channels = LAYOUT.map((_, i) => outputBuffer.getChannelData(i));
+      for (const channel of channels) channel.fill(0);
+      orchestra.render(channels, PLAIN_BLOCK);
+    };
+    const split = context.createChannelSplitter(LAYOUT.length);
+    node.connect(split);
+    const tap = (part: Part) => {
+      const first = LAYOUT.indexOf(part);
+      const merge = context.createChannelMerger(2);
+      split.connect(merge, first, 0);
+      split.connect(merge, first + CHANNELS[part] - 1, 1);
+      return merge;
+    };
+    return { tap, tell: (message) => ('voice' in message ? orchestra.change(message.voice) : orchestra.set(message.score)) };
+  }
+}
+
+/** Turns what happens in the game into what is played. Works the same for the speakers and for a recording. */
+export class Listener {
+  private readonly surroundings: Surroundings;
+  private readonly neighbors = new Neighbors();
+  private readonly engine = silence();
+  private readonly road = standing();
+  private readonly place = nowhere();
+  readonly echoes: Echoes = { street: 0, woods: 0, rock: 0 };
+  private hit = 0;
+
+  constructor(land: Land) {
+    this.surroundings = new Surroundings(land);
+  }
+
+  hear(dt: number, { state, spec, under, inside, night, rain, wet, wind, others }: Hearing): Score {
+    const { position } = state;
+    const heading = headingOf(state.orientation);
+    const { place, echoes } = this;
+    this.surroundings.at(position.x, position.y, position.z, heading, place, echoes);
+    place.night = night;
+    place.rain = rain;
+    place.wind = Math.min(0.12 + wind / 22, 1);
+    place.roof = inside ? 1 : 0;
+
+    const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+    const behind = inside ? 0 : BEHIND;
+    const ear: Ear = {
+      position: { x: position.x + sin * behind, y: position.y + 1.2, z: position.z + cos * behind },
+      heading,
+      vx: -sin * state.speed + cos * state.sideways,
+      vz: -cos * state.speed - sin * state.sideways,
+    };
+    const struck = state.hit > this.hit + NEW_HIT ? state.hit : 0;
+    this.hit = state.hit;
+    const rest = (spec.massKg * 9.81) / 4;
+    return {
+      seconds: Math.min(Math.max(dt, 0.008), 0.12),
+      engine: momentOf(state, spec, this.engine),
+      road: roadOf(state, under, rest, wet, wind, this.road),
+      place,
+      hit: struck,
+      scrape: state.rub,
+      others: this.neighbors.listen(ear, others, dt),
+    };
+  }
+}
+
+/** The game's sound. Silent until `wake` is called from something the player did, as browsers want it. */
+export class Sound {
+  private context: AudioContext | null = null;
+  private mixer: Mixer | null = null;
+  private tell: ((message: Message) => void) | null = null;
+  private readonly listener: Listener;
+  private volumes: Volumes = { all: 1, engine: 1, around: 1 };
+  private failed = false;
+
+  constructor(
+    land: Land,
+    private voice: VoiceSpec,
+  ) {
+    this.listener = new Listener(land);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) void this.context?.suspend();
+      else void this.context?.resume();
+    });
+  }
+
+  /** Whether anything can be heard. */
+  get playing(): boolean {
+    return this.mixer !== null && this.context?.state === 'running';
+  }
+
+  wake(): void {
+    if (this.context) {
+      if (this.context.state === 'suspended' && !document.hidden) void this.context.resume();
+      return;
+    }
+    if (this.failed || !('AudioContext' in window)) return;
+    try {
+      this.context = new AudioContext({ latencyHint: 'interactive' });
+      void this.build(this.context);
+    } catch (error) {
+      this.failed = true;
+      console.warn('No sound:', error);
+    }
+  }
+
+  private async build(context: AudioContext): Promise<void> {
+    const { tap, tell } = await orchestraFor(context, this.voice);
+    const mixer = new Mixer(context, tap, this.voice);
+    mixer.set(this.volumes);
+    [this.mixer, this.tell] = [mixer, tell];
+  }
+
+  /** The player sits in another car. */
+  change(voice: VoiceSpec): void {
+    this.voice = voice;
+    this.tell?.({ voice });
+    this.mixer?.fit(voice);
+  }
+
+  set(volumes: Volumes): void {
+    this.volumes = { ...volumes };
+    this.mixer?.set(volumes);
+  }
+
+  update(dt: number, hearing: Hearing): void {
+    const { mixer, tell } = this;
+    if (!mixer || !tell || dt <= 0) return;
+    mixer.attend(hearing.present);
+    if (hearing.present === 0) return;
+    const score = this.listener.hear(dt, hearing);
+    mixer.sit(hearing.inside);
+    mixer.surround(this.listener.echoes);
+    tell({ score });
+  }
+
+  signal(name: Signal): void {
+    if (this.mixer) playSignal(this.mixer.context, this.mixer.signals, name);
+  }
+}
+
+/** Plays a list of moments into memory, faster than life, to measure it. */
+export async function record(voice: VoiceSpec, scores: readonly { at: number; score: Score }[], seconds: number, inside: boolean, echoes: Echoes, volumes: Volumes): Promise<AudioBuffer> {
+  const context = new OfflineAudioContext(2, Math.ceil(seconds * 48_000), 48_000);
+  const { tap, tell } = await orchestraFor(context, voice);
+  const mixer = new Mixer(context, tap, voice);
+  mixer.set(volumes);
+  mixer.attend(1);
+  mixer.sit(inside);
+  mixer.surround(echoes);
+  for (const { at, score } of scores) tell({ score, at });
+  // The thread for sound has to get all of that before it starts.
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  return context.startRendering();
+}

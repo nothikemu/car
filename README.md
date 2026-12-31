@@ -12,8 +12,9 @@ that could pass for recorded footage. It is made in milestones. Done so far:
   screens, by day and by night.
 - **The racing**: eight races against up to seven rivals who drive the same car by the same physics, credits, drift zones,
   speed traps, points for style, traffic on every road, and a rewind for the moments that go wrong.
+- **The sound**: worked out from the physics, sample by sample. No recordings.
 
-Sound comes next. The full plan is in
+More cars and a garage come next. The full plan is in
 [the design](docs/superpowers/specs/2026-12-24-driving-sim-design.md), and each finished milestone has a report in
 [docs/milestones](docs/milestones).
 
@@ -66,6 +67,7 @@ If the picture cannot keep up with a 60 Hz screen, it is drawn slightly smaller 
 | `npm run preview` | Serves that build |
 | `node tests/visual/capture.mjs` | Takes pictures of the build (needs Playwright) |
 | `node tests/visual/play.mjs` | Plays the build with real key presses (needs Playwright) |
+| `node tests/visual/listen.mjs` | Records what the build sounds like in ten scenes (needs Playwright) |
 | `node tests/visual/film.mjs lock` | Films a movement as a strip of pictures (needs Playwright) |
 
 ```
@@ -73,6 +75,7 @@ src/core/     fixed-step clock, driving session, frame statistics
 src/sim/      engine, turbo, clutch, gearbox, driveline, heat, body motion; no graphics code
 src/world/    road geometry, sky by day and night, street lamps, land, traffic, autopilot
 src/race/     routes, racing line, rivals, races, points, drift zones, speed traps, saved progress
+src/audio/    engines, tires, wind and places as sound, and the mix of them
 src/render/   renderer, cameras, car model, materials, night lighting, film curve
 src/render/cockpit/   the cabin: light, materials, gauges, screens, glass, mirrors, hands
 src/input/    keyboard and driver controls
