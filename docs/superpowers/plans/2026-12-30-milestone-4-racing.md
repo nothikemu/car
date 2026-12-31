@@ -20,17 +20,17 @@ roads in between have traffic, drift zones and speed traps on them.
 
 ## Order
 
-- [ ] Several cars on one clock, and contact between them
-- [ ] Routes, racing line, speeds
-- [ ] Drivers, tested by whole races without a picture
-- [ ] Rival cars on screen, in their own colors, cheaper with distance
-- [ ] Race: grid, countdown, places, laps, results, credits, saved bests
-- [ ] What the player sees of it: gates, line on the road, places, events on the map
-- [ ] Rewind
-- [ ] Traffic: vehicles, lanes, junctions, being hit
-- [ ] Drift zones, speed traps, skill points
-- [ ] Verify, document, update the page
+- [x] Several cars on one clock, and contact between them
+- [x] Routes, racing line, speeds
+- [x] Drivers, tested by whole races without a picture
+- [x] Rival cars on screen, in their own colors, cheaper with distance
+- [x] Race: grid, countdown, places, laps, results, credits, saved bests
+- [x] What the player sees of it: gates, line on the road, places, events on the map
+- [x] Rewind
+- [x] Traffic: vehicles, lanes, junctions, being hit
+- [x] Drift zones, speed traps, skill points
+- [x] Verify, document, update the page
 
 ## Where this stands
 
-Just started.
+Finished. The report is in [docs/milestones/04-racing.md](../../milestones/04-racing.md).

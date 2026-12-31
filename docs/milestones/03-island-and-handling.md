@@ -19,7 +19,7 @@ tested: an autopilot drives every road end to end without touching anything. The
 - **Land.** 7 by 5 km with a volcano, worn by simulated rain. Roads were laid by a path finder and cut into the land.
 - **Roads.** 63 km: a coast road, a four-lane highway, two mountain passes, lanes, town streets and dirt tracks, with rails,
   walls, a bridge, lamps, arrows at tight bends, and signs that name the roads ahead.
-- **What stands on it.** 140,000 trees of six kinds, grass and crops around the car, 618 buildings, a harbor, farms, an
+- **What stands on it.** 140,000 trees and bushes of eight kinds, grass and crops around the car, 618 buildings, a harbor, farms, an
   airfield, a lighthouse and wind turbines. Windows light up at night and have rooms behind them.
 
 ### Around it

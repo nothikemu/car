@@ -10,8 +10,10 @@ that could pass for recorded footage. It is made in milestones. Done so far:
 - **The powertrain**: a twin-turbo V8 with real lag, a clutch that can stall it, six gears and four ways to shift.
 - **The cockpit**, ahead of schedule: a full cabin seen from the driver's eyes, with hands, working gauges, mirrors and
   screens, by day and by night.
+- **The racing**: eight races against up to seven rivals who drive the same car by the same physics, credits, drift zones,
+  speed traps, points for style, traffic on every road, and a rewind for the moments that go wrong.
 
-Races, traffic and sound come next. The full plan is in
+Sound comes next. The full plan is in
 [the design](docs/superpowers/specs/2026-12-24-driving-sim-design.md), and each finished milestone has a report in
 [docs/milestones](docs/milestones).
 
@@ -38,8 +40,10 @@ Five keys drive the car, or the arrow keys and Space. A gamepad works as soon as
 | A, D | Steer |
 | Space | Handbrake |
 | Drag with the mouse | Look around, all the way to the back |
-| M | Map: pick a place and drive from there |
-| Esc | Menu: time of day, view, gearbox, driving help, picture, seat, readout, back to the road, benchmark |
+| B | Hold to go back in time, up to 25 seconds |
+| M | Map: pick a race, a drift zone, a speed trap or a place to start from |
+| Enter | Take the race on offer when you stop at its arch |
+| Esc | Menu: time of day, view, gearbox, driving help, rivals, traffic, picture, seat, readout, benchmark |
 
 Some choices have a key of their own, for those who like them: C for the view, T for the time of day, R for back to the road,
 Z and X to look to the side. With a manual gearbox, picked in the menu, E shifts up and Q down, 1 to 6 and 0 pick a gear, and
@@ -56,6 +60,7 @@ If the picture cannot keep up with a 60 Hz screen, it is drawn slightly smaller 
 | Command | Does |
 |---|---|
 | `npm test` | Runs the automated tests |
+| `MEASURE=field npx vitest run tests/race/measure.test.ts` | Runs whole races, in minutes; the file says what else it can do |
 | `npm run typecheck` | Checks the types |
 | `npm run build` | Checks types, then writes a static site to `dist/` |
 | `npm run preview` | Serves that build |
@@ -66,11 +71,12 @@ If the picture cannot keep up with a 60 Hz screen, it is drawn slightly smaller 
 ```
 src/core/     fixed-step clock, driving session, frame statistics
 src/sim/      engine, turbo, clutch, gearbox, driveline, heat, body motion; no graphics code
-src/world/    road geometry, sky by day and night, street lamps, land, autopilot
+src/world/    road geometry, sky by day and night, street lamps, land, traffic, autopilot
+src/race/     routes, racing line, rivals, races, points, drift zones, speed traps, saved progress
 src/render/   renderer, cameras, car model, materials, night lighting, film curve
 src/render/cockpit/   the cabin: light, materials, gauges, screens, glass, mirrors, hands
 src/input/    keyboard and driver controls
-src/ui/       signs, debug readout, benchmark
+src/ui/       map, menu, displays while driving and racing, signs, benchmark
 cars/         one data file per car
 models/       the 3D models, and the scripts that build them and the textures
 public/       the built textures, with credits
