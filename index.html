@@ -38,6 +38,7 @@
       <div class="actions">
         <button id="drive" class="main keyboard" disabled>Loading</button>
         <button id="pick-place" disabled>Open the map</button>
+        <button id="pick-car" class="keyboard" disabled>Garage</button>
         <button id="measure" disabled>Run benchmark</button>
       </div>
     </section>
@@ -100,6 +101,51 @@
           <button id="map-go" class="main">Drive from here</button>
           <button id="map-close">Close map</button>
         </div>
+      </div>
+    </section>
+
+    <section id="garage" role="dialog" aria-labelledby="garage-title" hidden>
+      <div id="garage-sign" class="sign attraction">
+        <h2><span id="garage-title">Garage</span><span id="garage-credits"></span></h2>
+        <div class="pick" role="radiogroup" aria-label="What to work on">
+          <label><input type="radio" name="garage-tab" value="cars" checked /><span>Cars</span></label>
+          <label><input type="radio" name="garage-tab" value="paint" /><span>Paint</span></label>
+          <label><input type="radio" name="garage-tab" value="parts" /><span>Parts</span></label>
+          <label><input type="radio" name="garage-tab" value="setup" /><span>Set-up</span></label>
+        </div>
+        <div id="garage-cars" class="page">
+          <div id="garage-list"></div>
+          <h3 id="garage-name"></h3>
+          <p id="garage-about"></p>
+          <p id="garage-engine"></p>
+        </div>
+        <div id="garage-paint" class="page" hidden>
+          <h3>Color</h3>
+          <div id="garage-color" class="swatches"></div>
+          <h3>Finish</h3>
+          <div id="garage-finish" class="pick"></div>
+          <h3>Stripes</h3>
+          <div id="garage-stripe" class="swatches"></div>
+          <h3>Wheels</h3>
+          <div id="garage-rims" class="pick"></div>
+          <h3>Calipers and details</h3>
+          <div id="garage-accent" class="swatches"></div>
+        </div>
+        <div id="garage-parts" class="page" hidden>
+          <div id="garage-places"></div>
+          <div id="garage-shelf"></div>
+        </div>
+        <div id="garage-setup" class="page" hidden></div>
+        <p id="garage-note" role="status" hidden></p>
+        <div class="actions">
+          <button id="garage-go" class="main"></button>
+          <button id="garage-close">Leave</button>
+        </div>
+      </div>
+      <div id="garage-plate" class="sign attraction">
+        <p id="garage-rating"><b id="garage-force"></b><span id="garage-wind"></span><i id="garage-change"></i></p>
+        <div id="garage-bars"></div>
+        <div class="actions"><button id="garage-rev">Rev the engine</button></div>
       </div>
     </section>
 
@@ -191,6 +237,7 @@
       <div class="actions">
         <button id="menu-close" class="main">Drive on</button>
         <button id="menu-map">Map</button>
+        <button id="menu-garage">Garage</button>
         <button id="menu-road">Back to the road</button>
         <button id="menu-give-up" hidden>Give up the race</button>
         <button id="menu-measure">Run benchmark</button>

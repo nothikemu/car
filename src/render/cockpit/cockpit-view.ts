@@ -26,9 +26,13 @@ import { Spring } from '../../core/spring';
 import { HAND_STAYS } from '../../sim/gearbox';
 import type { VehicleState } from '../../sim/vehicle-state';
 import type { Land } from '../../world/island/land';
-import { paintDials, paintIcons, paintLabels } from './faces';
+import type { CarId } from '../../garage/catalog';
+import { COLORS, type Look } from '../../garage/paint';
+import { TRIMS } from '../../garage/trim';
+import type { CarSpec } from '../../sim/car-spec';
+import { paintDials, paintIcons, paintLabels, type Faces } from './faces';
 import { Feet, SWING, type PedalName } from './feet';
-import type { GaugeName } from './gauges';
+import { dialsFor, type GaugeName } from './gauges';
 import type { HandsModel } from './hands-model';
 import { HandsView } from './hands-view';
 import { LegsView, type LegPart } from './legs-view';
@@ -87,6 +91,12 @@ export class CockpitView {
   private readonly needles = new Needles();
   private readonly pointers: [GaugeName, Object3D][] = [];
   private readonly wheel = new Group();
+  /** The steering wheel that came with the cabin, and those of other cars once they were needed. */
+  private readonly rims = new Map<CarId, Object3D[]>();
+  private readonly panels: Mesh[] = [];
+  private readonly faces: Faces;
+  private trimmed: CarId = 'coupe';
+  private redline = 7500;
   private readonly lever: Object3D;
   private readonly paddles: { left: Object3D; right: Object3D };
   /** Seconds since each paddle was last pulled. */
@@ -133,8 +143,9 @@ export class CockpitView {
     this.lamps.minFilter = this.lamps.magFilter = NearestFilter;
     // The sheet's first row is at the top.
     this.lamps.flipY = false;
+    this.faces = paintDials(anisotropy);
     this.materials = createCockpitMaterials(this.light, textures, {
-      dials: paintDials(anisotropy),
+      dials: this.faces.textures,
       icons: paintIcons(anisotropy),
       iconLamps: this.lamps,
       mainScreen: this.screens.main,
@@ -176,6 +187,7 @@ export class CockpitView {
         if (part.material === 'glass_gauge') mesh.renderOrder = 4;
         mesh.frustumCulled = part.zone === 'rear';
         turning.add(mesh);
+        if (object.name === 'cabin' && part.material === 'carbon') this.panels.push(mesh);
       }
       const solid = object.parts.filter((part) => !SHADOWLESS.test(part.material));
       if (solid.length && !object.name.startsWith('needle')) turning.add(silhouetteOf(solid));
@@ -192,6 +204,7 @@ export class CockpitView {
     const rim = find('steering_wheel');
     const [left, right] = [find('paddle_left'), find('paddle_right')];
     this.wheel = rim as Group;
+    this.rims.set('coupe', [...rim.children]);
     for (const paddle of [left, right]) {
       this.root.remove(paddle.parent!);
       rim.add(paddle);
@@ -208,6 +221,44 @@ export class CockpitView {
     this.pads = { throttle: find('pedal_throttle'), brake: find('pedal_brake'), clutch: find('pedal_clutch') };
     this.root.add(this.hands.root, this.legs.root, headShadow());
     for (const name of ['speed', 'tach', 'boost', 'fuel', 'oil', 'pressure', 'water'] as const) this.pointers.push([name, find(`needle_${name}`)]);
+  }
+
+  /** Trims the cabin for a car, and bolts its steering wheel on. `wheel` is null for the one that came with the cabin. */
+  dress(id: CarId, wheel: readonly CockpitPart[] | null): void {
+    const { rims, materials } = this;
+    const trim = TRIMS[id];
+    this.trimmed = id;
+    materials.trim(trim);
+    for (const mesh of this.panels) mesh.material = materials.get(trim.panel, false);
+    if (wheel && !rims.has(id)) {
+      const parts: Object3D[] = wheel.map((part) => {
+        const mesh = new Mesh(geometryOf(part), materials.get(part.material, true));
+        mesh.receiveShadow = true;
+        mesh.layers.set(CABIN_LAYER);
+        mesh.renderOrder = -1;
+        mesh.frustumCulled = false;
+        return mesh;
+      });
+      parts.push(silhouetteOf(wheel.filter((part) => !SHADOWLESS.test(part.material))));
+      this.wheel.add(...parts);
+      rims.set(id, parts);
+    }
+    const shown = rims.has(id) ? id : 'coupe';
+    for (const [name, parts] of rims) for (const part of parts) part.visible = name === shown;
+    for (const paddle of Object.values(this.paddles)) paddle.visible = trim.paddles;
+  }
+
+  /** Gives the painted parts of the cabin the color of the body. */
+  match({ color, accent }: Look): void {
+    this.materials.match(COLORS[color]!.light, COLORS[accent]!.light);
+  }
+
+  /** Paints faces that fit what the car can do, and moves the needles over them to match. */
+  setDials(spec: CarSpec): void {
+    const dials = dialsFor(spec);
+    this.faces.paint(dials, TRIMS[this.trimmed].dials);
+    this.needles.scales = dials.scales;
+    this.redline = this.screens.redline = dials.redline;
   }
 
   /** Turns the dials' own light on for the night, and shows the cabin the sky it is under. */
@@ -341,11 +392,12 @@ export class CockpitView {
 
     // Shift lights fill from the outside in, then all flash at the limit.
     const { array } = this.materials.shiftLights;
-    const share = (state.rpm - 5600) / (7350 - 5600);
-    const flash = state.rpm > 7350 && this.time % 0.1 < 0.05;
+    const limit = this.redline - 150;
+    const share = (state.rpm - this.redline * 0.747) / (limit - this.redline * 0.747);
+    const flash = state.rpm > limit && this.time % 0.1 < 0.05;
     for (let i = 0; i < 10; i++) {
       const fromEnd = Math.min(i, 9 - i);
-      (array as number[])[i] = state.running && (state.rpm > 7350 ? flash : share > fromEnd / 5) ? 1 : 0;
+      (array as number[])[i] = state.running && (state.rpm > limit ? flash : share > fromEnd / 5) ? 1 : 0;
     }
   }
 

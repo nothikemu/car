@@ -33,10 +33,24 @@ const LEVELS = [17, 62, 1100] as const;
 /** Cars of one model in one level of detail. */
 const MOST = 40;
 /** Numbers each car hands to the graphics card. */
-const STRIDE = 24;
+const STRIDE = 28;
 /** Size of the baked shading under the coupe, in meters. Others stretch it. Must match models/coupe.py. */
 const SHADE = { width: 4, length: 8 };
 const COUPE = { halfWidth: 0.95, halfLength: 2.27 };
+
+/**
+ * Where a race number sits on each car that races, in meters: how far back and how high its middle is on the doors, how far
+ * back on the roof, and the height that tells a roof from a door.
+ */
+const NUMBERS: Partial<Record<ModelName, readonly [number, number, number, number]>> = {
+  coupe: [0.02, 0.585, 0.42, 1.1],
+  finch: [-0.2, 0.62, 0.42, 1.25],
+  kite: [-0.24, 0.62, 0.62, 1.28],
+  condor: [0.02, 0.62, 0.52, 1.15],
+  gheppio: [-0.18, 0.5, 0.2, 1.0],
+  osprey: [-0.58, 0.95, 0.22, 1.7],
+};
+const NOWHERE = [0, 0, 0, 1e3] as const;
 
 /** One mesh drawn for many cars at once. */
 class Crowd {
@@ -54,7 +68,7 @@ class Crowd {
     geometry.setIndex(new BufferAttribute(shape.index, 1));
     this.cars = new InstancedInterleavedBuffer(new Float32Array(most * STRIDE), STRIDE);
     this.cars.setUsage(DynamicDrawUsage);
-    ['row0', 'row1', 'row2', 'paint', 'livery', 'signal'].forEach((name, i) => geometry.setAttribute(name, new InterleavedBufferAttribute(this.cars, 4, i * 4)));
+    ['row0', 'row1', 'row2', 'paint', 'livery', 'signal', 'spots'].forEach((name, i) => geometry.setAttribute(name, new InterleavedBufferAttribute(this.cars, 4, i * 4)));
     geometry.instanceCount = 0;
     this.mesh = new Mesh(geometry, material);
     this.mesh.frustumCulled = false;
@@ -64,12 +78,12 @@ class Crowd {
     this.mesh.visible = false;
   }
 
-  add({ elements: m }: Matrix4, { paint, flakes, stripe, number, pose, left, right }: Stranger, lights: number): void {
+  add({ elements: m }: Matrix4, { model, paint, flakes, stripe, number, pose, left, right }: Stranger, lights: number): void {
     if (this.count >= this.most) return;
     const { array } = this.cars;
     let k = this.count++ * STRIDE;
     for (let row = 0; row < 3; row++) for (let column = 0; column < 4; column++) array[k++] = m[column * 4 + row]!;
-    for (const value of [...paint, flakes, ...stripe, number, pose.brake, left, right, lights]) array[k++] = value;
+    for (const value of [...paint, flakes, ...stripe, number, pose.brake, left, right, lights, ...(NUMBERS[model] ?? NOWHERE)]) array[k++] = value;
   }
 
   send(): void {

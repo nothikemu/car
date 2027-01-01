@@ -1,23 +1,27 @@
 import '@fontsource-variable/overpass';
 import { GPUTimer } from 'three/webgpu';
-import { coupe } from '../cars/coupe';
 import { Bells } from './audio/bells';
 import { Cast } from './audio/cast';
 import { Sound } from './audio/sound';
 import { Drive } from './core/drive';
-import { MILE, MPH } from './core/math';
+import { headingOf, MILE, MPH } from './core/math';
 import { nextFrame } from './core/next-frame';
+import { offerOf, type CarId } from './garage/catalog';
+import { Garage, newStable, WELCOME, type Owned } from './garage/garage';
 import { DriverControls } from './input/driver-controls';
+import type { CarSpec } from './sim/car-spec';
 import { createGroundPoint } from './sim/ground';
 import { Keyboard } from './input/keyboard';
 import { PAD } from './input/gamepad';
 import { DRIVE_KEYS, GO_KEYS, PlayerInput } from './input/player-input';
 import { loadAssets } from './render/assets';
+import { loadCar } from './render/car-model';
 import { ChaseCamera } from './render/chase-camera';
 import { DriverCamera } from './render/driver-camera';
 import { PictureScale } from './render/picture-scale';
 import { GraphicsUnavailableError, createGraphics, drawnSize, graphicsCardName, timeOnGpu } from './render/renderer';
 import { GameScene } from './render/scene';
+import { ShowCamera } from './render/show-camera';
 import { Benchmark } from './ui/benchmark';
 import { Career, clockTime, newProgress } from './race/career';
 import { Challenges } from './race/challenges';
@@ -27,6 +31,7 @@ import { ChallengeView } from './render/challenge-view';
 import { ScoreHud } from './ui/score-hud';
 import { starsFor } from './race/career';
 import { DebugOverlay } from './ui/debug-overlay';
+import { GarageScreen } from './ui/garage-screen';
 import { byId, moveFocus } from './ui/dom';
 import { Hud } from './ui/hud';
 import { MapScreen, type Stop } from './ui/map-screen';
@@ -44,6 +49,11 @@ import type { Stranger } from './render/fleet-view';
 
 /** The benchmark comes into the harbor along the coast, in the right lane, as fast as the bends allow. */
 const BENCHMARK = { road: 'Ring Road', start: 20_000, lateral: 1.85, speed: 38 };
+
+/** The garage stands at the airfield, with the volcano behind it. */
+const YARD = { road: 'Runway', at: 0.86, way: -1 } as const;
+/** What the right foot does to show off an engine: until when in seconds, and how far down. */
+const SHOW_OFF = [[0.16, 0], [0.34, 0.75], [0.85, 0], [1.06, 0.85], [1.7, 0], [2.75, 1], [4.2, 0]] as const;
 
 /** The longest frame the car, camera and controls react to. After a stall they carry on instead of catching up. */
 const LONGEST_FRAME = 0.1;
@@ -64,7 +74,7 @@ async function start(): Promise<void> {
   const canvas = byId<HTMLCanvasElement>('view');
   const options = new URLSearchParams(location.search);
 
-  const startSign = new StartSign(takeTheWheel, openMap, startBenchmark);
+  const startSign = new StartSign(takeTheWheel, openMap, openGarage, startBenchmark);
   const resultSign = new ResultSign(takeTheWheel, startBenchmark);
   const overlay = new DebugOverlay();
   const benchmark = new Benchmark();
@@ -83,14 +93,21 @@ async function start(): Promise<void> {
   const assets = await loadAssets(renderer.getMaxAnisotropy(), (share) => startSign.loading(share));
 
   const land = new Land(assets.island);
-  const drive = new Drive(land, coupe);
+  const career = new Career(recall(PROGRESS, newProgress()), (progress) => remember(PROGRESS, progress));
+  if (!career.progress.stable) {
+    career.progress.stable = newStable();
+    career.progress.credits += WELCOME;
+  }
+  const garage = new Garage(career.progress.stable, career);
+  const mine = garage.chosen;
+  const first = garage.specOf(mine);
+  const drive = new Drive(land, first);
   const scene = new GameScene(graphics, assets, land);
   const spot = createGroundPoint();
   const view = new ChaseCamera((x, z, near) => land.at(x, z, near, spot).height);
   view.snap(drive.state);
   scene.arrive(drive.state);
   const driver = new DriverCamera(scene.driverEye);
-  const { vehicle } = drive;
   const gpuTimer = new GPUTimer(renderer);
 
   const picture = new PictureScale();
@@ -105,16 +122,17 @@ async function start(): Promise<void> {
 
   const keyboard = new Keyboard(window);
   const player = new PlayerInput(keyboard);
-  const controls = new DriverControls(coupe);
-  const menu = new Menu(settings, { change: changed, close: closeMenu, backToRoad, map: openMap, benchmark: startBenchmark, giveUp });
+  const controls = new DriverControls(first);
+  const menu = new Menu(settings, { change: changed, close: closeMenu, backToRoad, map: openMap, garage: openGarage, benchmark: startBenchmark, giveUp });
   const paper = new PaperMap(land);
   const map = new MapScreen(paper, { go: goTo, close: closeMap });
-  const hud = new Hud(paper, land, coupe);
-  const career = new Career(recall(PROGRESS, newProgress()), (progress) => remember(PROGRESS, progress));
+  const hud = new Hud(paper, land, first);
+  const show = new ShowCamera((x, z, near) => land.at(x, z, near, spot).height);
+  const yard = new GarageScreen(garage, () => career.credits, { show: (offer, car) => void standThere(offer.id, car), painted: (look) => scene.paint(look), changed: rebuilt, rev: () => void (revving = 0), close: () => void closeGarage() });
   const raceHud = new RaceHud({ again: () => festival.race && startRace(festival.race.spec.id), done: leaveRace });
-  const festival = new Festival(drive, scene, raceHud, career, coupe, () => settings);
+  const festival = new Festival(drive, scene, raceHud, career, () => settings);
   const scoreHud = new ScoreHud();
-  const sound = new Sound(land, coupe.engine.voice);
+  const sound = new Sound(land, first.engine.voice);
   const cast = new Cast();
   const bells = new Bells((signal) => sound.signal(signal));
   const skills = new Skills((credits) => {
@@ -131,14 +149,15 @@ async function start(): Promise<void> {
   const others: Stranger[] = [];
   scene.others = others;
   /** Nothing moves while the player reads. */
-  const reading = () => menu.visible || map.visible;
+  const reading = () => menu.visible || map.visible || yard.visible;
   const signUp = () => startSign.visible || resultSign.visible || raceHud.visible;
 
   /** Makes the game match the settings, whoever changed them. */
   function apply(): void {
-    scene.setNight(festival.night ?? settings.night);
-    vehicle.setMode(settings.gearbox);
-    Object.assign(vehicle.aids, { antiLock: settings.help !== 'none', traction: settings.help === 'full', stability: settings.help === 'full' });
+    // Paint wants daylight.
+    scene.setNight(!yard.visible && (festival.night ?? settings.night));
+    drive.vehicle.setMode(settings.gearbox);
+    Object.assign(drive.vehicle.aids, { antiLock: settings.help !== 'none', traction: settings.help === 'full', stability: settings.help === 'full' });
     controls.helping = settings.help !== 'none';
     driver.sit(settings.seat);
     overlay.toggle(settings.readout);
@@ -154,7 +173,7 @@ async function start(): Promise<void> {
   }
 
   function openMenu(): void {
-    if (benchmark.running || menu.visible || raceHud.visible) return;
+    if (benchmark.running || menu.visible || raceHud.visible || yard.visible) return;
     map.hide();
     startSign.hide();
     resultSign.hide();
@@ -186,12 +205,86 @@ async function start(): Promise<void> {
   }
 
   function openMap(): void {
-    if (benchmark.running || map.visible || festival.race) return;
+    if (benchmark.running || map.visible || festival.race || yard.visible) return;
     startSign.hide();
     resultSign.hide();
     menu.hide();
     menuButton.hidden = true;
     map.open(stops(), drive.state, career.progress.credits);
+  }
+
+  /** Where the car was before it came to the garage. */
+  let before: { x: number; z: number; heading: number } | null = null;
+  /** Seconds since the player asked to hear the engine. */
+  let revving = Infinity;
+  /** Counts the cars that were asked for, so that a slow one does not replace a later one. */
+  let asked = 0;
+
+  function openGarage(): void {
+    if (benchmark.running || yard.visible || festival.race) return;
+    for (const sign of [startSign, resultSign, menu, map]) sign.hide();
+    menuButton.hidden = true;
+    const { position, orientation } = drive.state;
+    before = { x: position.x, z: position.z, heading: headingOf(orientation) };
+    drive.autopilot = null;
+    drive.placeAt(YARD);
+    yard.open();
+    show.reset();
+    apply();
+    arrived();
+  }
+
+  async function closeGarage(): Promise<void> {
+    revving = Infinity;
+    await standThere(garage.chosen.id, garage.chosen);
+    yard.hide();
+    if (before) drive.me.place(before.x, before.z, before.heading);
+    apply();
+    arrived();
+    takeTheWheel();
+  }
+
+  /** Puts a car in front of the camera and the player in it: one of theirs as they built it, or one from the shop. */
+  async function standThere(id: CarId, car: Owned | null): Promise<void> {
+    const turn = ++asked;
+    const offer = offerOf(id);
+    const model = await loadCar(id);
+    if (turn !== asked) return;
+    scene.setCar(model, offer, car?.look ?? offer.look);
+    sitIn(car ? garage.specOf(car) : offer.spec);
+  }
+
+  /** The same car with other parts, or another one. */
+  function sitIn(spec: CarSpec): void {
+    revving = Infinity;
+    drive.change(spec);
+    scene.setDials(spec);
+    controls.car = hud.car = spec;
+    sound.change(spec.engine.voice);
+    apply();
+  }
+
+  function rebuilt(car: Owned): void {
+    sitIn(garage.specOf(car));
+  }
+
+  /** Lets the engine sing in neutral while everything else stands still. */
+  function showOff(seconds: number): void {
+    const { me, vehicle } = drive;
+    if (revving === 0) {
+      vehicle.setMode('clutch');
+      vehicle.startEngine();
+    }
+    for (let left = seconds; left > 1e-6; left -= 0.001) {
+      revving += 0.001;
+      const foot = SHOW_OFF.find(([until]) => revving < until)?.[1] ?? 0;
+      Object.assign(me.inputs, { throttle: foot, brake: 1, steer: 0, clutch: 1, handbrake: 0 });
+      me.step(0.001);
+    }
+    if (revving > SHOW_OFF.at(-1)![0]) {
+      revving = Infinity;
+      vehicle.setMode(settings.gearbox);
+    }
   }
 
   function closeMap(): void {
@@ -229,7 +322,7 @@ async function start(): Promise<void> {
   function startRace(id: string): void {
     for (const sign of [startSign, resultSign, menu, map]) sign.hide();
     drive.autopilot = null;
-    vehicle.startEngine();
+    drive.vehicle.startEngine();
     festival.start(id);
     hud.race = { path: festival.path!, others: drive.cars.slice(1) };
     apply();
@@ -259,7 +352,7 @@ async function start(): Promise<void> {
     if (zone) drive.place(zone.road, zone.spec.from - 90, laneOf(zone.road, 1));
     // Far enough away to get up to speed.
     if (trap) drive.place(trap.road, trap.road.wrap(trap.s - trap.spec.way * trap.spec.lead), laneOf(trap.road, trap.spec.way), 0, trap.spec.way);
-    vehicle.repair();
+    drive.vehicle.repair();
     arrived();
     closeMap();
   }
@@ -267,6 +360,7 @@ async function start(): Promise<void> {
   keyboard.onPress('Escape', () => {
     if (benchmark.running) stopBenchmark();
     else if (raceHud.visible) leaveRace();
+    else if (yard.visible) void closeGarage();
     else if (map.visible) closeMap();
     else if (menu.visible) closeMenu();
     else openMenu();
@@ -278,7 +372,7 @@ async function start(): Promise<void> {
   // On signs the cross moves between buttons, A presses and B goes back.
   const onSign = (action: () => void) => () => void ((signUp() || reading()) && action());
   player.pad.onPress(PAD.a, onSign(() => (document.activeElement as HTMLElement | null)?.click()));
-  player.pad.onPress(PAD.b, () => (map.visible ? closeMap() : menu.visible ? closeMenu() : free(accept)()));
+  player.pad.onPress(PAD.b, () => (yard.visible ? void closeGarage() : map.visible ? closeMap() : menu.visible ? closeMenu() : free(accept)()));
   player.pad.onPress(PAD.up, onSign(() => moveFocus(-1)));
   player.pad.onPress(PAD.down, onSign(() => moveFocus(1)));
 
@@ -296,22 +390,25 @@ async function start(): Promise<void> {
   onPress('Enter', accept);
   player.pad.onPress(PAD.y, free(flip('inside')));
   player.pad.onPress(PAD.x, free(backToRoad));
-  player.pad.onPress(PAD.right, free(() => vehicle.requestShift(1)));
-  player.pad.onPress(PAD.left, free(() => vehicle.requestShift(-1)));
+  player.pad.onPress(PAD.right, free(() => drive.vehicle.requestShift(1)));
+  player.pad.onPress(PAD.left, free(() => drive.vehicle.requestShift(-1)));
   // Whoever wants to go wants the engine running.
-  for (const code of GO_KEYS) onPress(code, () => vehicle.startEngine());
-  onPress('KeyE', () => vehicle.requestShift(1));
-  onPress('KeyQ', () => vehicle.requestShift(-1));
+  for (const code of GO_KEYS) onPress(code, () => drive.vehicle.startEngine());
+  onPress('KeyE', () => drive.vehicle.requestShift(1));
+  onPress('KeyQ', () => drive.vehicle.requestShift(-1));
   for (let gear = 0; gear <= 6; gear++) {
     onPress(`Digit${gear}`, () => {
-      if (settings.gearbox !== 'automatic') vehicle.selectGear(gear);
+      if (settings.gearbox !== 'automatic') drive.vehicle.selectGear(gear);
     });
   }
 
   canvas.addEventListener('pointerdown', (event) => canvas.setPointerCapture(event.pointerId));
   canvas.addEventListener('pointermove', (event) => {
-    if (canvas.hasPointerCapture(event.pointerId)) driver.look(event.movementX, event.movementY);
+    if (!canvas.hasPointerCapture(event.pointerId)) return;
+    if (yard.visible) show.turn(event.movementX, event.movementY);
+    else driver.look(event.movementX, event.movementY);
   });
+  canvas.addEventListener('wheel', (event) => yard.visible && show.zoom(event.deltaY * 0.001), { passive: true });
   for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) canvas.addEventListener(end, () => driver.letGo());
 
   // Browsers stay silent until the player has done something.
@@ -324,7 +421,7 @@ async function start(): Promise<void> {
     resultSign.hide();
     menuButton.hidden = false;
     drive.autopilot = null;
-    vehicle.startEngine();
+    drive.vehicle.startEngine();
     canvas.focus();
   }
 
@@ -336,7 +433,7 @@ async function start(): Promise<void> {
     menu.hide();
     map.hide();
     menuButton.hidden = true;
-    vehicle.repair();
+    drive.vehicle.repair();
     // Always the same view, by day and in automatic, so that results can be compared.
     chosen = structuredClone(settings);
     Object.assign(settings, defaultSettings());
@@ -403,6 +500,11 @@ async function start(): Promise<void> {
     if (drive.state.hit > HARD && hintLeft <= 0 && hinted < HINTS && !parked) [hinted, hintLeft] = [hinted + 1, HINT_STAYS];
     hintLeft -= passed;
     hint.hidden = hintLeft <= 0 || rewinding || parked || reading();
+    if (yard.visible) {
+      if (revving < Infinity) showOff(seconds);
+      Object.assign(show, { covered: yard.covers, aspect: canvas.clientWidth / Math.max(canvas.clientHeight, 1) });
+      show.update(seconds, drive.state, drive.vehicle.car.size);
+    }
     driver.update(passed, drive.state, { left: down('KeyZ'), right: down('KeyX') });
     scene.advance(passed, drive.state);
     if (!benchmark.running && !(startSign.visible || resultSign.visible)) festival.update(passed);
@@ -421,21 +523,21 @@ async function start(): Promise<void> {
     bells.update(festival.race);
     sound.update(seconds, {
       state: drive.state,
-      spec: vehicle.car,
-      under: vehicle.chassis.wheels.map(({ surface }) => surface.name),
-      inside: settings.inside,
+      spec: drive.vehicle.car,
+      under: drive.vehicle.chassis.wheels.map(({ surface }) => surface.name),
+      inside: settings.inside && !yard.visible,
       night: (festival.night ?? settings.night) ? 1 : 0,
       rain: 0,
       wet: 0,
       wind: 3,
       others: cast.collect(drive),
-      present: reading() ? 0 : rewinding ? 0.4 : 1,
+      present: yard.visible && revving < Infinity ? 1 : reading() ? 0 : rewinding ? 0.4 : 1,
     });
 
     others.length = 0;
     others.push(...festival.rivals);
     trafficDress.collect(passed, others);
-    const draw = () => scene.render(drive.state, settings.inside ? driver : view);
+    const draw = () => scene.render(drive.state, yard.visible ? show : settings.inside ? driver : view);
     if (overlay.visible || benchmark.running) {
       timeOnGpu(gpuTimer, draw, (ms) => {
         overlay.addGpuTime(ms);
@@ -455,6 +557,11 @@ async function start(): Promise<void> {
     }
   }
 
+  // The car that the player drove last.
+  if (mine.id !== 'coupe' && !options.has('hold')) scene.setCar(await loadCar(mine.id), offerOf(mine.id), mine.look);
+  else scene.paint(mine.look);
+  scene.setDials(first);
+
   if (options.has('hold')) {
     startSign.hide();
     Object.assign(window, { drivingSim: createTestHook(graphics, drive, view, driver, scene) });
@@ -462,7 +569,7 @@ async function start(): Promise<void> {
   }
 
   // The car waits for its driver with the engine off.
-  vehicle.stopEngine();
+  drive.vehicle.stopEngine();
 
   // Draw everything once before offering to drive, so the first moments are not spent compiling shaders. Each view needs
   // a browser frame of its own, or three.js skips it.
@@ -478,7 +585,7 @@ async function start(): Promise<void> {
   startSign.ready(land.roads.reduce((sum, road) => sum + road.length, 0));
   await renderer.setAnimationLoop(frame);
   // For looking under the hood from the browser's console, and for tests/visual/play.mjs.
-  Object.assign(window, { drivingSim: { state: drive.state, drive, benchmark, driver, picture, settings, festival, career, challenges, skills, sound } });
+  Object.assign(window, { drivingSim: { state: drive.state, drive, benchmark, driver, picture, settings, festival, career, challenges, skills, sound, garage, yard } });
 }
 
 start().catch((error: unknown) => {

@@ -117,9 +117,9 @@ export class Mixer {
   }
 
   /** Puts the exhaust of another car on. */
-  fit({ pipe, edge }: VoiceSpec): void {
+  fit({ pipe, edge, loud = 1 }: VoiceSpec): void {
     // One side is a little longer than the other, as in any real car.
-    this.pipes.buffer = this.buffer([1, 1.022].map((stretch) => exhaustImpulse(pipe.map((section) => ({ ...section, long: section.long * stretch })), this.context.sampleRate, 0.16, edge)));
+    this.pipes.buffer = this.buffer([1, 1.022].map((stretch) => exhaustImpulse(pipe.map((section) => ({ ...section, long: section.long * stretch })), this.context.sampleRate, 0.16, edge).map((v) => v * loud)));
   }
 
   private turn(param: AudioParam, value: number, seconds = TURNS): void {

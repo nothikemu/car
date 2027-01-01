@@ -7,6 +7,7 @@
   --guide: #00614a;
   --service: #0b3f87;
   --warning: #ffcc00;
+  --attraction: #5c3212;
   --paint: #ffffff;
   --ink: #111111;
   --slow: #ff5a3c;
@@ -63,6 +64,11 @@ body {
 
 .service {
   --face: var(--service);
+  --line: var(--paint);
+}
+
+.attraction {
+  --face: var(--attraction);
   --line: var(--paint);
 }
 
@@ -781,6 +787,261 @@ button.pin:hover:not(:disabled) {
 .pin.picked span,
 .pin.hint span {
   visibility: visible;
+}
+
+/* The garage: brown, like the signs that point to an attraction. The car stands beside it, and can be turned through the gap. */
+
+#garage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+#garage .sign {
+  pointer-events: auto;
+}
+
+#garage-sign {
+  top: 28px;
+  display: flex;
+  flex-direction: column;
+  width: min(404px, calc(100vw - 32px));
+  max-height: none;
+}
+
+#garage-sign h2 {
+  margin-bottom: 14px;
+}
+
+#garage-credits {
+  font-size: 18px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+#garage .page {
+  flex: 1 1 auto;
+  overflow: auto;
+  min-height: 120px;
+  margin: 14px -8px 14px;
+  padding: 3px 8px;
+}
+
+#garage h3 {
+  margin: 14px 0 6px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+#garage h3:first-child {
+  margin-top: 0;
+}
+
+#garage-cars h3 {
+  margin-top: 18px;
+  font-size: 21px;
+}
+
+#garage-cars p {
+  margin: 0 0 8px;
+}
+
+#garage-engine {
+  font-weight: 700;
+}
+
+#garage .stop,
+#garage .place,
+#garage .part {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 14px;
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 12px 4px;
+  border: 0;
+  border-radius: 6px;
+  font-weight: 650;
+  text-align: left;
+}
+
+#garage .stop b,
+#garage .place b,
+#garage .part b {
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+
+#garage .part small {
+  flex: 1 0 100%;
+  font-size: 14px;
+  font-weight: 500;
+  opacity: 0.85;
+}
+
+#garage [aria-pressed='true']:not(.swatch) {
+  background: var(--line);
+  color: var(--face);
+}
+
+#garage-shelf {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 2px solid color-mix(in srgb, var(--line) 35%, var(--face));
+}
+
+#garage .pick {
+  flex: none;
+}
+
+#garage-finish span,
+#garage-rims span {
+  padding: 8px 4px 6px;
+  font-size: 14px;
+}
+
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 6px;
+}
+
+.swatch {
+  min-height: 0;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 2px solid color-mix(in srgb, var(--line) 45%, var(--face));
+  border-radius: 50%;
+  background: var(--color);
+}
+
+.swatch.none {
+  background: linear-gradient(135deg, transparent 46%, var(--line) 47% 53%, transparent 54%);
+}
+
+button.swatch:hover:not(:disabled) {
+  border-color: var(--line);
+  background: var(--color);
+}
+
+button.swatch.none:hover:not(:disabled) {
+  background: linear-gradient(135deg, transparent 46%, var(--line) 47% 53%, transparent 54%);
+}
+
+.swatch[aria-pressed='true'] {
+  border-color: var(--line);
+  box-shadow:
+    0 0 0 2px var(--face),
+    0 0 0 4px var(--line);
+}
+
+.dial {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-bottom: 10px;
+}
+
+.dial label,
+.dial input {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0;
+  font-weight: 700;
+  accent-color: var(--line);
+}
+
+.dial input {
+  height: 22px;
+}
+
+.dial input:focus-visible {
+  outline: 3px solid var(--warning);
+  outline-offset: 2px;
+}
+
+.dial small {
+  font-size: 14px;
+}
+
+.dial small:last-child {
+  text-align: right;
+}
+
+#garage #garage-plate {
+  right: 28px;
+  left: auto;
+  width: 306px;
+  padding: 20px 24px 20px;
+}
+
+#garage-rating {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 0 0 10px;
+  font-size: 19px;
+  font-weight: 600;
+}
+
+#garage-force {
+  font-size: 50px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 0.9;
+}
+
+#garage-change {
+  margin-left: auto;
+  color: var(--warning);
+  font-style: normal;
+  font-weight: 800;
+}
+
+#garage-plate .actions {
+  margin-top: 16px;
+}
+
+#garage-bars {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 5px 14px;
+}
+
+#garage-bars i {
+  --now: 0;
+  --then: 0;
+  height: 9px;
+  border-radius: 2px;
+  /* White is what there is, yellow what would come or go. */
+  background: linear-gradient(
+    90deg,
+    var(--line) calc(min(var(--now), var(--then)) * 100%),
+    var(--warning) calc(min(var(--now), var(--then)) * 100%) calc(max(var(--now), var(--then)) * 100%),
+    color-mix(in srgb, var(--line) 22%, var(--face)) 0
+  );
+}
+
+#race-order small {
+  margin-left: 0.7em;
+  font-size: 14px;
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+@media (max-width: 860px) {
+  #garage-plate {
+    display: none;
+  }
+}
+
+@media (max-width: 620px) {
+  #garage-sign {
+    top: auto;
+    max-height: 62vh;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

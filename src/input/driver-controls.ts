@@ -72,7 +72,8 @@ export class DriverControls {
   /** How fast the wheel is turning, in full locks per second. */
   private steerRate = 0;
 
-  constructor(private readonly car: CarSpec) {}
+  /** `car` can be replaced when the player changes cars. */
+  constructor(public car: CarSpec) {}
 
   update(dt: number, wishes: Wishes, state: VehicleState): DriverInputs {
     const { inputs } = this;

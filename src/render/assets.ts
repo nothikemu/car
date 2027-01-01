@@ -1,5 +1,5 @@
-import { DataArrayTexture, ImageBitmapLoader, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture, TextureLoader, type Group } from 'three/webgpu';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DataArrayTexture, ImageBitmapLoader, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture, TextureLoader } from 'three/webgpu';
+import { loadCar, type CarKit } from './car-model';
 import type { CockpitTextures } from './cockpit/materials';
 import { unpackFleet, type FleetModels } from './fleet-model';
 import { unpackHands, type HandsModel } from './cockpit/hands-model';
@@ -22,8 +22,9 @@ export interface Assets {
   trees: TreeModels;
   noise: Texture;
   undercarOcclusion: Texture;
-  coupe: Group;
-  /** Every other car: lighter coupes for rivals, and everyday vehicles. */
+  /** The car that the cabin was built into. The others come when someone wants to see them, see car-model.ts. */
+  coupe: CarKit;
+  /** Every other car: lighter copies for rivals, and everyday vehicles. */
   fleet: FleetModels;
   cockpit: CockpitModel;
   hands: HandsModel;
@@ -37,11 +38,6 @@ export interface Assets {
 function decode(address: string): Uint8Array<ArrayBuffer> {
   const text = atob(address.slice(address.indexOf(',') + 1));
   return Uint8Array.from(text, (character) => character.charCodeAt(0));
-}
-
-async function loadCoupe(): Promise<Group> {
-  const { default: address } = await import('../../models/coupe.glb?inline');
-  return (await new GLTFLoader().parseAsync(decode(address).buffer, '')).scene;
 }
 
 async function loadCockpit(): Promise<CockpitModel> {
@@ -143,7 +139,7 @@ export async function loadAssets(maxAnisotropy: number, onProgress: (share: numb
     // Soft patterns gain nothing from sharp filtering at a distance.
     count(surface('noise.webp', false, 2)),
     count(surface('undercar_ao.png', false, 1)),
-    count(loadCoupe()),
+    count(loadCar('coupe')),
     count(loadFleet()),
     count(loadCockpit()),
     count(loadHands()),

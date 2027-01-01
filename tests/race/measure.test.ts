@@ -11,7 +11,7 @@
  */
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { CARS } from '../../cars';
+import { CATALOG } from '../../src/garage/catalog';
 import { coupe } from '../../cars/coupe';
 import { Drive } from '../../src/core/drive';
 import { RACES } from '../../src/race/events';
@@ -21,8 +21,9 @@ import { loadLand } from './island';
 import { KeyDriver } from './key-driver';
 
 const { MEASURE = '', LEVEL = 'medium', PACE = '0.8', ONLY = '', CAR = 'coupe', CARS: FIELD = '' } = process.env;
-const mine = CARS.find(({ id }) => id === CAR)!;
-const theirs = FIELD === 'mixed' ? CARS : [coupe];
+const ALL = CATALOG.map(({ spec }) => spec);
+const mine = ALL.find(({ id }) => id === CAR)!;
+const theirs = FIELD === 'mixed' ? ALL : [coupe];
 /** Harder than this counts as a crash. Rivals may rub, they may not ram. */
 const HARD = 0.3;
 

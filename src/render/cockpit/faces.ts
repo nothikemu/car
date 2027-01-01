@@ -1,76 +1,100 @@
 import { CanvasTexture, SRGBColorSpace, type Texture } from 'three/webgpu';
-import { REDLINE, SCALES, angleOf, type Scale } from './gauges';
+import type { DialStyle } from '../../garage/trim';
+import { angleOf, type Dials, type Scale } from './gauges';
 
 type Pen = CanvasRenderingContext2D;
 
 export const FONT = '"Overpass Variable", sans-serif';
-const IVORY = '#f3ead8';
-const RED = '#ff3a1c';
-const DIM = '#b9ae9c';
 
-/** Paints the instrument faces. Sizes below are shares of the face's radius. */
-export function paintDials(anisotropy: number): Record<'speed' | 'tach' | 'boost' | 'oil' | 'pressure' | 'water', Texture> {
-  const face = (pixels: number, paint: (pen: Pen) => void) => {
-    const { canvas, pen } = blank(pixels, pixels);
-    pen.fillStyle = '#000';
-    pen.fillRect(0, 0, pixels, pixels);
-    pen.translate(pixels / 2, pixels / 2);
-    pen.scale(pixels / 2, pixels / 2);
+type DialName = 'speed' | 'tach' | 'boost' | 'oil' | 'pressure' | 'water';
+
+/** The instrument faces, and a way to paint them anew when the player changes cars. */
+export interface Faces {
+  textures: Record<DialName, Texture>;
+  paint(dials: Dials, style: DialStyle): void;
+}
+
+/** Sizes below are shares of the face's radius. */
+export function paintDials(anisotropy: number): Faces {
+  const sheets = Object.fromEntries((['speed', 'tach', 'boost', 'oil', 'pressure', 'water'] as const).map((name) => {
+    const { canvas, pen } = blank(['speed', 'tach', 'boost'].includes(name) ? 1024 : 512, 0);
+    canvas.height = canvas.width;
+    return [name, { pen, texture: finish(canvas, anisotropy) }];
+  })) as Record<DialName, { pen: Pen; texture: Texture }>;
+
+  const face = (name: DialName, ground: string, paint: (pen: Pen) => void) => {
+    const { pen, texture } = sheets[name];
+    const { width } = pen.canvas;
+    pen.setTransform(1, 0, 0, 1, 0, 0);
+    pen.fillStyle = ground;
+    pen.fillRect(0, 0, width, width);
+    pen.translate(width / 2, width / 2);
+    pen.scale(width / 2, width / 2);
     paint(pen);
-    return finish(canvas, anisotropy);
+    texture.needsUpdate = true;
   };
 
   return {
-    tach: face(1024, (pen) => {
-      band(pen, SCALES.tach, REDLINE, 9000, 0.925, 0.975, RED);
-      ticks(pen, SCALES.tach, 1000, 0.975, 0.83, 0.017, (v) => (v >= REDLINE ? RED : IVORY));
-      ticks(pen, SCALES.tach, 500, 0.975, 0.88, 0.01, (v) => (v >= REDLINE ? RED : IVORY));
-      ticks(pen, SCALES.tach, 100, 0.975, 0.93, 0.0055, (v) => (v >= REDLINE ? RED : DIM));
-      numbers(pen, SCALES.tach, 1000, 0.7, 0.15, (v) => String(v / 1000), (v) => (v >= 8000 ? RED : IVORY));
-      write(pen, 'RPM × 1000', 0, 0.86, 0.056, DIM, 0.06);
-    }),
-    speed: face(1024, (pen) => {
-      ticks(pen, SCALES.speed, 20, 0.97, 0.83, 0.017);
-      ticks(pen, SCALES.speed, 10, 0.97, 0.87, 0.011);
-      ticks(pen, SCALES.speed, 2, 0.97, 0.925, 0.0055, () => DIM);
-      numbers(pen, SCALES.speed, 20, 0.67, 0.125);
-      write(pen, 'MPH', 0, 0.42, 0.075, DIM, 0.1);
-    }),
-    boost: face(1024, (pen) => {
-      // Two gauges share this face. Their pivots sit where models/cockpit/cluster.py puts the needles.
-      pen.save();
-      pen.translate(0, -0.0045 / 0.0516);
-      ticks(pen, SCALES.boost, 10, 0.8, 0.68, 0.015, (v) => (v >= 20 ? RED : IVORY), 5);
-      ticks(pen, SCALES.boost, 5, 0.8, 0.72, 0.01, (v) => (v >= 20 ? RED : IVORY));
-      ticks(pen, SCALES.boost, 1, 0.8, 0.755, 0.005, () => DIM);
-      numbers(pen, SCALES.boost, 10, 0.53, 0.115, String, (v) => (v >= 20 ? RED : IVORY), 5);
-      write(pen, 'BOOST  PSI', 0, -0.27, 0.062, DIM, 0.08);
-      pen.restore();
-      pen.save();
-      pen.translate(0, 0.0275 / 0.0516);
-      band(pen, SCALES.fuel, 0, 0.12, 0.375, 0.405, RED);
-      ticks(pen, SCALES.fuel, 0.5, 0.42, 0.33, 0.014);
-      ticks(pen, SCALES.fuel, 0.25, 0.42, 0.36, 0.009);
-      write(pen, 'E', ...along(SCALES.fuel, 0, 0.51), 0.1, RED);
-      write(pen, 'F', ...along(SCALES.fuel, 1, 0.51), 0.1, IVORY);
-      pump(pen, 0, 0.2, 0.075);
-      pen.restore();
-    }),
-    oil: face(512, small(SCALES.oil, 50, 10, 'OIL', '°F', 280, 320)),
-    pressure: face(512, small(SCALES.pressure, 30, 10, 'OIL', 'PSI', 0, 12)),
-    water: face(512, small(SCALES.water, 45, 15, 'WATER', '°F', 245, 280)),
+    textures: Object.fromEntries(Object.entries(sheets).map(([name, { texture }]) => [name, texture])) as Record<DialName, Texture>,
+    paint({ scales, redline, turbo }, style) {
+      const { ground, ink, faint, hot } = style;
+      const revs = { ground, ink, faint, ...style.tach };
+      const red = (v: number, usual: string) => (v >= redline ? hot : usual);
+      face('tach', revs.ground, (pen) => {
+        band(pen, scales.tach, redline, scales.tach.to, 0.925, 0.975, hot);
+        ticks(pen, scales.tach, 1000, 0.975, 0.83, 0.017, (v) => red(v, revs.ink));
+        ticks(pen, scales.tach, 500, 0.975, 0.88, 0.01, (v) => red(v, revs.ink));
+        ticks(pen, scales.tach, 100, 0.975, 0.93, 0.0055, (v) => red(v, revs.faint));
+        numbers(pen, scales.tach, 1000, 0.7, 0.15, (v) => String(v / 1000), (v) => red(v, revs.ink));
+        write(pen, 'RPM × 1000', 0, 0.86, 0.056, revs.faint, 0.06);
+      });
+      face('speed', ground, (pen) => {
+        ticks(pen, scales.speed, 20, 0.97, 0.83, 0.017, () => ink);
+        ticks(pen, scales.speed, 10, 0.97, 0.87, 0.011, () => ink);
+        ticks(pen, scales.speed, 2, 0.97, 0.925, 0.0055, () => faint);
+        numbers(pen, scales.speed, 20, 0.67, 0.125, String, () => ink);
+        write(pen, 'MPH', 0, 0.42, 0.075, faint, 0.1);
+      });
+      face('boost', ground, (pen) => {
+        // Two gauges share this face. Their pivots sit where models/cockpit/cluster.py puts the needles.
+        const { boost, fuel } = scales;
+        const high = (v: number) => (turbo && v >= boost.to - 5 ? hot : ink);
+        const first = turbo && boost.to % 10 === 5 ? 5 : 0;
+        const big = turbo ? 10 : 5;
+        pen.save();
+        pen.translate(0, -0.0045 / 0.0516);
+        ticks(pen, boost, big, 0.8, 0.68, 0.015, high, first);
+        ticks(pen, boost, turbo ? 5 : 1, 0.8, 0.72, 0.01, high);
+        ticks(pen, boost, turbo ? 1 : 0.5, 0.8, 0.755, 0.005, () => faint);
+        numbers(pen, boost, big, 0.53, 0.115, String, high, first);
+        write(pen, turbo ? 'BOOST  PSI' : 'VACUUM  PSI', 0, -0.27, 0.062, faint, 0.08);
+        pen.restore();
+        pen.save();
+        pen.translate(0, 0.0275 / 0.0516);
+        band(pen, fuel, 0, 0.12, 0.375, 0.405, hot);
+        ticks(pen, fuel, 0.5, 0.42, 0.33, 0.014, () => ink);
+        ticks(pen, fuel, 0.25, 0.42, 0.36, 0.009, () => ink);
+        write(pen, 'E', ...along(fuel, 0, 0.51), 0.1, hot);
+        write(pen, 'F', ...along(fuel, 1, 0.51), 0.1, ink);
+        pump(pen, 0, 0.2, 0.075, faint);
+        pen.restore();
+      });
+      face('oil', ground, small(style, scales.oil, 50, 10, 'OIL', '°F', 280, 320));
+      face('pressure', ground, small(style, scales.pressure, 30, 10, 'OIL', 'PSI', 0, 12));
+      face('water', ground, small(style, scales.water, 45, 15, 'WATER', '°F', 245, 280));
+    },
   };
 }
 
-function small(scale: Scale, major: number, minor: number, title: string, unit: string, badFrom: number, badTo: number) {
+function small({ ink, faint, hot }: DialStyle, scale: Scale, major: number, minor: number, title: string, unit: string, badFrom: number, badTo: number) {
   return (pen: Pen) => {
-    const color = (v: number) => (v >= badFrom && v <= badTo ? RED : IVORY);
-    band(pen, scale, badFrom, badTo, 0.9, 0.96, RED);
+    const color = (v: number) => (v >= badFrom && v <= badTo ? hot : ink);
+    band(pen, scale, badFrom, badTo, 0.9, 0.96, hot);
     ticks(pen, scale, major, 0.95, 0.74, 0.03, color, scale.from);
     ticks(pen, scale, minor, 0.95, 0.84, 0.014, color, scale.from);
     numbers(pen, scale, major, 0.52, 0.2, String, color, scale.from);
-    write(pen, title, 0, 0.5, 0.14, IVORY, 0.05);
-    write(pen, unit, 0, 0.7, 0.12, DIM, 0.03);
+    write(pen, title, 0, 0.5, 0.14, ink, 0.05);
+    write(pen, unit, 0, 0.7, 0.12, faint, 0.03);
   };
 }
 
@@ -84,7 +108,7 @@ function* readings({ from, to }: Scale, step: number, first: number): Generator<
   for (let v = first + step; v <= to + 1e-6; v += step) yield v;
 }
 
-function ticks(pen: Pen, scale: Scale, step: number, outer: number, inner: number, width: number, color: (v: number) => string = () => IVORY, first = 0): void {
+function ticks(pen: Pen, scale: Scale, step: number, outer: number, inner: number, width: number, color: (v: number) => string, first = 0): void {
   pen.lineWidth = width;
   pen.lineCap = 'butt';
   for (const v of readings(scale, step, first)) {
@@ -106,7 +130,7 @@ function band(pen: Pen, scale: Scale, from: number, to: number, inner: number, o
   pen.stroke();
 }
 
-function numbers(pen: Pen, scale: Scale, step: number, radius: number, size: number, text: (v: number) => string = String, color: (v: number) => string = () => IVORY, first = 0): void {
+function numbers(pen: Pen, scale: Scale, step: number, radius: number, size: number, text: (v: number) => string, color: (v: number) => string, first = 0): void {
   for (const v of readings(scale, step, first)) write(pen, text(v).replace('-', '−'), ...along(scale, v, radius), size, color(v));
 }
 
@@ -124,11 +148,11 @@ export function write(pen: Pen, text: string, x: number, y: number, size: number
   pen.restore();
 }
 
-function pump(pen: Pen, x: number, y: number, size: number): void {
+function pump(pen: Pen, x: number, y: number, size: number, color: string): void {
   pen.save();
   pen.translate(x, y);
   pen.scale(size, size);
-  symbols.fuel!(pen, DIM);
+  symbols.fuel!(pen, color);
   pen.restore();
 }
 

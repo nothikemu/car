@@ -1,6 +1,7 @@
 import { Color, Group, PerspectiveCamera, Quaternion, RenderPipeline, Scene, Vector3, type Node, type Object3D, type RenderTarget } from 'three/webgpu';
 import { mix, pass, pmremTexture, texture, uniform, vec4 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import type { CarSpec } from '../sim/car-spec';
 import type { VehicleState } from '../sim/vehicle-state';
 import { IslandView } from '../world/island/island-view';
 import { LAMP_LIGHT, passingLight } from '../world/island/lamps';
@@ -8,7 +9,11 @@ import type { Land } from '../world/island/land';
 import { createLandMaps, sunAt } from '../world/island/maps';
 import { createSky, TO_SUN, type Sky } from '../world/sky';
 import type { Assets } from './assets';
-import { CarView } from './car-view';
+import { cabinShade, CarView } from './car-view';
+import type { CarKit } from './car-model';
+import { offerOf, type Offer } from '../garage/catalog';
+import type { Look } from '../garage/paint';
+import type { ShowCamera } from './show-camera';
 import { fitFov, type ChaseCamera } from './chase-camera';
 import { CockpitView } from './cockpit/cockpit-view';
 import { CABIN_LAYER } from './cockpit/light';
@@ -41,6 +46,7 @@ export class GameScene {
   private readonly sky: Sky;
   private readonly car: CarView;
   private readonly cockpit: CockpitView;
+  private readonly housings: Group;
   readonly night = new NightLights();
   readonly island: IslandView;
   /** Every car but the player's. Whoever moves them keeps this list. */
@@ -63,12 +69,18 @@ export class GameScene {
   ) {
     const { renderer } = graphics;
     this.sky = createSky(renderer, this.night);
-    this.car = new CarView(assets, this.night);
+    this.car = new CarView(assets.undercarOcclusion, this.night);
     this.maps = createLandMaps(land.data, assets, TO_SUN);
     // Mountains shade whatever is behind them. At night the moon stands elsewhere, and higher.
     this.sky.shadows.mountains = mix(texture(this.maps.cover, mapUv(this.maps)).b, 1, this.night.on) as unknown as Node<'float'>;
     this.cockpit = new CockpitView(renderer, assets.cockpit, assets.hands, assets.cockpitTextures, this.sky.environment, land);
     this.car.root.add(this.cockpit.root);
+    this.cockpit.root.add(cabinShade(assets.coupe.outside));
+    const { mirror_left, mirror_right } = assets.cockpit.mirrors;
+    this.housings = this.car.housings([mirror_left, mirror_right]);
+    this.cockpit.root.add(this.housings);
+    const first = offerOf('coupe');
+    this.setCar(assets.coupe, first, first.look);
     this.camera.layers.enable(CABIN_LAYER);
     this.camera.layers.enable(NEAR_LAYER);
 
@@ -102,6 +114,29 @@ export class GameScene {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.sky.shadows.updateFrustums();
+  }
+
+  /** Puts the player in another car. */
+  setCar({ outside, wheel }: CarKit, offer: Offer, look: Look): void {
+    const own = offer.id === 'coupe';
+    this.car.show(outside, offer, own);
+    this.cockpit.dress(offer.id, wheel);
+    this.setDials(offer.spec);
+    this.housings.visible = !own;
+    const { up, ahead } = offer.cabin;
+    this.cockpit.root.position.set(0, up, -ahead);
+    this.night.lampsAt.set(0, offer.lamps.up, -offer.lamps.ahead);
+    this.paint(look);
+  }
+
+  paint(look: Look): void {
+    this.car.paint(look);
+    this.cockpit.match(look);
+  }
+
+  /** Makes the dials fit what the car can do. */
+  setDials(spec: CarSpec): void {
+    this.cockpit.setDials(spec);
   }
 
   /** Day or night. */
@@ -146,7 +181,7 @@ export class GameScene {
     this.island.settle({ ...state.position, y: state.position.y + 1 });
   }
 
-  render(state: VehicleState, view: ChaseCamera | DriverCamera, target: RenderTarget | null = null): void {
+  render(state: VehicleState, view: ChaseCamera | DriverCamera | ShowCamera, target: RenderTarget | null = null): void {
     const { origin, camera } = this;
     origin.update(state.position.x, state.position.z);
     this.world.position.set(-origin.x, 0, -origin.z);
@@ -161,12 +196,13 @@ export class GameScene {
     this.cockpit.root.visible = inside;
     this.car.setInside(inside);
     if (inside) {
-      const { root } = this.car;
+      // Everything in the cabin is measured from where the first car has its middle.
+      const { root } = this.cockpit;
       this.lightCabin(state);
       this.cockpit.update(state, root, this.toSun, this.sunlight);
       camera.position.copy(view.position).applyMatrix4(root.matrixWorld);
       camera.rotation.set(view.pitch, view.yaw, view.roll, 'YXZ');
-      camera.quaternion.premultiply(root.quaternion);
+      camera.quaternion.premultiply(this.car.root.quaternion);
     } else {
       camera.position.set(view.position.x - origin.x, view.position.y, view.position.z - origin.z);
       camera.lookAt(view.target.x - origin.x, view.target.y, view.target.z - origin.z);
@@ -230,6 +266,6 @@ export class GameScene {
   private drawMirror(view: DriverCamera, now = false): void {
     const shadows = [this.sky.sun, this.cockpit.light.sun, ...this.sky.shadows.lights].flatMap(({ shadow }) => shadow ?? []);
     const { x, y, z } = view.position;
-    this.cockpit.mirrors.update(this.scene, this.car.root, new Vector3(x, y, z), this.camera, shadows, now);
+    this.cockpit.mirrors.update(this.scene, this.cockpit.root, new Vector3(x, y, z), this.camera, shadows, now);
   }
 }

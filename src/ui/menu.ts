@@ -31,6 +31,7 @@ interface MenuActions {
   close(): void;
   backToRoad(): void;
   map(): void;
+  garage(): void;
   benchmark(): void;
   giveUp(): void;
 }
@@ -46,7 +47,7 @@ export class Menu {
 
   constructor(
     private readonly settings: Settings,
-    { change, close, backToRoad, map, benchmark, giveUp }: MenuActions,
+    { change, close, backToRoad, map, garage, benchmark, giveUp }: MenuActions,
   ) {
     this.sign.addEventListener('input', () => {
       this.read();
@@ -56,6 +57,7 @@ export class Menu {
     byId('menu-close').addEventListener('click', close);
     byId('menu-road').addEventListener('click', backToRoad);
     byId('menu-map').addEventListener('click', map);
+    byId('menu-garage').addEventListener('click', garage);
     byId('menu-measure').addEventListener('click', benchmark);
     byId('menu-give-up').addEventListener('click', giveUp);
   }
@@ -67,7 +69,7 @@ export class Menu {
   /** During a race the menu offers the way out of it instead of the map and the benchmark. */
   open(racing: boolean): void {
     this.show();
-    byId('menu-map').hidden = byId('menu-measure').hidden = racing;
+    byId('menu-map').hidden = byId('menu-garage').hidden = byId('menu-measure').hidden = racing;
     byId('menu-give-up').hidden = !racing;
     this.sign.hidden = false;
     byId('menu-close').focus({ preventScroll: true });

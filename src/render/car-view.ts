@@ -1,69 +1,108 @@
-import { Group, Mesh, PlaneGeometry, Quaternion, Vector3, type Object3D } from 'three/webgpu';
+import { FrontSide, Group, Mesh, MeshBasicNodeMaterial, PlaneGeometry, Quaternion, Vector3, type Object3D } from 'three/webgpu';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { BufferAttribute } from 'three/webgpu';
 import { headingOf } from '../core/math';
+import type { Offer } from '../garage/catalog';
+import type { Look } from '../garage/paint';
 import type { VehicleState } from '../sim/vehicle-state';
-import type { Assets } from './assets';
+import type { Texture } from 'three/webgpu';
+import type { CarModel } from './car-model';
 import { SHADE_LAYER } from './cockpit/light';
+import type { MirrorPane } from './cockpit/model';
 import { createCarMaterials, createOcclusionMaterial } from './materials/car';
 import type { NightLights } from './night';
 import type { WorldOrigin } from './world-origin';
 
 const CORNERS = ['FL', 'FR', 'RL', 'RR'] as const;
 
-/** Size of the baked shading under the car, in meters. Must match models/coupe.py. */
-const OCCLUSION_WIDTH = 4;
-const OCCLUSION_LENGTH = 8;
+/** Size of the baked shading under the first car, in meters, and of that car. Others stretch it. Must match models/coupe.py. */
+const OCCLUSION = { width: 4, length: 8, halfWidth: 0.95, halfLength: 2.27 };
 
 const UP = new Vector3(0, 1, 0);
 const up = new Vector3();
 const turn = new Quaternion();
 
-/** The car on screen. Reads the vehicle state and nothing else. */
+/** The player's car on screen. Reads the vehicle state and nothing else. */
 export class CarView {
   readonly root = new Group();
   /** Lies flat on the road under the car, whichever way the body leans. */
   readonly shade: Mesh;
-  private readonly glass: Mesh[] = [];
+  /** What belongs to the car that is shown now. */
+  private readonly outside = new Group();
+  /** Never seen from the driver's seat: the cabin brings its own windows, doors and roof, and nobody sees the wheels. */
+  private hidden: Object3D[] = [];
   private readonly materials;
-  private readonly wheels: { spinning: Object3D; fixed: Object3D; height: number }[];
+  private wheels: { spinning: Object3D; fixed: Object3D; height: number }[] = [];
+  private inside = false;
 
-  constructor(assets: Assets, night: NightLights) {
+  constructor(occlusion: Texture, night: NightLights) {
     this.materials = createCarMaterials(night);
-    const model = assets.coupe;
-    model.traverse((part) => {
-      if (!(part instanceof Mesh)) return;
-      const name = Array.isArray(part.material) ? '' : part.material.name;
-      const material = this.materials.byName[name];
-      if (!material) throw new Error(`The car model uses an unknown material "${name}"`);
-      part.material = material;
-      part.castShadow = part.receiveShadow = true;
-      if (name === 'glass') this.glass.push(part);
-      // The shell shades the cabin. Its glass lets the sun in, and the wheels are out of the way.
-      else if (part.parent?.name === 'body' || part.name.startsWith('body')) part.layers.enable(SHADE_LAYER);
-    });
-
-    this.wheels = CORNERS.map((corner) => {
-      const spinning = model.getObjectByName(`wheel_${corner}`);
-      const fixed = model.getObjectByName(`hub_${corner}`);
-      if (!spinning || !fixed) throw new Error(`The car model has no ${corner} wheel`);
-      spinning.rotation.order = 'YXZ';
-      return { spinning, fixed, height: spinning.position.y };
-    });
-
-    const occlusion = new Mesh(
-      new PlaneGeometry(OCCLUSION_WIDTH, OCCLUSION_LENGTH).rotateX(-Math.PI / 2),
-      createOcclusionMaterial(assets.undercarOcclusion),
-    );
-    occlusion.renderOrder = 1;
-    this.shade = occlusion;
-
+    this.shade = new Mesh(new PlaneGeometry(OCCLUSION.width, OCCLUSION.length).rotateX(-Math.PI / 2), createOcclusionMaterial(occlusion));
+    this.shade.renderOrder = 1;
     this.root.name = 'car';
-    this.root.add(model);
+    this.root.add(this.outside);
   }
 
-  /** From outside the windows are dark glass. From inside the cockpit brings its own, and nobody sees the wheels. */
+  /** Shows a car. `own` is the one that the cabin was built into, whose doors and mirrors fit it from the inside too. */
+  show(model: CarModel, { spec }: Offer, own: boolean): void {
+    const { outside, materials } = this;
+    outside.clear();
+    this.hidden = [];
+    const nodes = new Map<string, Group>();
+    for (const { node, material: name, at, geometry } of model) {
+      const material = materials.byName[name];
+      if (!material) throw new Error(`The car model uses an unknown material "${name}"`);
+      const mesh = new Mesh(geometry, material);
+      mesh.castShadow = name !== 'lens';
+      mesh.receiveShadow = true;
+      if (name === 'lens') mesh.renderOrder = 2;
+      let holder = nodes.get(node);
+      if (!holder) {
+        holder = new Group();
+        holder.name = node;
+        holder.position.set(...at);
+        nodes.set(node, holder);
+        outside.add(holder);
+      }
+      holder.add(mesh);
+      if (name === 'glass') this.hidden.push(mesh);
+    }
+    if (!own) this.hidden.push(nodes.get('body')!);
+    this.wheels = CORNERS.map((corner) => {
+      const [spinning, fixed] = [nodes.get(`wheel_${corner}`), nodes.get(`hub_${corner}`)];
+      if (!spinning || !fixed) throw new Error(`The car model has no ${corner} wheel`);
+      spinning.rotation.order = 'YXZ';
+      this.hidden.push(spinning, fixed);
+      return { spinning, fixed, height: spinning.position.y };
+    });
+    const { halfLength, halfWidth } = spec.size;
+    this.shade.scale.set(halfWidth / OCCLUSION.halfWidth, 1, halfLength / OCCLUSION.halfLength);
+    this.setInside(this.inside);
+  }
+
+  paint(look: Look): void {
+    this.materials.setLook(look);
+  }
+
+  /** From outside the windows are dark glass. From inside the cockpit brings its own. */
   setInside(inside: boolean): void {
-    for (const pane of this.glass) pane.visible = !inside;
-    for (const { spinning, fixed } of this.wheels) spinning.visible = fixed.visible = !inside;
+    this.inside = inside;
+    for (const part of this.hidden) part.visible = !inside;
+  }
+
+  /** What the outside of a car looks like around its door mirrors, for cabins that sit in another car than their own. */
+  housings(panes: readonly MirrorPane[]): Group {
+    const group = new Group();
+    for (const { center, axes, size } of panes) {
+      const [x, y, z] = axes.map((axis) => new Vector3(...axis)) as [Vector3, Vector3, Vector3];
+      const shape = new RoundedBoxGeometry(size[0] * 1.24, size[1] * 1.3, 0.085, 4, 0.034);
+      shape.setAttribute('sky', new BufferAttribute(new Float32Array(shape.getAttribute('position').count).fill(0.9), 1));
+      const housing = new Mesh(shape, this.materials.byName.paint);
+      housing.matrixAutoUpdate = false;
+      housing.matrix.makeBasis(x, y, z).setPosition(new Vector3(...center).addScaledVector(z, -0.05));
+      group.add(housing);
+    }
+    return group;
   }
 
   update(state: VehicleState, origin: WorldOrigin): void {
@@ -84,4 +123,20 @@ export class CarView {
       spinning.position.y = fixed.position.y = height + wheel.travel;
     });
   }
+}
+
+/** The shell that the cabin was built into, seen by nothing but the cabin's own sun. It shades the cabin in whatever car it sits. */
+export function cabinShade(model: CarModel): Group {
+  const group = new Group();
+  const material = new MeshBasicNodeMaterial();
+  material.shadowSide = FrontSide;
+  for (const { node, material: name, geometry } of model) {
+    // Glass lets the sun in, and the wheels are out of the way.
+    if (!['hood', 'body', 'tail'].includes(node) || name === 'glass' || name === 'lens') continue;
+    const mesh = new Mesh(geometry, material);
+    mesh.castShadow = true;
+    mesh.layers.set(SHADE_LAYER);
+    group.add(mesh);
+  }
+  return group;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { CARS } from '../../cars';
+import { CATALOG } from '../../src/garage/catalog';
 import { condor } from '../../cars/condor';
 import { finch } from '../../cars/finch';
 import { kite } from '../../cars/kite';
@@ -12,6 +12,7 @@ import { createDriverInputs } from '../../src/sim/driver-inputs';
 import { LevelGround, SURFACES } from '../../src/sim/ground';
 import { Vehicle } from '../../src/sim/vehicle';
 
+const CARS = CATALOG.map(({ spec }) => spec);
 const DT = 0.001;
 const idle = createDriverInputs();
 

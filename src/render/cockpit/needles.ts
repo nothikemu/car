@@ -1,6 +1,6 @@
 import { MPH } from '../../core/math';
 import type { VehicleState } from '../../sim/vehicle-state';
-import { SCALES, angleOf, type GaugeName } from './gauges';
+import { SCALES, angleOf, type GaugeName, type Scales } from './gauges';
 
 const STEP = 1 / 480;
 const PSI = 14.504;
@@ -58,6 +58,8 @@ const fahrenheit = (celsius: number) => celsius * 1.8 + 32;
 
 /** All seven needles. */
 export class Needles {
+  /** What the faces below the needles show. */
+  scales: Scales = SCALES;
   /** Degrees clockwise from straight up. */
   readonly angles = Object.fromEntries(Object.entries(SCALES).map(([name, { start }]) => [name, start])) as Record<GaugeName, number>;
   private readonly needles = Object.fromEntries(
@@ -89,7 +91,7 @@ export class Needles {
     // The engine shakes the light needles a touch, most at idle.
     const shake = state.running ? 0.22 * Math.max(0.25, 1 - (state.rpm - 700) / 2500) : 0;
     for (const name of Object.keys(SCALES) as GaugeName[]) {
-      const scale = SCALES[name];
+      const scale = this.scales[name];
       let target = live ? angleOf(scale, readings[name]) : scale.start - 2.5;
       if (this.sweep > 0) target = scale.end;
       const tremble = name === 'tach' || name === 'boost' || name === 'pressure' ? shake * Math.sin(this.time * 47 + scale.end) : 0;

@@ -2,7 +2,7 @@
  * Plays the built game with real key presses and clicks, and checks that it does what it is told.
  *
  *     npm run build
- *     node tests/visual/play.mjs [drive|cockpit|map|race|roam|gamepad|benchmark ...]
+ *     node tests/visual/play.mjs [drive|cockpit|garage|map|race|roam|gamepad|benchmark|sound|plainsound ...]
  *
  * Without a graphics card a frame takes a good part of a second, and the game never runs more than a tenth of a second per
  * frame. So the page draws its picture small, and each part still needs about a minute. Two at a time are faster.
@@ -112,7 +112,7 @@ async function cockpit(page, url) {
   await page.locator('#seat-height').fill('0.03');
   assert.match(await page.locator('#menu').innerText(), /E shifts up, Q down/);
   assert.match(await page.locator('#menu').innerText(), /Easy on the gas/);
-  const wanted = { night: true, inside: true, gearbox: 'manual', help: 'none', level: 'medium', line: true, traffic: true, detail: 'auto', seat: { height: 0.03, reach: 0, fov: 0 }, readout: false };
+  const wanted = { night: true, inside: true, gearbox: 'manual', help: 'none', level: 'medium', line: true, traffic: true, detail: 'auto', seat: { height: 0.03, reach: 0, fov: 0 }, readout: false, volume: { all: 0.8, engine: 0.9, around: 0.9 } };
   assert.deepEqual(await settings(page), wanted);
   assert.deepEqual(await page.evaluate(() => ({ ...drivingSim.drive.vehicle.aids })), { antiLock: false, traction: false, stability: false });
   await page.locator('#menu-close').click();
@@ -135,6 +135,72 @@ async function cockpit(page, url) {
   await open(page, url);
   assert.deepEqual(await settings(page), { ...wanted, night: false, inside: false });
   step('settings are still there after the page was closed');
+}
+
+async function garage(page, url) {
+  await open(page, url);
+  await page.locator('#pick-car').click();
+  await page.locator('#garage').waitFor({ state: 'visible' });
+  const spec = (code) => page.waitForFunction(`(() => { const c = drivingSim.drive.vehicle.car; return ${code}; })()`, null, { timeout: 60000 });
+  const money = () => page.locator('#garage-credits').innerText();
+  assert.equal(await money(), '20,000 credits');
+  await spec("c.id === 'coupe'");
+  step('the garage opens with the first car in it and money to spend');
+
+  await page.locator('#garage [data-id="kite"]').click();
+  await spec("c.id === 'kite'");
+  assert.equal(await page.locator('#garage-go').isDisabled(), true);
+  assert.match(await page.locator('#garage-note').innerText(), /18,000 credits short/);
+  step('a car that is too dear can be looked at, not bought');
+
+  await page.locator('#garage [data-id="finch"]').click();
+  await spec("c.id === 'finch'");
+  await page.locator('#garage-go').click();
+  assert.equal(await money(), '2,000 credits');
+  assert.equal(await page.evaluate(() => drivingSim.garage.chosen.id), 'finch');
+  step('the hatchback costs 18,000 and is ours');
+
+  const tab = (name) => page.locator('#garage-sign').getByText(name, { exact: true }).click();
+  await tab('Paint');
+  await page.locator('#garage-color [aria-label="Racing blue"]').click();
+  await page.locator('#garage-finish').getByText('Pearl', { exact: true }).click();
+  const look = await page.evaluate(() => ({ ...drivingSim.garage.chosen.look }));
+  assert.equal(look.finish, 'pearl');
+  step('it gets another color and finish');
+
+  await tab('Parts');
+  await page.locator('#garage [data-slot="exhaust"]').click();
+  await page.locator('#garage [data-part="1"]').click();
+  assert.match(await page.locator('#garage-change').innerText(), /^\+/);
+  await page.locator('#garage-go').click();
+  await spec('c.massKg < 1290');
+  assert.equal(await money(), '1,300 credits');
+  step('a part shows what it would change, costs money, and is in the car');
+
+  await tab('Set-up');
+  await page.locator('#garage-dial-gearing').fill('1');
+  await spec('c.gearbox.final > 4.4');
+  assert.equal(await page.locator('#garage-dial-split').isVisible(), false);
+  step('the set-up changes the gearing, and hides what this car does not have');
+
+  await page.locator('#garage-rev').click();
+  await until(page, 's.running && s.rpm > 4000');
+  await until(page, 's.rpm < 2500');
+  assert.ok(Math.abs((await state(page)).speed) < 0.1);
+  step('the engine revs in neutral, and the car stays where it is');
+
+  await page.locator('#garage-close').click();
+  await page.locator('#garage').waitFor({ state: 'hidden' });
+  await page.keyboard.press('KeyC');
+  await page.keyboard.down('KeyW');
+  await until(page, 's.speed > 6');
+  await page.keyboard.up('KeyW');
+  step('it drives off in the new car');
+
+  await open(page, url);
+  assert.equal(await page.evaluate(() => drivingSim.drive.vehicle.car.id), 'finch');
+  assert.ok(await page.evaluate(() => drivingSim.drive.vehicle.car.gearbox.final > 4.4));
+  step('the car, its parts and its set-up are still there after the page was closed');
 }
 
 async function map(page, url) {
@@ -371,7 +437,7 @@ async function plainsound(page, url) {
   step('plays without a thread of its own too');
 }
 
-const parts = { drive, cockpit, map, race, roam, gamepad, benchmark, sound, plainsound };
+const parts = { drive, cockpit, garage, map, race, roam, gamepad, benchmark, sound, plainsound };
 const wanted = process.argv.slice(2);
 for (const name of wanted.length ? wanted : Object.keys(parts)) {
   const { page, url, errors, close } = await openGame({ width: 1100, height: 620 });

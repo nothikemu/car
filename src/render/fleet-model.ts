@@ -1,3 +1,5 @@
+import type { CarId } from '../garage/catalog';
+
 /** A mesh of the fleet, ready for the graphics card: place, normal, share of open sky and material for each vertex. */
 export interface FleetShape {
   /** Eight numbers for each vertex: x, y, z, normal x, y, z, open sky from 0 to 1, material. */
@@ -19,7 +21,7 @@ export interface FleetModel {
   mass: number;
 }
 
-export type ModelName = 'coupe' | 'hatch' | 'sedan' | 'suv' | 'van' | 'pickup' | 'truck';
+export type ModelName = CarId | 'hatch' | 'sedan' | 'suv' | 'van' | 'pickup' | 'truck';
 
 export interface FleetModels {
   /** Names of the materials, by their numbers. */

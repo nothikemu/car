@@ -37,7 +37,7 @@ export function drive(spec: CarSpec, seconds: number, plan: (t: number, car: Veh
   return { out, car, notes };
 }
 
-export const impulse = (spec: CarSpec, stretch = 1) => exhaustImpulse(spec.engine.voice.pipe.map((s) => ({ ...s, long: s.long * stretch })), RATE, 0.16, spec.engine.voice.edge);
+export const impulse = (spec: CarSpec, stretch = 1) => exhaustImpulse(spec.engine.voice.pipe.map((s) => ({ ...s, long: s.long * stretch })), RATE, 0.16, spec.engine.voice.edge).map((v) => v * (spec.engine.voice.loud ?? 1));
 
 /** One channel through a pipe. Slow but simple. */
 export function through(signal: Float32Array, pipe: Float32Array): Float32Array {

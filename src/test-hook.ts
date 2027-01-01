@@ -9,6 +9,9 @@ import { nextFrame } from './core/next-frame';
 import { headingOf, quatFromHeading } from './core/math';
 import { DriverControls, createWishes, type Wishes } from './input/driver-controls';
 import { coupe } from '../cars/coupe';
+import { offerOf, type CarId } from './garage/catalog';
+import type { Look } from './garage/paint';
+import { loadCar } from './render/car-model';
 import { RACES } from './race/events';
 import { dress } from './race/liveries';
 import { Race } from './race/race';
@@ -26,7 +29,7 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
   let inside = true;
   let raceView: RaceView | null = null;
   const look = { left: false, right: false };
-  const controls = new DriverControls(coupe);
+  let controls = new DriverControls(coupe);
   return {
     look,
     driver,
@@ -48,6 +51,13 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
     },
     drive,
     view,
+    /** Puts the player in another car, painted as the shop sells it or otherwise. */
+    async car(id: CarId, look: Partial<Look> = {}) {
+      const offer = offerOf(id);
+      drive.change(offer.spec);
+      controls = new DriverControls(offer.spec);
+      scene.setCar(await loadCar(id), offer, { ...offer.look, ...look });
+    },
     /** On a road by its name: meters along it (or a share of it below 1), meters right of its middle, m/s, and which way. */
     place(name: string, at: number, lateral: number, speed: number, way: 1 | -1 = 1) {
       const road = drive.land.road(name);
@@ -59,7 +69,7 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
     /** Runs a race with someone at every wheel, the player's included, up to a moment after the start. */
     race(id: string, seconds: number) {
       const race = new Race(drive, RACES.find((r) => r.id === id)!, [coupe], 'medium', true);
-      scene.others = drive.cars.slice(1).map(dress);
+      scene.others = drive.cars.slice(1).map((car, i) => dress(car, i));
       drive.autopilot = null;
       view.snap(drive.state);
       const idle = createDriverInputs();
@@ -98,8 +108,8 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
     },
     /** Lines up one car of every kind to the right of the player's, each a little farther ahead. */
     parade() {
-      const names: ModelName[] = ['coupe', 'hatch', 'sedan', 'suv', 'van', 'pickup', 'truck'];
-      const paints: [number, number, number][] = [[0.42, 0.018, 0.012], [0.36, 0.03, 0.02], [0.3, 0.31, 0.33], [0.02, 0.07, 0.05], [0.62, 0.62, 0.6], [0.03, 0.08, 0.17], [0.5, 0.26, 0.03]];
+      const names: ModelName[] = ['coupe', 'finch', 'kite', 'condor', 'gheppio', 'osprey', 'hatch', 'sedan', 'suv', 'van', 'pickup', 'truck'];
+      const paints: [number, number, number][] = [[0.42, 0.018, 0.012], [0.36, 0.03, 0.02], [0.3, 0.31, 0.33], [0.02, 0.07, 0.05], [0.62, 0.62, 0.6], [0.03, 0.08, 0.17], [0.5, 0.26, 0.03], [0.36, 0.03, 0.02], [0.3, 0.31, 0.33], [0.02, 0.07, 0.05], [0.62, 0.62, 0.6], [0.03, 0.08, 0.17], [0.5, 0.26, 0.03]];
       const { position: p, orientation } = drive.state;
       const heading = headingOf(orientation);
       const [sin, cos] = [Math.sin(heading), Math.cos(heading)];

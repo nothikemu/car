@@ -71,7 +71,7 @@ export const coupe: CarSpec = {
   tires: {
     front: { grip: 1.3, ratedLoad: 4000, loadLoss: 0.08, peakAlong: 0.11, peakAcross: 0.15, slide: 0.83, stretchAlong: 0.2, stretchAcross: 0.45 },
     rear: { grip: 1.42, ratedLoad: 4000, loadLoss: 0.07, peakAlong: 0.11, peakAcross: 0.145, slide: 0.84, stretchAlong: 0.2, stretchAcross: 0.45 },
-    loose: 0,
+    loose: -0.3,
   },
   wheelInertia: { front: 1.7, rear: 2.1 },
   // About 1.9 and 2.05 swings per second, and two degrees of lean for each g.

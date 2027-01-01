@@ -15,8 +15,6 @@ export const LAMP_COLOR = new Color().setRGB(1, 0.62, 0.3);
 const BEAM_COLOR = new Color().setRGB(0.94, 0.97, 1);
 /** Strength of the headlights' hot spot times distance squared: about two lamps' worth at 25 m. */
 const BEAM = 1250;
-/** Middle of the headlights, in the car's frame. */
-const HEADLIGHTS = new Vector3(0, 0.64, -2.1);
 /** Other cars whose headlights light up the road at the same time. */
 export const STRANGERS = 4;
 /** Brightness of a lamp's lens as a mirror shows it. */
@@ -30,6 +28,8 @@ export class NightLights {
   /** 1 at night, 0 by day. */
   readonly on = uniform(0);
   readonly headlights = uniform(1);
+  /** Middle of the car's headlights, in its own frame. */
+  readonly lampsAt = new Vector3(0, 0.64, -2.1);
   private readonly lamps = uniformArray<'vec4'>(Array.from({ length: LAMPS }, () => new Vector4(0, -1000, 0, 0)), 'vec4');
   private readonly beamFrom = uniform(new Vector3());
   private readonly ahead = uniform(new Vector3(0, 0, -1));
@@ -57,7 +57,7 @@ export class NightLights {
     const { elements } = car.matrixWorld;
     this.right.value.set(elements[0], elements[1], elements[2]);
     this.ahead.value.set(-elements[8], -elements[9], -elements[10]);
-    this.beamFrom.value.copy(HEADLIGHTS).applyMatrix4(car.matrixWorld);
+    this.beamFrom.value.copy(this.lampsAt).applyMatrix4(car.matrixWorld);
   }
 
   /** Sets the headlights of other cars, the ones that matter most first. Places are in the renderer's coordinates. */

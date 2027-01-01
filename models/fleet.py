@@ -1,5 +1,5 @@
-"""Builds the other cars on the island and writes models/fleet.bin: lighter copies of the coupe for rivals, and everyday
-vehicles for traffic, each in three levels of detail.
+"""Builds the other cars on the island and writes models/fleet.bin: lighter copies of the cars one can own, for rivals, and
+everyday vehicles for traffic, each in three levels of detail.
 
     python models/fleet.py                       # build and pack everything
     python models/fleet.py --preview DIR [name]  # render check images into DIR instead
@@ -26,6 +26,8 @@ from coupe import ROOT, Surface, apply_modifiers, box, cut, fix_normals, join, l
 
 # What a spot of a vehicle is made of. The game looks the rest up by this number, in src/render/materials/fleet.ts.
 KINDS = ["paint", "glass", "trim", "tire", "rim", "brake", "caliper", "headlight", "taillight", "exhaust", "plate", "indicator", "cargo", "chrome", "floor"]
+# Materials of the player's own cars that are not worth a kind of their own from a distance. None leaves the part out.
+STAND_INS = {"lens": None, "mesh": "trim", "strip": "headlight", "carbon": "trim", "accent": "caliper"}
 for name, look in {
     "indicator": ((0.75, 0.25, 0.02), 0.0, 0.2),
     "cargo": ((0.62, 0.62, 0.60), 0.0, 0.5),
@@ -253,6 +255,13 @@ def build_shell(v, levels):
             edge = bm.edges.get((row[k], row[k + 1]))
             if edge:
                 edge[crease] = amount
+
+    if getattr(v, "beak", 0):
+        # The hood ends in an edge above the nose.
+        for k in range(BELT, n - 1 - BELT):
+            edge = bm.edges.get((grid[-1][k], grid[-1][k + 1]))
+            if edge:
+                edge[crease] = v.beak
 
     mesh = bpy.data.meshes.new("shell")
     bm.to_mesh(mesh)
@@ -646,8 +655,10 @@ def pack(obj):
         mesh.color_attributes[0].data.foreach_get("color", colors)
         sky = colors.reshape(-1, 4)[:, 0]
     triangles = np.array([(t.loops[0], t.loops[1], t.loops[2]) for t in mesh.loop_triangles], np.int32)
-    slots = [KINDS.index(m.name.split(".")[0]) for m in mesh.materials]
+    names = [m.name.split(".")[0] for m in mesh.materials]
+    slots = [KINDS.index(STAND_INS.get(n, n)) if STAND_INS.get(n, n) else -1 for n in names]
     kinds = np.array([slots[t.material_index] for t in mesh.loop_triangles], np.int32)
+    triangles, kinds = triangles[kinds >= 0], kinds[kinds >= 0]
 
     corners = triangles.reshape(-1)
     kind = np.repeat(kinds, 3)
@@ -666,56 +677,43 @@ def pack(obj):
     return unique, index.reshape(-1).astype(np.uint32)
 
 
-def load_coupe():
-    """The finished coupe, joined into one body and one wheel of each axle."""
-    bpy.ops.import_scene.gltf(filepath=str(ROOT / "models/coupe.glb"))
-    objects = [o for o in bpy.context.scene.objects if o.type == "MESH"]
-    for o in objects:
-        bpy.context.view_layer.objects.active = o
-        bpy.ops.object.select_all(action="DESELECT")
-        o.select_set(True)
-        bpy.ops.object.parent_clear(type="CLEAR_KEEP_TRANSFORM")
-    named = {}
-    for o in objects:
-        named.setdefault(o.name.split(".")[0], []).append(o)
-    return named
+def build_own(name):
+    """One of the cars a player can own, as one body and one wheel with its outer face toward +X."""
+    import cars
+
+    body, wheels = cars.build(name)
+    wheel = next(w for w in wheels if w.name.startswith("wheel_FR"))
+    for o in wheels:
+        if o is not wheel:
+            bpy.data.objects.remove(o)
+    wheel.location = (0, 0, 0)
+    for o in (body, wheel):
+        # What lies behind clear covers stays. The covers themselves would be solid here.
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        clear = {i for i, m in enumerate(o.data.materials) if m.name.startswith("lens")}
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index in clear], context="FACES")
+        bm.to_mesh(o.data)
+        bm.free()
+    return body, wheel
 
 
-def build_coupe():
-    named = load_coupe()
-    body = [o for name, group in named.items() if not name.startswith(("wheel", "hub")) for o in group]
-    wheels = [o for name, group in named.items() if name.startswith("wheel_FR") for o in group]
-    for name, group in named.items():
-        for o in group:
-            if o not in body and o not in wheels:
-                bpy.data.objects.remove(o)
-    for o in body + wheels:
-        for attribute in list(o.data.color_attributes):
-            o.data.color_attributes.remove(attribute)
-        bpy.context.view_layer.objects.active = o
-        bpy.ops.object.select_all(action="DESELECT")
-        o.select_set(True)
-        bpy.ops.object.transform_apply(location=o in body, rotation=True, scale=True)
-        if o in wheels:
-            o.location = (0, 0, 0)
-    return join("body", body) if len(body) > 1 else body[0], join("wheel", wheels) if len(wheels) > 1 else wheels[0]
-
-
-LEVELS = {"coupe": ((42000, 3800), (9000, 900), (1700, 150)), "other": ((22000, 2600), (6000, 700), (1300, 130))}
+OWN = ["coupe", "finch", "kite", "condor", "gheppio", "osprey"]
+LEVELS = {"own": ((42000, 3800), (9000, 900), (1700, 150)), "other": ((22000, 2600), (6000, 700), (1300, 130))}
 
 
 def make(name):
     """Bodies and wheels of one vehicle in all levels of detail."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    if name == "coupe":
-        body, wheel = build_coupe()
+    if name in OWN:
+        body, wheel = build_own(name)
         wheels = [wheel, copy_of(wheel, "wheel1"), copy_of(wheel, "wheel2")]
     else:
         v = next(x for x in VEHICLES if x.name == name)
         body = build_body(v)
         wheels = [build_wheel(v, detail) for detail in range(3)]
     bodies = [body, copy_of(body, "body1"), copy_of(body, "body2")]
-    sizes = LEVELS.get(name, LEVELS["other"])
+    sizes = LEVELS["own" if name in OWN else "other"]
     for (b, w), body_, wheel_ in zip(sizes, bodies, wheels):
         for obj, count in ((body_, b), (wheel_, w)):
             thin_out(obj, count)
@@ -727,7 +725,7 @@ def make(name):
 def main():
     header = {"kinds": KINDS, "models": {}}
     blob = b""
-    for name in ["coupe"] + [v.name for v in VEHICLES]:
+    for name in OWN + [v.name for v in VEHICLES]:
         bodies, wheels = make(name)
         bake_occlusion(bodies, 48)
         entry = {"body": [], "wheel": []}
@@ -739,8 +737,11 @@ def main():
                 part += b"\0" * (-len(part) % 4)
                 entry[kind].append([len(blob), len(records), len(index), int(wide)])
                 blob += part
-        if name == "coupe":
-            entry |= {"wheelbase": coupe.WHEELBASE, "track": [coupe.TRACK["F"], coupe.TRACK["R"]], "radius": coupe.TIRE_RADIUS["F"], "size": [2.27, 0.95, 1.28], "mass": 1600}
+        if name in OWN:
+            from cars import CARS
+
+            v = CARS[name]
+            entry |= {"wheelbase": v.wheelbase, "track": list(v.track), "radius": v.radius[0], "size": list(v.size), "mass": 1600}
         else:
             v = next(x for x in VEHICLES if x.name == name)
             entry |= {"wheelbase": v.wheelbase, "track": [v.track, v.track], "radius": v.radius, "size": list(v.size), "mass": v.mass}

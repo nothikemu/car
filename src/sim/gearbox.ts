@@ -28,6 +28,8 @@ export interface GearboxSpec {
   ratios: number[];
   reverse: number;
   final: number;
+  /** Time for a shift compared to the first car's. Left out it is the same. */
+  swift?: number;
 }
 
 /** What the gearbox needs to know each step. Speeds are in rad/s at the engine and in m/s for the car. */
@@ -174,7 +176,8 @@ export class Gearbox {
 
   private moveLever(dt: number, driving: Driving): GearboxDemand {
     const { shift } = this;
-    const [open, across, close] = TIMES[this.mode];
+    const swift = this.spec.swift ?? 1;
+    const [open, across, close] = TIMES[this.mode].map((time) => time * swift) as [number, number, number];
     this.elapsed += dt;
     const t = this.elapsed - this.wait;
     shift.progress = Math.min(this.elapsed / (this.wait + open + across + close), 1);

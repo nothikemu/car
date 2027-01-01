@@ -29,7 +29,8 @@ export class Hud {
   constructor(
     private readonly map: PaperMap,
     private readonly land: Land,
-    private readonly car: CarSpec,
+    /** Can be replaced when the player changes cars. */
+    public car: CarSpec,
   ) {}
 
   /** The way of the race that is on, and where the others are. */

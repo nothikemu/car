@@ -1,4 +1,5 @@
 import { clockTime } from '../race/career';
+import { offerOf } from '../garage/catalog';
 import type { RaceSpec } from '../race/events';
 import type { Race } from '../race/race';
 import type { Runner } from '../race/runner';
@@ -112,6 +113,7 @@ export class RaceHud {
       ...race.order.map((runner) => {
         const [row, name, time] = [document.createElement('li'), document.createElement('span'), document.createElement('b')];
         name.textContent = runner.name;
+        name.append(Object.assign(document.createElement('small'), { textContent: offerOf(runner.car.vehicle.car.id).name }));
         time.textContent = runner.finished ? clockTime(runner.finished, 2) : 'still racing';
         row.classList.toggle('me', runner === race.runners[0]);
         row.append(name, time);

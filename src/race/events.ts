@@ -11,6 +11,8 @@ export interface RaceSpec {
   /** Cars at the start, the player's included. */
   field: number;
   night?: boolean;
+  /** Mostly off the pavement. */
+  gravel?: boolean;
   /** Credits for winning. The others get less. */
   prize: number;
 }
@@ -42,7 +44,7 @@ export const RACES: readonly RaceSpec[] = [
     route: { legs: [{ road: 'Windmill Road', from: 60, to: 'Valley Highway' }, { road: 'Valley Highway', from: 'Windmill Road', to: 'Ring Road', way: -1 }] },
   },
   {
-    id: 'cinder', name: 'Cinder Rally', laps: 1, field: 6, prize: 9000,
+    id: 'cinder', name: 'Cinder Rally', laps: 1, field: 6, gravel: true, prize: 9000,
     about: 'Gravel through the woods below the volcano. The car never points where it goes.',
     route: { legs: [{ road: 'Cinder Track', from: 60, to: 'Valley Highway' }, { road: 'Valley Highway', from: 'Cinder Track', to: 'Windmill Road', way: -1 }] },
   },

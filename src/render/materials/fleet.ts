@@ -35,9 +35,8 @@ const TAILLIGHT = 1.2;
 const BRAKELIGHT = 5.5;
 const BLINKER = 5;
 
-/** Where a race number sits on a coupe: a disc on each door and one on the roof, in meters. */
-const DOOR = { z: 0.02, y: 0.585, radius: 0.235 };
-const ROOF = { z: 0.42, radius: 0.27 };
+/** Size of the disc behind a race number, on the doors and on the roof, in meters. */
+const DISC = { door: 0.235, roof: 0.27 };
 
 /**
  * One material for every car that is not the player's. Each car brings its place as three rows of a matrix, its paint, a
@@ -49,6 +48,8 @@ export function createFleetMaterial(kinds: readonly string[], night: NightLights
   const livery = varying(attribute<'vec4'>('livery', 'vec4'));
   const signal = varying(attribute<'vec4'>('signal', 'vec4'));
   const extra = varying(attribute<'vec2'>('look', 'vec2'));
+  // Where the number sits on this car: z and y on the door, z on the roof, and where the roof begins.
+  const spots = varying(attribute<'vec4'>('spots', 'vec4'));
   const own = varying(positionGeometry);
   const face = varying(attribute<'vec3'>('normal', 'vec3'));
 
@@ -75,9 +76,9 @@ export function createFleetMaterial(kinds: readonly string[], night: NightLights
   const side = abs(own.x);
   const stripes = smoothstep(0.055, 0.06, side).mul(smoothstep(0.255, 0.25, side)).mul(smoothstep(0.25, 0.4, max(face.y, abs(face.z).mul(0.8)))).mul(racing);
   const painted = mix(paint.rgb, livery.rgb, stripes);
-  const onDoor = vec2(select(own.x.greaterThan(0), own.z.sub(DOOR.z).negate(), own.z.sub(DOOR.z)), own.y.sub(DOOR.y)).div(DOOR.radius);
-  const onRoof = vec2(own.x, own.z.sub(ROOF.z).negate()).div(ROOF.radius);
-  const above = step(1.1, own.y);
+  const onDoor = vec2(select(own.x.greaterThan(0), own.z.sub(spots.x).negate(), own.z.sub(spots.x)), own.y.sub(spots.y)).div(DISC.door);
+  const onRoof = vec2(own.x, own.z.sub(spots.z).negate()).div(DISC.roof);
+  const above = step(spots.w, own.y);
   const spot = mix(onDoor, onRoof, above);
   const facing = mix(step(0.75, abs(face.x)), step(0.75, face.y), above);
   const { disc, ink } = raceNumber(spot, livery.w);

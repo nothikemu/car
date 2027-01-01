@@ -38,6 +38,8 @@ export function tirePressures(state: VehicleState): [number, number, number, num
 export class Screens {
   readonly main: Texture;
   readonly round: Texture;
+  /** Where the engine's revs end, in rpm. */
+  redline = 7500;
   private readonly mainPen: Pen;
   private readonly roundPen: Pen;
   /** Every road as a line to draw, with the box it fits in. */
@@ -80,7 +82,7 @@ export class Screens {
   update(dt: number, state: VehicleState, awake: number): void {
     if (awake < BOOT) {
       drawBoot(this.mainPen, awake, () => this.drawMain(state));
-      drawBoot(this.roundPen, awake, () => drawRound(this.roundPen, state, gearName(state)));
+      drawBoot(this.roundPen, awake, () => drawRound(this.roundPen, state, gearName(state), this.redline));
       this.main.needsUpdate = this.round.needsUpdate = true;
       return;
     }
@@ -91,7 +93,7 @@ export class Screens {
     if (this.roundAge > 0.07 || gear !== this.shownGear) {
       this.shownGear = gear;
       this.roundAge = 0;
-      drawRound(this.roundPen, state, gear);
+      drawRound(this.roundPen, state, gear, this.redline);
       this.round.needsUpdate = true;
     } else if (this.mainAge > 0.12) {
       this.mainAge = 0;
@@ -277,7 +279,7 @@ export function greeting(hour: number): string {
   return hour < 5 || hour >= 18 ? 'Good evening' : hour < 12 ? 'Good morning' : 'Good afternoon';
 }
 
-function drawRound(pen: Pen, state: VehicleState, gear: string): void {
+function drawRound(pen: Pen, state: VehicleState, gear: string, redline: number): void {
   pen.setTransform(1, 0, 0, 1, 0, 0);
   pen.fillStyle = '#030303';
   pen.fillRect(0, 0, 512, 512);
@@ -288,7 +290,7 @@ function drawRound(pen: Pen, state: VehicleState, gear: string): void {
   write(pen, warning ?? MODES[state.mode], 0, -168, warning ? 34 : 30, color, 2.5, 700);
 
   // The gear, big enough to read without looking.
-  const hot = state.rpm > 7000;
+  const hot = state.rpm > redline - 500;
   write(pen, gear, 0, -48, gear.length > 1 ? 172 : 200, hot ? RED : IVORY, 0, 600);
   write(pen, `${Math.abs(state.speed / MPH).toFixed(0)}`, -16, 74, 74, IVORY, 0, 600);
   text(pen, 'mph', 38 + 10 * String(Math.round(Math.abs(state.speed / MPH))).length, 98, 26, DIM, 'left');

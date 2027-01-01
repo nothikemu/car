@@ -7,11 +7,14 @@ import {
   fwidth,
   max,
   mix,
+  mx_fractal_noise_float,
+  mx_noise_float,
   normalMap,
   normalView,
   normalWorldGeometry,
   positionViewDirection,
   pow,
+  sin,
   smoothstep,
   texture,
   uniform,
@@ -20,14 +23,18 @@ import {
   vec2,
   vec3,
 } from 'three/tsl';
+import type { Rgb } from '../../garage/paint';
+import type { Trim } from '../../garage/trim';
 import { CabinMaterial, type CabinLight } from './light';
 
 type Vec2Node = Node<'vec2'>;
 type FloatNode = Node<'float'>;
 type Vec3Node = Node<'vec3'>;
+/** A color that can change later. */
+type Tint = Vec3Node & { value: Color };
 
 const rgb = (r: number, g: number, b: number) => new Color().setRGB(r, g, b);
-const paint = (color: Color): Vec3Node => vec3(color.r, color.g, color.b);
+const paint = (color: Color | Vec3Node): Vec3Node => (color instanceof Color ? vec3(color.r, color.g, color.b) : color);
 
 /** Packed detail images from models/cockpit_textures.py, and the size of one tile in meters. */
 export interface CockpitTextures {
@@ -76,12 +83,18 @@ export interface CockpitMaterials {
   /** Shift lights, one value from 0 to 1 each. */
   readonly shiftLights: { array: unknown[] | null };
   readonly strip: { value: Color };
+  /** Trims the cabin in other leather and thread, and lets another share of light through the dials. */
+  trim(trim: Trim): void;
+  /** The color of the body, for the parts of the cabin that are painted in it, and of its small colored parts. */
+  match(body: Rgb, accent: Rgb): void;
 }
 
 export function createCockpitMaterials(light: CabinLight, textures: CockpitTextures, pictures: CockpitPictures): CockpitMaterials {
   const backlight = uniform(0.55);
   const screens = uniform(1);
   const strip = uniform(new Color(0));
+  const dialGlow = uniform(1);
+  const [hide, thread, mark, body, accent] = [0, 1, 2, 3, 4].map(() => uniform(new Color(0.1, 0.1, 0.1))) as unknown as (Vec3Node & { value: Color })[] as [Tint, Tint, Tint, Tint, Tint];
   const shiftLights = uniformArray<'float'>(Array.from({ length: 10 }, () => 0), 'float');
 
   const surface: Vec2Node = uv();
@@ -105,7 +118,7 @@ export function createCockpitMaterials(light: CabinLight, textures: CockpitTextu
   };
 
   interface Look {
-    color: Color;
+    color: Color | Vec3Node;
     /** The packed image that gives the surface its grain. */
     grain?: Exclude<keyof typeof TILE, 'wear'>;
     bump?: number;
@@ -138,7 +151,7 @@ export function createCockpitMaterials(light: CabinLight, textures: CockpitTextu
   };
 
   /** Black or colored gloss with the marks fingers leave on it. */
-  const gloss = (color: Color, smears = 1): CabinMaterial => {
+  const gloss = (color: Color | Vec3Node, smears = 1): CabinMaterial => {
     const material = new CabinMaterial({ clearcoat: 1 });
     const settled = dusty(paint(color), float(0.35), 0.8);
     material.colorNode = settled.color;
@@ -148,7 +161,7 @@ export function createCockpitMaterials(light: CabinLight, textures: CockpitTextu
   };
 
   /** Leather along a seam: the same hide, pulled into gathers by the thread. */
-  const sewn = (color: Color): CabinMaterial => {
+  const sewn = (color: Color | Vec3Node): CabinMaterial => {
     const material = make({ color, grain: 'leather' });
     const pulled = texture(textures.seam, vec2(surface.x.div(TILE.seam), surface.y.div(TILE.seam).add(0.5)));
     const fade = smoothstep(0.0098, 0.007, surface.y.abs());
@@ -168,9 +181,9 @@ export function createCockpitMaterials(light: CabinLight, textures: CockpitTextu
 
   const looks: Record<string, () => Material> = {
     seam_black: () => sewn(rgb(0.036, 0.034, 0.0335)),
-    seam_tan: () => sewn(rgb(0.46, 0.25, 0.122)),
+    seam_tan: () => sewn(hide),
     leather_tan_pierced: () => {
-      const material = make({ color: rgb(0.46, 0.25, 0.122), grain: 'leather' });
+      const material = make({ color: hide, grain: 'leather' });
       material.colorNode = (material.colorNode as Vec3Node).mul(holes(0.0052, 0.13).mul(0.9).oneMinus());
       return material;
     },
@@ -214,8 +227,8 @@ export function createCockpitMaterials(light: CabinLight, textures: CockpitTextu
     label_vin: () => label(pictures.labels.vin, 0.35, 0.7),
     label_visor: () => label(pictures.labels.visor, 0.6, 0),
     leather_black: () => make({ color: rgb(0.036, 0.034, 0.0335), grain: 'leather', bump: 1 }),
-    leather_tan: () => make({ color: rgb(0.46, 0.25, 0.122), grain: 'leather', bump: 1 }),
-    leather_mark: () => make({ color: rgb(0.49, 0.265, 0.128), grain: 'leather', bump: 0.8, dust: 0 }),
+    leather_tan: () => make({ color: hide, grain: 'leather', bump: 1 }),
+    leather_mark: () => make({ color: mark, grain: 'leather', bump: 0.8, dust: 0 }),
     leather_grip: () => {
       // Pierced so palms can breathe, and polished by them.
       const material = make({ color: rgb(0.034, 0.032, 0.0315), grain: 'leather', bump: 0.8, dust: 0 });
@@ -230,7 +243,7 @@ export function createCockpitMaterials(light: CabinLight, textures: CockpitTextu
     plastic_black: () => make({ color: rgb(0.022, 0.022, 0.0225), grain: 'plastic', bump: 0.7 }),
     plastic_white: () => make({ color: rgb(0.62, 0.61, 0.58), rough: 0.4 }),
     rubber: () => make({ color: rgb(0.032, 0.032, 0.0325), grain: 'plastic', bump: 0.5, rough: 0.12 }),
-    thread: () => make({ color: rgb(0.62, 0.33, 0.14), rough: 0.62, dust: 0.3 }),
+    thread: () => make({ color: thread, rough: 0.62, dust: 0.3 }),
     thread_dark: () => make({ color: rgb(0.055, 0.04, 0.03), rough: 0.62, dust: 0.3 }),
     aluminum: () => brushed(rgb(0.76, 0.755, 0.745), 0.02),
     aluminum_dark: () => brushed(rgb(0.115, 0.115, 0.12), 0.06),
@@ -242,6 +255,12 @@ export function createCockpitMaterials(light: CabinLight, textures: CockpitTextu
     },
     piano: () => gloss(rgb(0.004, 0.004, 0.0045)),
     carbon,
+    walnut,
+    // What other cars have where the first one has carbon.
+    painted: () => gloss(body),
+    brushed: () => brushed(rgb(0.36, 0.36, 0.37), 0.08),
+    plain: () => make({ color: rgb(0.03, 0.031, 0.033), grain: 'plastic', bump: 1.2 }),
+    accent: () => gloss(accent),
     speaker: () => {
       const material = make({ color: rgb(0.1, 0.1, 0.105), rough: 0.42, metal: 1 });
       const hole = holes(0.0024, 0.3);
@@ -320,6 +339,21 @@ export function createCockpitMaterials(light: CabinLight, textures: CockpitTextu
     return material;
   }
 
+  /** Polished wood. Its grain runs along the part: across the dash, and around the rim of a wheel. */
+  function walnut(): CabinMaterial {
+    const [long, wide] = handled ? [surface.y, surface.x] : [surface.x, surface.y];
+    const bend = mx_fractal_noise_float(vec3(long.mul(5), wide.mul(22), 3), 2) as unknown as FloatNode;
+    const rings = sin(wide.mul(620).add(bend.mul(9))).mul(0.5).add(0.5);
+    const fibers = mx_noise_float(vec3(long.mul(26), wide.mul(1500), 0)) as unknown as FloatNode;
+    const shade = clamp(rings.mul(0.55).add(fibers.mul(0.3)).add(bend.mul(0.45)).add(0.2), 0, 1);
+    const material = new CabinMaterial({ clearcoat: 1 });
+    const settled = dusty(mix(vec3(0.05, 0.014, 0.005), vec3(0.27, 0.105, 0.034), shade) as Vec3Node, mix(float(0.5), float(0.36), shade) as FloatNode, 0.6);
+    material.colorNode = settled.color;
+    material.roughnessNode = settled.rough;
+    material.clearcoatRoughnessNode = clamp(wear.r.mul(0.25).add(wear.b.mul(0.1)).add(0.03), 0, 1);
+    return material;
+  }
+
   function label(print: Texture, rough: number, metal: number): CabinMaterial {
     const material = make({ color: rgb(1, 1, 1), rough, metal, dust: 0.4 });
     material.colorNode = texture(print).rgb.mul(0.8);
@@ -344,7 +378,7 @@ export function createCockpitMaterials(light: CabinLight, textures: CockpitTextu
     material.metalnessNode = marks.oneMinus().mul(0.8);
     material.roughnessNode = mix(float(0.42), float(0.7), marks);
     material.anisotropyNode = out.normalize().mul(0.7) as never;
-    material.emissiveNode = printed.mul(marks).mul(backlight).mul(DIAL_GLOW);
+    material.emissiveNode = printed.mul(marks).mul(backlight).mul(dialGlow).mul(DIAL_GLOW);
     return material;
   }
 
@@ -354,6 +388,16 @@ export function createCockpitMaterials(light: CabinLight, textures: CockpitTextu
     screens,
     shiftLights,
     strip,
+    trim(trim) {
+      hide.value.setRGB(...trim.hide);
+      thread.value.setRGB(...trim.thread);
+      mark.value.setRGB(...trim.mark);
+      dialGlow.value = trim.dials.glow;
+    },
+    match(paintwork, details) {
+      body.value.setRGB(...paintwork);
+      accent.value.setRGB(...details);
+    },
     get(name, moving) {
       const key = moving ? `${name} moving` : name;
       const known = made.get(key);

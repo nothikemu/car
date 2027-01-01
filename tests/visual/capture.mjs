@@ -4,6 +4,7 @@
  *     npm run build
  *     node tests/visual/capture.mjs [webgl|webgpu] [shot ...]
  *
+ * CAR=kite takes them with another car than the first one, and CAR=kite,finch,osprey takes the shots with one after the other.
  * Pictures land in tests/visual/out. SIZE=1280x720 changes the size and TAG=-b names a second set. Software rendering
  * takes a second or more per picture, so this says nothing about frame rate.
  */
@@ -76,8 +77,13 @@ try {
   // For comparing looks, for example SETUP='drivingSim.scene.camera.near = 0.02'.
   if (process.env.SETUP) await page.evaluate(process.env.SETUP);
 
+  const cars = (process.env.CAR ?? '').split(',');
+  let turn = 0;
   for (const name of wanted.length ? wanted : Object.keys(SHOTS)) {
     const started = Date.now();
+    // A list of cars takes turns.
+    if (cars[turn % cars.length]) await page.evaluate(([id, look]) => drivingSim.car(id, look), [cars[turn % cars.length], JSON.parse(process.env.LOOK ?? '{}')]);
+    turn++;
     const shot = await page.evaluate(async ([place, inputs, seconds, seat, look, time, move]) => {
       drivingSim.sit(seat === 'inside');
       drivingSim.night(time === 'night');

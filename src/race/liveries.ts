@@ -1,5 +1,6 @@
 import type { Stranger } from '../render/fleet-view';
 import type { RoadCar } from '../core/road-car';
+import type { CarId } from '../garage/catalog';
 
 type Paint = Pick<Stranger, 'paint' | 'flakes' | 'stripe' | 'number'>;
 
@@ -17,6 +18,6 @@ const LIVERIES: readonly Paint[] = [
 ];
 
 /** The car of a rival as the picture needs it. */
-export function dress(car: RoadCar, index: number): Stranger {
-  return { model: 'coupe', ...LIVERIES[index % LIVERIES.length]!, pose: car.state, left: 0, right: 0 };
+export function dress(car: RoadCar, index: number, model: CarId = 'coupe'): Stranger {
+  return { model, ...LIVERIES[index % LIVERIES.length]!, pose: car.state, left: 0, right: 0 };
 }

@@ -7,11 +7,13 @@ export class StartSign {
   private readonly sign = byId('start');
   private readonly drive = byId<HTMLButtonElement>('drive');
   private readonly map = byId<HTMLButtonElement>('pick-place');
+  private readonly garage = byId<HTMLButtonElement>('pick-car');
   private readonly measure = byId<HTMLButtonElement>('measure');
 
-  constructor(onDrive: () => void, onMap: () => void, onBenchmark: () => void) {
+  constructor(onDrive: () => void, onMap: () => void, onGarage: () => void, onBenchmark: () => void) {
     this.drive.addEventListener('click', onDrive);
     this.map.addEventListener('click', onMap);
+    this.garage.addEventListener('click', onGarage);
     this.measure.addEventListener('click', onBenchmark);
   }
 
@@ -27,7 +29,7 @@ export class StartSign {
   ready(roadLength: number): void {
     byId('distance').textContent = `${(roadLength / MILE).toFixed(1)} mi of road`;
     this.drive.textContent = 'Start driving';
-    this.drive.disabled = this.map.disabled = this.measure.disabled = false;
+    this.drive.disabled = this.map.disabled = this.garage.disabled = this.measure.disabled = false;
     // A page embedded in another one may not take the focus before it has been clicked.
     if (window.self === window.top) this.drive.focus({ preventScroll: true });
   }

@@ -1,3 +1,5 @@
+import type { Purse, Stable } from '../garage/garage';
+
 /** What the player has achieved so far. */
 export interface Progress {
   credits: number;
@@ -6,16 +8,22 @@ export interface Progress {
   /** Best result of each drift zone, in points, and each speed trap, in m/s. */
   drifts: Record<string, number>;
   speeds: Record<string, number>;
+  /** Their cars. Missing before the first visit to the garage. */
+  stable?: Stable;
 }
 
 export const newProgress = (): Progress => ({ credits: 0, races: {}, drifts: {}, speeds: {} });
 
 /** Keeps score. Whoever creates it decides where the progress is kept. */
-export class Career {
+export class Career implements Purse {
   constructor(
     readonly progress: Progress,
     private readonly save: (progress: Progress) => void,
   ) {}
+
+  get credits(): number {
+    return this.progress.credits;
+  }
 
   earn(credits: number): void {
     this.progress.credits += credits;

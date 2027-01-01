@@ -1,5 +1,5 @@
-import type { CarSpec } from '../sim/car-spec';
 import type { Drive } from '../core/drive';
+import { rivalsFor } from '../garage/rivals';
 import { headingOf, wrapAngle } from '../core/math';
 import { archLegs, createArch, crossingAt, drawBanner, RaceView } from '../render/race-view';
 import type { Stranger } from '../render/fleet-view';
@@ -50,7 +50,6 @@ export class Festival {
     private readonly scene: GameScene,
     private readonly hud: RaceHud,
     private readonly career: Career,
-    private readonly car: CarSpec,
     private readonly choices: () => { level: Level; line: boolean },
   ) {
     const { land } = drive;
@@ -94,11 +93,13 @@ export class Festival {
     this.leave();
     const { drive, scene } = this;
     const { level } = this.choices();
-    const race = new Race(drive, RACES.find((r) => r.id === id)!, [this.car], level);
+    const spec = RACES.find((r) => r.id === id)!;
+    const field = rivalsFor(drive.vehicle.car, spec.gravel);
+    const race = new Race(drive, spec, field.map((rival) => rival.spec), level);
     this.race = race;
     this.view = new RaceView(drive.land, scene.night, race.route, race.line, race.startAt, race.distance);
     scene.addToWorld(this.view.group);
-    this.rivals = drive.cars.slice(1).map(dress);
+    this.rivals = drive.cars.slice(1).map((car, i) => dress(car, i, field[i % field.length]!.id));
     this.sinceFinish = this.wrongWay = 0;
     this.booked = false;
     this.offer = null;

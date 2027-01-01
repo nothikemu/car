@@ -1,22 +1,36 @@
-import { Color, FrontSide, MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, type Material, type Node, type Texture } from 'three/webgpu';
-import { attribute, mix, normalWorldGeometry, positionWorld, smoothstep, texture, uniform, vec3 } from 'three/tsl';
+import { CanvasTexture, Color, FrontSide, MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, SRGBColorSpace, type Material, type Node, type Texture } from 'three/webgpu';
+import { abs, attribute, clamp, dot, float, floor, fract, fwidth, max, mix, normalGeometry, normalView, normalWorldGeometry, positionGeometry, positionViewDirection, positionWorld, sin, smoothstep, texture, uniform, uv, vec2, vec3 } from 'three/tsl';
+import { COLORS, FINISHES, RIMS, type Look } from '../../garage/paint';
 import type { NightLights } from '../night';
+
+type FloatNode = Node<'float'>;
+type Vec2Node = Node<'vec2'>;
+type Vec3Node = Node<'vec3'>;
 
 const rgb = (r: number, g: number, b: number) => new Color().setRGB(r, g, b);
 
-/** Glow of the light bar with the lights on, and how much the brakes add. */
+/** Glow of the tail lamps with the lights on, and how much the brakes add. */
 const TAIL_GLOW = 1.3;
 const BRAKE_GLOW = 3.4;
+/** Daytime running lights, by day and by night, and what one sees of a headlight that is on. */
+const STRIP_GLOW = { day: 2.6, night: 5 };
+const LAMP_GLOW = 30;
 
 /** Parts shiny enough to show each street lamp as it goes by. */
-const LACQUERED = new Set(['paint', 'glass', 'headlight']);
+const LACQUERED = new Set(['paint', 'glass', 'headlight', 'lens']);
+/** Flakes of metal per meter of paint. */
+const FLAKES = 720;
+/** Two stripes along the middle of the car: meters from the middle to their inner and outer edge. */
+const STRIPE = { from: 0.055, to: 0.255 };
 
 export interface CarMaterials {
-  /** By the names used in models/coupe.py. */
+  /** By the names used in models/coupe.py and models/bodywork.py. */
   byName: Record<string, Material>;
   setBrake(amount: number): void;
   /** Height of the road under the car. */
   setGround(height: number): void;
+  /** Paints the car. */
+  setLook(look: Look): void;
 }
 
 /** The model file only carries names. How each part looks is decided here. */
@@ -25,25 +39,45 @@ export function createCarMaterials(night: NightLights): CarMaterials {
   const taillight = new MeshPhysicalNodeMaterial({ color: rgb(0.35, 0.006, 0.004), roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.05 });
   taillight.emissiveNode = brake.mul(BRAKE_GLOW).add(TAIL_GLOW).mul(uniform(rgb(1, 0.012, 0.006)));
 
-  // Baked per vertex by models/coupe.py: the share of open sky each point can see.
-  const openSky = attribute<'vec4'>('color', 'vec4').r;
+  // Baked per vertex by models/cars.py: the share of open sky each point can see.
+  const openSky = attribute<'float'>('sky', 'float');
   // Wheels turn inside their arches, so the shade of the arch depends on height rather than on the wheel.
   const ground = uniform(0);
   const underArch = mix(1, 0.3, smoothstep(0.28, 0.66, positionWorld.y.sub(ground)));
 
+  const paint = createPaint();
+  const rim = { color: uniform(rgb(0.07, 0.072, 0.077)), metal: uniform(0.9), rough: uniform(0.34) };
+  const accent = uniform(rgb(0.52, 0.035, 0.012));
+  const tinted = (color: unknown, material: MeshStandardNodeMaterial): MeshStandardNodeMaterial => Object.assign(material, { colorNode: color });
+
   const byName: Record<string, MeshStandardNodeMaterial> = {
-    paint: new MeshPhysicalNodeMaterial({ color: rgb(0.014, 0.05, 0.13), metalness: 0.82, roughness: 0.36, clearcoat: 1, clearcoatRoughness: 0.025 }),
+    paint: paint.material,
     glass: new MeshPhysicalNodeMaterial({ color: rgb(0.004, 0.005, 0.006), roughness: 0.03, ior: 1.52 }),
     trim: new MeshStandardNodeMaterial({ color: rgb(0.011, 0.011, 0.012), roughness: 0.74 }),
+    floor: new MeshStandardNodeMaterial({ color: rgb(0.006, 0.006, 0.0065), roughness: 0.9 }),
     tire: new MeshStandardNodeMaterial({ color: rgb(0.017, 0.017, 0.018), roughness: 0.88 }),
-    rim: new MeshPhysicalNodeMaterial({ color: rgb(0.07, 0.072, 0.077), metalness: 0.9, roughness: 0.34, clearcoat: 0.6, clearcoatRoughness: 0.1 }),
+    rim: tinted(rim.color, new MeshPhysicalNodeMaterial({ clearcoat: 0.6, clearcoatRoughness: 0.1 })),
     brake: new MeshStandardNodeMaterial({ color: rgb(0.42, 0.41, 0.4), metalness: 0.95, roughness: 0.36 }),
-    caliper: new MeshPhysicalNodeMaterial({ color: rgb(0.52, 0.035, 0.012), roughness: 0.4, clearcoat: 0.8, clearcoatRoughness: 0.1 }),
-    headlight: new MeshPhysicalNodeMaterial({ color: rgb(0.7, 0.74, 0.8), roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.03 }),
+    caliper: tinted(accent, new MeshPhysicalNodeMaterial({ roughness: 0.4, clearcoat: 0.8, clearcoatRoughness: 0.1 })),
+    accent: tinted(accent, new MeshPhysicalNodeMaterial({ roughness: 0.42, clearcoat: 0.6, clearcoatRoughness: 0.12 })),
+    chrome: new MeshStandardNodeMaterial({ color: rgb(0.62, 0.62, 0.63), metalness: 1, roughness: 0.09 }),
+    carbon: new MeshPhysicalNodeMaterial({ metalness: 0.4, roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.05 }),
+    mesh: new MeshStandardNodeMaterial({ roughness: 0.5, metalness: 0.2 }),
+    headlight: new MeshPhysicalNodeMaterial({ color: rgb(0.34, 0.36, 0.39), metalness: 0.5, roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.02 }),
+    strip: new MeshPhysicalNodeMaterial({ color: rgb(0.62, 0.64, 0.68), roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.05 }),
+    indicator: new MeshPhysicalNodeMaterial({ color: rgb(0.42, 0.13, 0.01), roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.05 }),
     exhaust: new MeshStandardNodeMaterial({ color: rgb(0.27, 0.24, 0.22), metalness: 1, roughness: 0.3 }),
-    plate: new MeshStandardNodeMaterial({ color: rgb(0.42, 0.42, 0.41), roughness: 0.4 }),
+    plate: new MeshStandardNodeMaterial({ roughness: 0.42 }),
     taillight,
   };
+  const { rim: wheel, carbon, mesh, plate } = byName as Record<'rim' | 'carbon' | 'mesh' | 'plate', MeshPhysicalNodeMaterial>;
+  wheel.metalnessNode = rim.metal;
+  wheel.roughnessNode = rim.rough;
+  carbon.colorNode = twill();
+  const net = honeycomb();
+  mesh.colorNode = mix(vec3(0.0025), vec3(0.02), net);
+  plate.colorNode = texture(paintPlate(), uv()).rgb;
+
   const onWheels = new Set(['tire', 'rim', 'brake']);
   for (const [name, material] of Object.entries(byName)) {
     material.aoNode = onWheels.has(name) ? openSky.mul(underArch) : openSky;
@@ -51,11 +85,145 @@ export function createCarMaterials(night: NightLights): CarMaterials {
     material.shadowSide = FrontSide;
     if (material === taillight) continue;
     const { r, g, b } = material.color;
-    const matte = night.shine(vec3(r, g, b).mul(1 - 0.8 * material.metalness).mul(openSky), { toCar: 0 });
-    material.emissiveNode = LACQUERED.has(name) ? matte.add(night.glints(normalWorldGeometry as Node<'vec3'>).mul(openSky)) : matte;
+    const color = (material.colorNode ?? vec3(r, g, b)) as Vec3Node;
+    const metal = (material.metalnessNode ?? float(material.metalness)) as FloatNode;
+    const matte = night.shine(color.mul(metal.mul(0.8).oneMinus()).mul(openSky) as Vec3Node, { toCar: 0 });
+    material.emissiveNode = LACQUERED.has(name) ? matte.add(night.glints(normalWorldGeometry as Vec3Node).mul(openSky)) : matte;
   }
 
-  return { byName, setBrake: (amount) => void (brake.value = amount), setGround: (height) => void (ground.value = height) };
+  const lit = night.on.mul(night.headlights);
+  const facing = clamp(dot(normalView, positionViewDirection), 0, 1);
+  const { headlight, strip } = byName as Record<'headlight' | 'strip', MeshPhysicalNodeMaterial>;
+  headlight.emissiveNode = (headlight.emissiveNode as Vec3Node).add(vec3(0.94, 0.97, 1).mul(lit.mul(facing.mul(facing)).mul(LAMP_GLOW)));
+  strip.emissiveNode = vec3(0.92, 0.96, 1).mul(mix(STRIP_GLOW.day, STRIP_GLOW.night, night.on));
+
+  // Clear covers over the lamps: nothing but what they mirror, most of it at a low angle.
+  const lens = new MeshPhysicalNodeMaterial({ color: rgb(0.02, 0.02, 0.02), roughness: 0.02, transparent: true, depthWrite: false });
+  lens.opacityNode = facing.oneMinus().pow(4).mul(0.8).add(0.07);
+
+  return {
+    byName: { ...byName, lens },
+    setBrake: (amount) => void (brake.value = amount),
+    setGround: (height) => void (ground.value = height),
+    setLook(look) {
+      paint.set(look);
+      const { light, metal, rough } = RIMS[look.rims];
+      rim.color.value.setRGB(...light);
+      rim.metal.value = metal;
+      rim.rough.value = rough;
+      accent.value.setRGB(...COLORS[look.accent]!.light);
+    },
+  };
+}
+
+/** Lacquer over a color, over metal flakes if the finish has any. */
+function createPaint(): { material: MeshPhysicalNodeMaterial; set(look: Look): void } {
+  const color = uniform(new Color());
+  const angled = uniform(new Color());
+  const stripe = uniform(new Color());
+  const [striped, metal, rough, coat, flakes, shift] = [uniform(0), uniform(0), uniform(0.4), uniform(1), uniform(0), uniform(0)];
+  const material = new MeshPhysicalNodeMaterial({ clearcoatRoughness: 0.025 });
+
+  const facing = clamp(dot(normalView, positionViewDirection), 0, 1);
+  const side = abs(positionGeometry.x);
+  const edge = max(fwidth(side), 0.0015);
+  const along = smoothstep(edge.negate(), edge, side.sub(STRIPE.from)).mul(smoothstep(edge, edge.negate(), side.sub(STRIPE.to)));
+  const upward = smoothstep(0.25, 0.4, max(normalGeometry.y, abs(normalGeometry.z).mul(0.8)));
+  const turned = mix(color, angled, facing.oneMinus().pow(1.6).mul(shift)) as unknown as Vec3Node;
+  material.colorNode = mix(turned, stripe, along.mul(upward).mul(striped));
+  material.metalnessNode = metal;
+  material.roughnessNode = rough;
+  material.clearcoatNode = coat;
+
+  // Every flake lies a little differently, so each catches the sun from another side. From afar they melt into a sheen.
+  const cell = positionGeometry.mul(FLAKES).toVar();
+  const seed = floor(cell);
+  const spread = fract(sin(vec3(dot(seed, vec3(127.1, 311.7, 74.7)), dot(seed, vec3(269.5, 183.3, 246.1)), dot(seed, vec3(113.5, 271.9, 124.6)))).mul(43758.5453)).sub(0.5);
+  const near = smoothstep(1.6, 0.35, max(max(fwidth(cell.x), fwidth(cell.y)), fwidth(cell.z)));
+  material.normalNode = normalView.add(spread.mul(flakes).mul(near).mul(0.55)).normalize();
+  material.clearcoatNormalNode = normalView;
+
+  return {
+    material,
+    set(look) {
+      const finish = FINISHES[look.finish];
+      color.value.setRGB(...COLORS[look.color]!.light);
+      // Pearl turns toward the next color of the rainbow where one looks along it.
+      const hue = { h: 0, s: 0, l: 0 };
+      color.value.getHSL(hue);
+      angled.value.setHSL((hue.h + 0.11) % 1, Math.min(hue.s * 0.9 + 0.08, 1), Math.min(hue.l * 1.5 + 0.03, 0.8));
+      if (look.stripe >= 0) stripe.value.setRGB(...COLORS[look.stripe]!.light);
+      striped.value = look.stripe >= 0 ? 1 : 0;
+      [metal.value, rough.value, coat.value, flakes.value, shift.value] = [finish.metal, finish.rough, finish.coat, finish.flakes, finish.shift];
+    },
+  };
+}
+
+/** Where a flat pattern lies on a part: across and up for what faces ahead or back, along and up for the flanks, across and along for what faces up. */
+function flat(): Vec2Node {
+  const n = abs(normalGeometry);
+  const p = positionGeometry;
+  const onEnd = n.z.greaterThan(max(n.x, n.y));
+  const onSide = n.x.greaterThan(n.y);
+  return onEnd.select(p.xy, onSide.select(p.zy, p.xz)) as unknown as Vec2Node;
+}
+
+/** A net of six-sided holes: 1 on its wires, 0 in between. */
+function honeycomb(): FloatNode {
+  const size = 0.0125;
+  const at = flat().div(size).toVar();
+  const ratio = vec2(1, Math.sqrt(3));
+  const a = fract(at.div(ratio)).sub(0.5).mul(ratio);
+  const b = fract(at.div(ratio).add(0.5)).sub(0.5).mul(ratio);
+  const nearest = dot(a, a).lessThan(dot(b, b)).select(a, b) as unknown as Vec2Node;
+  const q = abs(nearest);
+  const away = max(q.x, q.x.mul(0.5).add(q.y.mul(Math.sqrt(3) / 2)));
+  const blur = max(fwidth(at.x), fwidth(at.y)).mul(0.7);
+  return mix(smoothstep(blur.negate(), blur, away.sub(0.4)), float(0.32), smoothstep(0.35, 1, blur)) as FloatNode;
+}
+
+/** Bundles of carbon fiber, over and under each other. */
+function twill(): Vec3Node {
+  const at = flat().div(0.0035).toVar();
+  const over = fract(floor(at.x).add(floor(at.y)).mul(0.25)).lessThan(0.5);
+  const round = over.select(fract(at.x), fract(at.y)).sub(0.5).abs() as unknown as FloatNode;
+  const blur = smoothstep(0.4, 1.2, max(fwidth(at.x), fwidth(at.y)));
+  const shade = mix(over.select(float(0.03), float(0.012)).mul(round.mul(-1.1).add(1)), float(0.017), blur);
+  return vec3(shade) as unknown as Vec3Node;
+}
+
+/** The island's number plate. */
+function paintPlate(): CanvasTexture {
+  const [width, height] = [520, 112];
+  const canvas = Object.assign(document.createElement('canvas'), { width, height });
+  const pen = canvas.getContext('2d')!;
+  pen.fillStyle = '#d9d7cf';
+  pen.fillRect(0, 0, width, height);
+  pen.strokeStyle = '#23221f';
+  pen.lineWidth = 4;
+  pen.beginPath();
+  pen.roundRect(6, 6, width - 12, height - 12, 10);
+  pen.stroke();
+  pen.fillStyle = '#1d4a52';
+  pen.fillRect(12, 12, 62, height - 24);
+  pen.fillStyle = '#e8c04a';
+  pen.beginPath();
+  // An evening star, like the island's name.
+  for (let i = 0; i < 8; i++) {
+    const [r, a] = [i % 2 ? 8 : 24, (i * Math.PI) / 4 - Math.PI / 2];
+    pen.lineTo(43 + Math.cos(a) * r, 56 + Math.sin(a) * r);
+  }
+  pen.fill();
+  pen.fillStyle = '#23221f';
+  pen.font = "700 84px 'Overpass Variable', sans-serif";
+  pen.textAlign = 'center';
+  pen.textBaseline = 'alphabetic';
+  pen.letterSpacing = '6px';
+  pen.fillText('VS 2718', 300, 86);
+  const picture = new CanvasTexture(canvas);
+  picture.colorSpace = SRGBColorSpace;
+  picture.anisotropy = 8;
+  return picture;
 }
 
 /** Darkens the road under the car, where hardly any sky is visible. Baked from the model itself. */

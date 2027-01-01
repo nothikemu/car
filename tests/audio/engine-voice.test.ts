@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { coupe } from '../../cars/coupe';
+import { build } from '../../src/garage/build';
+import { CATALOG, offerOf } from '../../src/garage/catalog';
+import { stock } from '../../src/garage/parts';
 import { EngineVoice, silence } from '../../src/audio/engine-voice';
 import { exhaustImpulse, fourier } from '../../src/audio/pipe';
 import type { CarSpec, VoiceSpec } from '../../src/sim/car-spec';
@@ -106,4 +109,48 @@ describe('an exhaust', () => {
     fourier(re, im, true);
     before.forEach((v, i) => expect(re[i]).toBeCloseTo(v, 9));
   });
+});
+
+describe('every car', () => {
+  const heard = (spec: CarSpec, rpm: number, load: number) => through(steady(spec, rpm, load, 0.4).left, impulse(spec)).subarray(RATE / 5);
+  /** The middle of the sound, in hertz: low for a rumble, high for a scream. */
+  const pitch = (signal: Float32Array) => {
+    const size = 8192;
+    const [re, im] = [new Float64Array(size), new Float64Array(size)];
+    for (let i = 0; i < size; i++) re[i] = signal[i]! * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / size));
+    fourier(re, im, false);
+    let [sum, all] = [0, 0];
+    for (let k = Math.ceil((40 * size) / RATE); k < (8000 * size) / RATE; k++) {
+      const power = re[k]! ** 2 + im[k]! ** 2;
+      sum += power * k;
+      all += power;
+    }
+    return ((sum / all) * RATE) / size;
+  };
+  const flat = (spec: CarSpec) => heard(spec, spec.engine.redlineRpm * 0.97, 1);
+
+  test('is about as loud as the first one', () => {
+    for (const { id, spec } of CATALOG) {
+      expect(Math.abs(decibels(loudness(flat(spec)), loudness(flat(coupe)))), id).toBeLessThan(5);
+      expect(Math.abs(decibels(loudness(heard(spec, spec.engine.idleRpm, 0.1)), loudness(heard(coupe, 850, 0.1)))), id).toBeLessThan(7);
+    }
+  }, 40_000);
+
+  test('has a voice of its own: the ten screams, the big eights do not', () => {
+    const at = (id: string) => pitch(flat(offerOf(id).spec));
+    for (const other of ['finch', 'kite', 'condor', 'osprey', 'coupe']) expect(at('gheppio')).toBeGreaterThan(at(other) * 1.25);
+    expect(pitch(heard(offerOf('osprey').spec, 720, 0.1))).toBeLessThan(260);
+  });
+
+  test('gets louder with every exhaust one can buy', () => {
+    for (const { id, spec } of CATALOG) {
+      // At several speeds of the engine: at any one of them a pipe may happen to ring.
+      const steps = [0, 1, 2, 3].map((exhaust) => {
+        const car = build(spec, { ...stock(), exhaust });
+        return Math.hypot(...[0.5, 0.68, 0.83, 0.97].map((share) => loudness(heard(car, car.engine.redlineRpm * share, 1))));
+      });
+      for (let i = 1; i < 4; i++) expect(decibels(steps[i]!, steps[i - 1]!), `${id} ${i}`).toBeGreaterThan(0.2);
+      expect(decibels(steps[3]!, steps[0]!), id).toBeLessThan(8);
+    }
+  }, 40_000);
 });

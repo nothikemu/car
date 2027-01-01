@@ -30,6 +30,8 @@ export interface VoiceSpec {
   uneven: number;
   /** The exhaust from there to its open end. */
   pipe: readonly PipeSection[];
+  /** How loud it is compared to what the makers of quiet cars had in mind. Left out it is 1. */
+  loud?: number;
   /** How sharp its puffs are: 0 soft, 1 like a race car. */
   edge: number;
   /** How gladly it pops when the driver lifts, 0 to 1. */
