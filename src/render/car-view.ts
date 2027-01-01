@@ -11,7 +11,7 @@ import type { Damage } from '../sim/damage';
 import { SHADE_LAYER } from './cockpit/light';
 import { DentedBody } from './dents';
 import type { MirrorPane } from './cockpit/model';
-import { dissolved } from './spokes';
+import { dissolved, type Haze } from './spokes';
 import { createCarMaterials, createOcclusionMaterial } from './materials/car';
 import type { NightLights } from './night';
 import type { WorldOrigin } from './world-origin';
@@ -85,14 +85,18 @@ export class CarView {
       if (name === 'glass') this.hidden.push(mesh);
     }
     if (!own) this.hidden.push(nodes.get('body')!);
+    /** Spokes of the left wheels, front and rear. The right ones mirror them. */
+    const measured: Haze[][] = [];
     this.wheels = CORNERS.map((corner, i) => {
       const [spinning, fixed] = [nodes.get(`wheel_${corner}`), nodes.get(`hub_${corner}`)];
       if (!spinning || !fixed) throw new Error(`The car model has no ${corner} wheel`);
       spinning.rotation.order = 'YXZ';
       this.hidden.push(spinning, fixed);
       const rims = spinning.children.filter((part): part is Mesh => part instanceof Mesh && part.material === materials.byName.rim);
-      for (const rim of [...rims]) {
-        const haze = materials.haze.over(rim.geometry, i % 2 ? 1 : -1);
+      const side = i % 2 ? 1 : -1;
+      const spokes = (measured[i >> 1] ??= rims.map((rim) => materials.haze.measure(rim.geometry, side)));
+      for (const [k, rim] of [...rims].entries()) {
+        const haze = materials.haze.over(spokes[k]!, side);
         rim.userData.rim = haze.userData.rim;
         fixed.add(haze);
         rims.push(haze);

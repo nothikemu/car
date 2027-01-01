@@ -4,6 +4,7 @@ import {
   Color,
   DataTexture,
   FrontSide,
+  Frustum,
   Group,
   InterleavedBuffer,
   InterleavedBufferAttribute,
@@ -17,6 +18,7 @@ import {
   Vector3,
   type Material,
   type Object3D,
+  type PerspectiveCamera,
   type Texture,
   type WebGPURenderer,
 } from 'three/webgpu';
@@ -46,6 +48,8 @@ import type { CockpitModel, CockpitObject, CockpitPart, MirrorName } from './mod
 import { Needles } from './needles';
 import { Screens, warningFor } from './screens';
 import { SteeringHands } from './steering-hands';
+
+const [seen, toMesh, view] = [new Matrix4(), new Matrix4(), new Frustum()];
 
 /** Too fine, too clear or too tucked away to throw a shadow anyone would miss. */
 const SHADOWLESS = /^(thread|seam|icons|label|glass|windows|needle|dial|screen|led|light_line|carpet|piano|rubber|suede_light|anodized|speaker|plastic_white)/;
@@ -96,6 +100,8 @@ export class CockpitView {
   /** The steering wheel that came with the cabin, and those of other cars once they were needed. */
   private readonly rims = new Map<CarId, Object3D[]>();
   private readonly panels: Mesh[] = [];
+  /** Parts with a box around them. */
+  private readonly boxed: Mesh[] = [];
   private readonly faces: Faces;
   private trimmed: CarId = 'coupe';
   private redline = 7500;
@@ -196,6 +202,9 @@ export class CockpitView {
         mesh.renderOrder = material.transparent ? 3 : -1;
         if (part.material === 'glass_gauge') mesh.renderOrder = 4;
         mesh.frustumCulled = part.zone === 'rear';
+        mesh.geometry.computeBoundingBox();
+        mesh.geometry.boundingBox!.expandByScalar(0.03);
+        this.boxed.push(mesh);
         turning.add(mesh);
         if (object.name === 'cabin' && part.material === 'carbon') this.panels.push(mesh);
         if (material === glass.dry.windshield) this.panes.push({ mesh, kind: 'windshield' });
@@ -234,6 +243,19 @@ export class CockpitView {
     this.wipers = new Wipers(model.objects.find(({ name }) => name === 'windshield')!.parts[0]!);
     this.root.add(this.hands.root, this.legs.root, this.wipers.root, headShadow());
     for (const name of ['speed', 'tach', 'boost', 'fuel', 'oil', 'pressure', 'water'] as const) this.pointers.push([name, find(`needle_${name}`)]);
+  }
+
+  /**
+   * Leaves out what the camera does not look at. Most parts reach around the driver, so balls around them are always in
+   * sight, but boxes are not. Mirrors go by another layer.
+   */
+  cull(camera: PerspectiveCamera): void {
+    seen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    for (const mesh of this.boxed) {
+      view.setFromProjectionMatrix(toMesh.multiplyMatrices(seen, mesh.matrixWorld), camera.coordinateSystem, camera.reversedDepth);
+      if (view.intersectsBox(mesh.geometry.boundingBox!)) mesh.layers.enable(CABIN_LAYER);
+      else mesh.layers.disable(CABIN_LAYER);
+    }
   }
 
   /** Trims the cabin for a car, and bolts its steering wheel on. `wheel` is null for the one that came with the cabin. */

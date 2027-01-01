@@ -1,4 +1,4 @@
-import { Color, Group, Matrix4, PerspectiveCamera, Quaternion, RenderPipeline, Scene, Vector3, type Node, type Object3D, type RenderTarget } from 'three/webgpu';
+import { Color, Group, Light, Matrix4, PerspectiveCamera, Quaternion, RenderPipeline, Scene, Vector3, type Node, type Object3D, type RenderTarget } from 'three/webgpu';
 import { pass, pmremTexture, vec4 } from 'three/tsl';
 import { uniform } from './uniforms';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
@@ -61,6 +61,8 @@ import { NEAR_LAYER } from './world-place';
 
 /** How far the camera sees, in meters. */
 export const SIGHT = 30000;
+/** A place so high up that nothing is in sight. */
+const HEAVEN = 2 * SIGHT;
 /** Share of light that spills, how far, and the brightness it starts from. White paint in the sun is about 3. */
 const GLARE = 0.11;
 const GLARE_SPREAD = 0.62;
@@ -442,6 +444,7 @@ export class GameScene {
     this.sky.dome.position.copy(camera.position);
     const { x: ex, y: ey, z: ez } = camera.position;
     this.island.update({ x: ex + origin.x, y: ey, z: ez + origin.z }, origin, this.passed, camera);
+    if (inside) this.cockpit.cull(camera);
     const eye = { x: ex + origin.x, y: ey, z: ez + origin.z };
     this.rain.update(this.passed, this.weather.now.rain, this.weather.now.wind, eye, origin, inside ? this.cabinInside.copy(this.cockpit.root.matrixWorld).invert() : null);
     const since = this.passed;
@@ -462,6 +465,31 @@ export class GameScene {
     pipeline.render();
     renderer.setRenderTarget(null);
     if (inside) this.drawMirror(view);
+  }
+
+  /**
+   * Draws everything there is once, in sight or not, so that no shader and no mesh has to be prepared when it first comes
+   * into view. The cameras look at the empty sky from far above meanwhile. Call in a frame of its own after a `render`, for
+   * the driver's view and for one from outside: the cabin has a light of its own, which goes into every shader.
+   */
+  rehearse(): void {
+    const { scene, camera, cockpit } = this;
+    const inside = cockpit.root.visible;
+    const kept: [Object3D, boolean, boolean][] = [];
+    const show = (object: Object3D): void => {
+      if (object instanceof Light || (object === cockpit.root && !inside)) return;
+      kept.push([object, object.visible, object.frustumCulled]);
+      object.visible = true;
+      object.frustumCulled = false;
+      object.children.forEach(show);
+    };
+    show(scene);
+    camera.position.set(0, HEAVEN, 0);
+    camera.rotation.set(Math.PI / 2, 0, 0, 'YXZ');
+    camera.updateMatrixWorld();
+    this.pipeline.render();
+    if (inside) cockpit.mirrors.rehearse(scene, this.shadows, HEAVEN);
+    for (const [object, visible, frustumCulled] of kept) Object.assign(object, { visible, frustumCulled });
   }
 
   /** Tips the camera, and moves it over the opening of its lens without moving what is in focus. */
@@ -591,11 +619,15 @@ export class GameScene {
     for (let i = 0; i < 4; i++) this.drawMirror(view, true);
   }
 
+  /** Every shadow map there is. */
+  private get shadows() {
+    return [this.sky.sun, this.cockpit.light.sun, ...this.sky.shadows.lights].flatMap(({ shadow }) => shadow ?? []);
+  }
+
   /** Draws the next mirror's picture, for the coming frame. */
   private drawMirror(view: DriverCamera, now = false): void {
-    const shadows = [this.sky.sun, this.cockpit.light.sun, ...this.sky.shadows.lights].flatMap(({ shadow }) => shadow ?? []);
     const { x, y, z } = view.position;
-    this.cockpit.mirrors.update(this.scene, this.cockpit.root, new Vector3(x, y, z), this.camera, shadows, now);
+    this.cockpit.mirrors.update(this.scene, this.cockpit.root, new Vector3(x, y, z), this.camera, this.shadows, now);
   }
 }
 

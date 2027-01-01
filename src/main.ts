@@ -916,6 +916,9 @@ async function start(): Promise<void> {
     scene.advance(0.02, drive.state);
     scene.render(drive.state, eyes);
     await nextFrame();
+    if (sky === 'storm') continue;
+    scene.rehearse();
+    await nextFrame();
   }
   scene.drawMirrors(driver);
   apply();

@@ -97,13 +97,26 @@ export class Mirrors {
       camera.window = window;
       camera.updateProjectionMatrix();
 
-      const kept = shadows.map((shadow) => shadow.autoUpdate);
-      for (const shadow of shadows) shadow.autoUpdate = shadow.needsUpdate = false;
-      this.renderer.setRenderTarget(target);
-      this.renderer.render(scene, camera);
-      this.renderer.setRenderTarget(null);
-      shadows.forEach((shadow, i) => (shadow.autoUpdate = kept[i]!));
+      this.draw(scene, camera, target, shadows);
       return;
     }
+  }
+
+  private draw(scene: Scene, camera: Camera, target: RenderTarget, shadows: Shadow[]): void {
+    const kept = shadows.map((shadow) => shadow.autoUpdate);
+    for (const shadow of shadows) shadow.autoUpdate = shadow.needsUpdate = false;
+    this.renderer.setRenderTarget(target);
+    this.renderer.render(scene, camera);
+    this.renderer.setRenderTarget(null);
+    shadows.forEach((shadow, i) => (shadow.autoUpdate = kept[i]!));
+  }
+
+  /** Draws the scene once as a mirror does, from a place so high up that there is nothing to see. */
+  rehearse(scene: Scene, shadows: Shadow[], height: number): void {
+    const { camera, target } = this.panes.mirror_center;
+    camera.matrix.makeRotationX(Math.PI / 2).setPosition(0, height, 0);
+    camera.matrixWorldNeedsUpdate = true;
+    camera.updateMatrixWorld(true);
+    this.draw(scene, camera, target, shadows);
   }
 }

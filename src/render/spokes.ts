@@ -6,7 +6,7 @@ import { SHUTTER } from './motion-blur';
 type Float = Node<'float'>;
 
 /** Cells across a rim when its spokes are measured, and rings and sides of what is drawn. */
-const CELLS = 150;
+const CELLS = 96;
 const RINGS = 22;
 const SIDES = 44;
 /** Spokes end at this share of the rim's radius. Beyond it there is only the lip, which looks the same all around. */
@@ -130,11 +130,15 @@ export class SpokeHaze {
     material.opacityNode = varying(attribute<'float'>('cover', 'float')).mul(this.share);
   }
 
-  /** Makes one for a wheel out of the mesh of its rim. `side` is 1 for a wheel whose outside is on the right. */
-  over(rim: BufferGeometry, side: 1 | -1): Mesh {
+  /** Measures the mesh of a rim. `side` is 1 for a wheel whose outside is on the right. */
+  measure(rim: BufferGeometry, side: 1 | -1): Haze {
     const at = rim.getAttribute('position');
     const index = rim.index ? rim.index.array : Uint32Array.from({ length: at.count }, (_, i) => i);
-    const haze = hazeOf((i) => [at.getX(i) * side, at.getY(i), at.getZ(i)], index);
+    return hazeOf((i) => [at.getX(i) * side, at.getY(i), at.getZ(i)], index);
+  }
+
+  /** Makes one for a wheel out of what was measured. */
+  over(haze: Haze, side: 1 | -1): Mesh {
     const { vertices, index: corners } = bowl(haze, side);
     const geometry = new BufferGeometry();
     const pick = (from: number, size: number) => new BufferAttribute(Float32Array.from({ length: (vertices.length / 8) * size }, (_, k) => vertices[Math.floor(k / size) * 8 + from + (k % size)]!), size);
