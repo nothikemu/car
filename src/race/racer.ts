@@ -5,14 +5,14 @@ import { STEP } from '../world/island/road';
 import type { RacingLine } from './racing-line';
 import type { Runner } from './runner';
 
-/** Two cars need this much between their middles to be side by side, and one behind the other, in meters. */
-const ABREAST = 2.35;
-const NOSE_TO_TAIL = 4.75;
+/** Air that two cars need between them to be side by side, and one behind the other, in meters. */
+const ABREAST = 0.45;
+const NOSE_TO_TAIL = 0.21;
 /** Room kept to a car beside, and how far ahead its drift is thought of, in seconds. */
-const BERTH = 2.45;
+const BERTH = 0.55;
 const DRIFT = 0.4;
-/** How hard a racer plans to brake for a slower car, in m/s². */
-const STOPPING = 7;
+/** How hard a racer plans to brake for a slower car, as a share of what the car can do. */
+const STOPPING = 0.73;
 /** A change of lanes: how fast at most, in m/s, how gently it begins and ends, in m/s², and how eagerly, in 1/s. */
 const MOVE_OVER = { fastest: 2.8, push: 5, eager: 2.6 };
 /** Sideways push toward the path of a car that is not on it, in m/s²: at walking pace in a junction, and at speed. */
@@ -28,9 +28,12 @@ const CALM = { firm: 0.07, loose: 0.2 };
 const EYES = { firm: { seconds: 0.42, least: 6, most: 34 }, loose: { seconds: 0.85, least: 9, most: 36 } };
 /** On gravel the right foot keeps the rear tires at this share of what they can hold, so that they still steer. */
 const FOOTING = 0.62;
-/** The most cornering anyone asks for, in m/s², and from where on they slow down instead. */
-const CORNERING = 11.6;
-const ENOUGH = 10.6;
+/** The most cornering anyone asks for, as a share of what the car can do, and from where on they slow down instead. */
+const CORNERING = 1.047;
+const ENOUGH = 0.957;
+/** The first car's front tires, which the numbers for steering were found with: their grip, and where they grip best. */
+const MEASURED = { grip: 1.3, peak: 0.15 };
+const G = 9.80665;
 /** The largest useful angle between a front tire and where it travels, in radians. Turned farther it only slides. */
 const BITE = { firm: 0.135, loose: 0.24 };
 /** Angle of a slide, in radians, from which the driver gives less gas, and how fast it gets less. */
@@ -71,13 +74,26 @@ export class Racer implements Pilot {
   /** How far down the right foot was a moment ago, and how sharply the car would have to turn right now, in 1/m. */
   private foot = 0;
   private demand = 0;
+  /** What this car can do, in m/s², and how its front tires compare to the ones the numbers above were found with. */
+  private readonly able: { corner: number; stop: number; slip: number; bite: number };
 
   constructor(
     private readonly me: Runner,
     private readonly field: readonly Runner[],
     private readonly line: RacingLine,
     readonly temper: Temper,
-  ) {}
+  ) {
+    const { cornering, braking } = line.ability;
+    const { grip, peakAcross } = me.car.vehicle.car.tires.front;
+    const bite = peakAcross / MEASURED.peak;
+    this.able = { corner: cornering * G, stop: braking * G * STOPPING, slip: (bite * MEASURED.grip) / grip, bite };
+  }
+
+  /** From middle to middle, side by side and nose to tail, without any air between them. */
+  private sizes(other: Runner): { wide: number; long: number } {
+    const [mine, theirs] = [this.me.car.vehicle.car.size, other.car.vehicle.car.size];
+    return { wide: mine.halfWidth + theirs.halfWidth, long: mine.halfLength + theirs.halfLength };
+  }
 
   /** Keeps to the column of the grid that the car stands in. */
   lineUp(): void {
@@ -110,7 +126,7 @@ export class Racer implements Pilot {
 
     const { line } = this;
     // What the way back to the path asks of the tires counts as well. If it is too much, only less speed helps.
-    const bearable = Math.sqrt((ENOUGH * this.gripAt(me.s)) / Math.max(Math.abs(this.demand), 1e-4));
+    const bearable = Math.sqrt((ENOUGH * this.able.corner * this.gripAt(me.s)) / Math.max(Math.abs(this.demand), 1e-4));
     const target = Math.min(line.speedOff(me.s + speed * 0.11, aside) * temper.pace * this.push, bearable, traffic.hold, this.limit);
     const over = speed - target;
     out.throttle = clamp(0.45 - over * 0.55, 0, 1);
@@ -120,7 +136,8 @@ export class Racer implements Pilot {
     const slide = Math.abs(Math.atan2(state.sideways, speed + 4));
     out.throttle *= clamp(1 - (slide - EASE_FROM) * EASE, 0.2, 1);
     if (this.isLoose(me.s)) {
-      const spin = Math.max(state.wheels[2].slip, state.wheels[3].slip);
+      // Wheels that are not driven just roll along.
+      const spin = Math.max(...state.wheels.map((wheel) => wheel.slip));
       out.throttle = Math.min(out.throttle, clamp(this.foot + (FOOTING - spin) * 6 * dt, 0.12, 1));
     }
     this.foot = out.throttle;
@@ -139,7 +156,7 @@ export class Racer implements Pilot {
 
   private gripAt(s: number): number {
     const { route } = this.line;
-    return route.grip[Math.round(route.path.wrap(s) / STEP) % route.count]!;
+    return this.line.gripOn(Math.round(route.path.wrap(s) / STEP) % route.count);
   }
 
   /**
@@ -156,15 +173,17 @@ export class Racer implements Pilot {
       const gap = me.gapTo(other);
       const theirs = Math.max(other.car.vehicle.state.speed, 0);
       const closing = speed - theirs;
+      const { wide, long } = this.sizes(other);
+      const [abreast, length, berth] = [wide + ABREAST, long + NOSE_TO_TAIL, wide + BERTH];
       if (gap < -16 || gap > 60 + Math.max(closing, 0) * 4) continue;
 
       // Beside, or about to be: leave them their room, wherever they are drifting to.
-      const near = NOSE_TO_TAIL + 0.8 + Math.max(gap > 0 ? closing : -closing, 0) * 0.55;
+      const near = length + 0.8 + Math.max(gap > 0 ? closing : -closing, 0) * 0.55;
       const between = Math.abs(other.lateral - me.lateral);
-      if (Math.abs(gap) < near && (between > ABREAST - 0.75 || Math.abs(gap) < NOSE_TO_TAIL)) {
+      if (Math.abs(gap) < near && (between > abreast - 0.75 || Math.abs(gap) < length)) {
         const soon = other.lateral + other.drift * DRIFT;
         const onRight = other.lateral > me.lateral;
-        const room = onRight ? Math.min(other.lateral, soon) - BERTH : Math.max(other.lateral, soon) + BERTH;
+        const room = onRight ? Math.min(other.lateral, soon) - berth : Math.max(other.lateral, soon) + berth;
         if (onRight) to = Math.min(to, room);
         else from = Math.max(from, room);
         // No room left. Whoever is behind gives in.
@@ -174,14 +193,14 @@ export class Racer implements Pilot {
       if (gap < 0) continue;
 
       // Ahead, and in the way: find a side to pass on, in time.
-      const clear = gap - NOSE_TO_TAIL;
+      const clear = gap - length;
       // Until the nose is clear of their tail, no faster than there is room to stop.
       const passing = this.side !== 0 ? 0.4 : 1;
-      if (between < ABREAST - 0.1) hold = Math.min(hold, behind(theirs, clear - FOLLOW.least - passing * FOLLOW.seconds * speed));
+      if (between < abreast - 0.1) hold = Math.min(hold, behind(theirs, clear - FOLLOW.least - passing * FOLLOW.seconds * speed, this.able.stop));
       if (gap > nearest) continue;
       const sees = Math.max(10 + 6 * (1 - temper.nerve), closing * 2.8);
       const planned = line.lateralAt(other.s) + this.offset;
-      if (clear > sees || (Math.abs(other.lateral - planned) > ABREAST && between > ABREAST)) continue;
+      if (clear > sees || (Math.abs(other.lateral - planned) > abreast && between > abreast)) continue;
       nearest = gap;
       const [theirLeft, theirRight] = this.room(other.s);
       // Pulling out right before a corner ends in the barrier, or in the other's door.
@@ -190,9 +209,9 @@ export class Racer implements Pilot {
       let best = Infinity;
       let chosen: -1 | 0 | 1 = 0;
       for (const side of straight ? ([-1, 1] as const) : []) {
-        const spot = other.lateral + side * (BERTH + 0.1);
+        const spot = other.lateral + side * (berth + 0.1);
         if (spot < theirLeft || spot > theirRight) continue;
-        const taken = field.some((third) => third !== me && third !== other && me.gapTo(third) > -7 && other.gapTo(third) < NOSE_TO_TAIL + 3 && Math.abs(third.lateral - spot) < ABREAST);
+        const taken = field.some((third) => third !== me && third !== other && me.gapTo(third) > -7 && other.gapTo(third) < length + 3 && Math.abs(third.lateral - spot) < abreast);
         if (taken) continue;
         // The shorter way, without changing one's mind all the time.
         const cost = Math.abs(spot - me.lateral) + 0.5 * Math.abs(spot - line.lateralAt(other.s)) + (this.side !== 0 && this.side !== side && this.decided > 0 ? 6 : 0);
@@ -200,7 +219,7 @@ export class Racer implements Pilot {
       }
       if (chosen !== 0 && (closing > -0.5 || clear < 7)) {
         if (chosen !== this.side) [this.side, this.decided] = [chosen, 1.6];
-        offset = other.lateral + chosen * (BERTH + 0.1) - line.lateralAt(other.s);
+        offset = other.lateral + chosen * (berth + 0.1) - line.lateralAt(other.s);
       }
     }
     if (nearest === Infinity && this.decided === 0) this.side = 0;
@@ -217,7 +236,7 @@ export class Racer implements Pilot {
     const wanted = from > to ? clamp((from + to) / 2, left, right) : clamp(clamp(free, from, to), left - 0.3, right + 0.3);
     // Gently at first: everyone pulls away in the column they stood in.
     // In the middle of a corner the tires have little left for it.
-    const used = (line.curvatureAt(me.s) * speed * speed) / (CORNERING * this.gripAt(me.s));
+    const used = (line.curvatureAt(me.s) * speed * speed) / (CORNERING * this.able.corner * this.gripAt(me.s));
     const spare = Math.sqrt(clamp(1 - used * used, 0.09, 1));
     const fastest = Math.min(MOVE_OVER.fastest, 0.4 + speed * 0.1) * clamp(this.sinceGo / 4, 0.2, 1) * spare;
     const rate = clamp((wanted - here - this.offset) * MOVE_OVER.eager, -fastest, fastest);
@@ -254,12 +273,12 @@ export class Racer implements Pilot {
     const [dx, dz] = [aim.x - rearX, aim.z - rearZ];
     const toLeft = -dx * cos + dz * sin;
     const grip = this.gripAt(me.s);
-    const most = (CORNERING * grip) / Math.max(speed * speed, 1);
+    const most = (CORNERING * this.able.corner * grip) / Math.max(speed * speed, 1);
     this.demand = (2 * toLeft) / (dx * dx + dz * dz);
     const curvature = clamp(this.demand, -Math.max(most, 0.02), Math.max(most, 0.02));
-    const angle = travel + Math.atan(curvature * wheelbase) + (SLIP / grip ** 1.7) * curvature * speed * speed + (loose ? CALM.loose : CALM.firm) * (curvature * speed - state.yawRate);
+    const angle = travel + Math.atan(curvature * wheelbase) + ((SLIP * this.able.slip) / grip ** 1.7) * curvature * speed * speed + (loose ? CALM.loose : CALM.firm) * (curvature * speed - state.yawRate);
     const front = Math.atan2(-state.sideways + (state.yawRate * wheelbase) / 2, Math.max(speed, 3));
-    const bite = loose ? BITE.loose : BITE.firm;
+    const bite = (loose ? BITE.loose : BITE.firm) * this.able.bite;
     out.steer = clamp((-clamp(angle, front - bite, front + bite) * spec.steeringRatio) / spec.steeringLock, -1, 1);
   }
 
@@ -292,6 +311,6 @@ export class Racer implements Pilot {
 }
 
 /** The most speed from which a car can still slow down to that of another one, `room` meters ahead. */
-function behind(theirs: number, room: number): number {
-  return room > 0 ? Math.sqrt(theirs * theirs + 2 * STOPPING * room) : theirs + room * 0.9;
+function behind(theirs: number, room: number, stopping: number): number {
+  return room > 0 ? Math.sqrt(theirs * theirs + 2 * stopping * room) : theirs + room * 0.9;
 }

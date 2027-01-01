@@ -1,5 +1,6 @@
 import { clamp, smoothstep } from '../core/math';
 import { STEP } from '../world/island/road';
+import type { Ability } from './ability';
 import type { Route } from './route';
 
 const G = 9.80665;
@@ -7,17 +8,8 @@ const G = 9.80665;
 const EDGE = 0.45;
 const HALF_CAR = 0.95;
 
-/** What a brave driver asks of the car: cornering and braking as multiples of its weight, on good asphalt. */
-const CORNERING = 1.13;
-const BRAKING = 0.98;
-/** Extra grip from the air pressing the car down, per (m/s)², and how much of its weight a crest may take away. */
-const DOWNFORCE = 0.00013;
+/** How much of its weight a crest may take away. */
 const LIGHTEST = 0.75;
-/** Power per kilogram that arrives at the road, the most it pulls, and what the wind takes per (m/s)². */
-const POWER = 285;
-const PULL = 0.82 * G;
-const WIND = 0.00034;
-const TOP = 91;
 
 /** The fastest way along a route: how far beside its middle to drive, and how fast at most. */
 export class RacingLine {
@@ -32,9 +24,14 @@ export class RacingLine {
   /** What a perfect lap takes, in seconds, from a rolling start. */
   readonly time: number;
 
-  constructor(readonly route: Route) {
-    this.lateral = straighten(route);
-    this.curvature = bends(route, this.lateral);
+  /** `known` is the line of another car on the same route. The way is the same, only the speed is not. */
+  constructor(
+    readonly route: Route,
+    readonly ability: Ability,
+    known?: RacingLine,
+  ) {
+    this.lateral = known?.lateral ?? straighten(route);
+    this.curvature = known?.curvature ?? bends(route, this.lateral);
     this.speed = this.limits(this.curvature);
     this.laneSpeed = this.limits(bends(route, new Float32Array(route.count)));
     this.time = this.lap();
@@ -78,42 +75,48 @@ export class RacingLine {
     return best + (Math.min(lane, best) - best) * smoothstep(0.4, 2.2, aside);
   }
 
+  /** Share of a road's grip that this car finds at a point of the route. */
+  gripOn(k: number): number {
+    const grip = this.route.grip[k]!;
+    return grip < 0.9 ? grip + (1 - grip) * 0.5 * this.ability.loose : grip;
+  }
+
   private limits(curvature: Float32Array): Float32Array {
-    const { route } = this;
-    const { count, closed, grip } = route;
+    const { route, ability } = this;
+    const { count, closed } = route;
     const { y } = route.path.record;
     const out = new Float32Array(count);
     for (let k = 0; k < count; k++) {
-      const mu = CORNERING * grip[k]!;
+      const mu = ability.cornering * this.gripOn(k);
       // How sharply the road goes over a crest (negative) or through a dip, over 24 meters.
       const [a, b, c] = [y[this.index(k - 3)]!, y[k]!, y[this.index(k + 3)]!];
       const bow = (a - 2 * b + c) / (3 * STEP) ** 2;
-      const corner = Math.abs(curvature[k]!) - mu * (Math.min(bow, 0.004) + DOWNFORCE);
-      let most = corner > 1e-6 ? Math.sqrt((mu * G) / corner) : TOP;
+      const corner = Math.abs(curvature[k]!) - mu * (Math.min(bow, 0.004) + ability.downforce);
+      let most = corner > 1e-6 ? Math.sqrt((mu * G) / corner) : ability.top;
       if (bow < 0) most = Math.min(most, Math.sqrt((LIGHTEST * G) / -bow));
-      out[k] = Math.min(most, TOP);
+      out[k] = Math.min(most, ability.top);
     }
     // From the back: slow enough here to be slow enough there. A tire that corners has less left for braking.
     const rounds = closed ? 2 : 1;
     for (let k = rounds * count - 2; k >= 0; k--) {
       const [here, next] = [this.index(k), this.index(k + 1)];
       const v = out[next]!;
-      const used = Math.min((v * v * Math.abs(curvature[here]!)) / (CORNERING * grip[here]! * G), 1);
+      const used = Math.min((v * v * Math.abs(curvature[here]!)) / (ability.cornering * this.gripOn(here) * G), 1);
       const slope = (y[next]! - y[here]!) / STEP;
-      const brake = G * (BRAKING * grip[here]! * Math.sqrt(1 - used * used) + slope) + WIND * v * v;
+      const brake = G * (ability.braking * this.gripOn(here) * Math.sqrt(1 - used * used) + slope) + ability.wind * v * v;
       out[here] = Math.min(out[here]!, Math.sqrt(v * v + 2 * Math.max(brake, 0.5) * STEP));
     }
     return out;
   }
 
   private lap(): number {
-    const { speed, route } = this;
+    const { speed, route, ability } = this;
     const { y } = route.path.record;
     let v = Math.min(speed[0]!, 30);
     let time = 0;
     for (let k = 1; k < route.count; k++) {
       const slope = (y[k]! - y[k - 1]!) / STEP;
-      const pull = Math.min(PULL * route.grip[k]!, POWER / Math.max(v, 5)) - WIND * v * v - G * slope;
+      const pull = Math.min(ability.pull * this.gripOn(k), ability.power / Math.max(v, 5)) - ability.wind * v * v - G * slope;
       const next = Math.min(Math.sqrt(Math.max(v * v + 2 * pull * STEP, 9)), speed[k]!);
       time += (2 * STEP) / (v + next);
       v = next;

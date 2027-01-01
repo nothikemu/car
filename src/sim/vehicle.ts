@@ -20,9 +20,6 @@ const STANDING = 0.12;
 /** Share of the brakes that holds the automatic still on a hill when no pedal is touched. */
 const HILL_HOLD = 0.35;
 
-/** Engine speed that launch control holds with brake and throttle down, in rpm. */
-const LAUNCH_RPM = 3800;
-
 /** Slip of the rear tires that traction control lets through, in multiples of the peak: gripping, and in a slide. */
 const CLEAN_SLIP = 1.05;
 const DRIFT_SLIP = 3.4;
@@ -181,13 +178,14 @@ export class Vehicle {
     const launching = this.isLaunching(pedals);
     const capacity = launching ? 0 : Math.min(this.clutchCapacity(this.clutchPedal), this.automaticClutch(demand.throttle, pedals.brake, ratio, usable * lerp(1.02, 1.3, loose)));
     const rpm = driveline.engineSpeed / RPM;
-    const limit = launching ? (LAUNCH_RPM - rpm) * 1.5 : this.tractionLimit(usable, loose, ratio, demand.throttle, capacity, rpm);
+    const limit = launching ? (car.engine.launchRpm - rpm) * 1.5 : this.tractionLimit(usable, loose, ratio, demand.throttle, capacity, rpm);
 
     if (this.heat.fuel === 0) engine.stop();
     const torque = engine.step(dt, demand.throttle, driveline.engineSpeed, limit);
-    const [rearLeft, rearRight] = [chassis.wheels[2], chassis.wheels[3]];
-    const push = driveline.step(dt, torque, capacity, ratio, (rearLeft.speed + rearRight.speed) / 2);
-    this.shareTorque(push, rearLeft, rearRight);
+    const [a, b, c, d] = chassis.wheels;
+    const [front, rear] = [(a.speed + b.speed) / 2, (c.speed + d.speed) / 2];
+    const push = driveline.step(dt, torque, capacity, ratio, lerp(rear, front, car.frontDrive));
+    this.shareTorque(push, front, rear);
     this.brake(pedals);
 
     state.steeringWheel = -clamp(inputs.steer, -1, 1) * car.steeringLock;
@@ -270,15 +268,36 @@ export class Vehicle {
     if (input > idle * 1.25 && (driveline.locked || gearbox.settling || Math.abs(rpm - input) < 250 || rpm < input)) return Infinity;
     if (!engine.running) return 0;
     if (throttle < 0.02 || brake > 0.1) return input > idle * 1.1 ? Infinity : 0;
-    const wanted = Math.max(engine.available, 60) * (1 + (rpm - launchRpm(throttle)) / 500);
+    const wanted = Math.max(engine.available, 60) * (1 + (rpm - launchRpm(throttle, car)) / 500);
     return clamp(wanted, 0, Math.min(usable, car.clutchTorque));
   }
 
-  /** Most force the rear tires can pass on right now, after what cornering takes. `loose` ignores the cornering. */
+  /** Most force the driven tires can pass on right now, after what cornering takes. `loose` ignores the cornering. */
   private driveGrip(loose: number): number {
-    let grip = 0;
-    for (const { tire } of this.chassis.wheels.slice(2)) grip += lerp(Math.sqrt(Math.max(tire.most * tire.most - tire.right * tire.right, 0)), tire.most, loose);
+    const { frontDrive } = this.car;
+    const axle = (from: number) => {
+      let grip = 0;
+      for (let i = from; i < from + 2; i++) {
+        const { tire } = this.chassis.wheels[i]!;
+        grip += lerp(Math.sqrt(Math.max(tire.most * tire.most - tire.right * tire.right, 0)), tire.most, loose);
+      }
+      return grip;
+    };
+    let grip: number;
+    if (frontDrive === 0) grip = axle(2);
+    else if (frontDrive === 1) grip = axle(0);
+    else {
+      // The axle that gives up first sets the limit, unless the center holds the two together.
+      const [front, rear] = [axle(0), axle(2)];
+      grip = lerp(Math.min(front / frontDrive, rear / (1 - frontDrive)), front + rear, 0.6);
+    }
     return Math.max(grip, this.car.massKg * 0.6);
+  }
+
+  /** Whether the engine turns this wheel. */
+  private isDriven(i: number): boolean {
+    const { frontDrive } = this.car;
+    return i < 2 ? frontDrive > 0 : frontDrive < 1;
   }
 
   /** Torque that traction control lets the engine make. `loose` is how far the car is into a slide, 0 to 1. */
@@ -286,20 +305,34 @@ export class Vehicle {
     const { driveline, gearbox, car, chassis, aids } = this;
     if (ratio === 0) return Infinity;
     // A slipping clutch lets the engine run away. Holding its revs down is part of pulling away well.
-    if (!driveline.locked && gearbox.mode !== 'clutch' && !gearbox.settling) return Math.max(capacity, usable) + (launchRpm(throttle) + 200 - rpm) * 1.5;
+    if (!driveline.locked && gearbox.mode !== 'clutch' && !gearbox.settling) return Math.max(capacity, usable) + (launchRpm(throttle, car) + 200 - rpm) * 1.5;
     if (!aids.traction || gearbox.mode === 'clutch') return Infinity;
     // Part of the torque goes into spinning up the engine itself and never reaches the tires.
     const spinUp = (car.engine.inertia * Math.max(chassis.felt.forward, 0) * Math.abs(ratio)) / car.rollingRadius;
     let slip = 0;
-    for (const { tire, surface } of chassis.wheels.slice(2)) slip = Math.max(slip, tire.along / (tire.spec.peakAlong * surface.slip));
+    chassis.wheels.forEach(({ tire, surface }, i) => {
+      if (this.isDriven(i)) slip = Math.max(slip, tire.along / (tire.spec.peakAlong * surface.slip));
+    });
     const over = slip - lerp(CLEAN_SLIP, DRIFT_SLIP, loose);
     return (usable * lerp(1.04, 1.3, loose) + spinUp) * clamp(1 - over * 0.8, 0.1, 1.1);
   }
 
-  /** The differential turns both rear wheels, and holds on to the one that wants to run away. */
-  private shareTorque(push: number, left: Wheel, right: Wheel): void {
+  /** The differentials turn both wheels of an axle, and both axles if they are driven, and hold on to whichever wants to run away. */
+  private shareTorque(push: number, front: number, rear: number): void {
+    const { center, frontDrive } = this.car;
+    const [a, b, c, d] = this.chassis.wheels;
+    let forFront = push * frontDrive;
+    if (frontDrive > 0 && frontDrive < 1) {
+      const most = center.preload + center.lock * Math.abs(push);
+      forFront -= clamp((front - rear) * 520, -most, most);
+    }
+    this.shareAxle(forFront, a, b, frontDrive > 0);
+    this.shareAxle(push - forFront, c, d, frontDrive < 1);
+  }
+
+  private shareAxle(push: number, left: Wheel, right: Wheel, driven: boolean): void {
     const { preload, lock } = this.car.differential;
-    const most = preload + lock * Math.abs(push);
+    const most = driven ? preload + lock * Math.abs(push) : 0;
     const tie = clamp((left.speed - right.speed) * 320, -most, most);
     left.drive = push / 2 - tie;
     right.drive = push / 2 + tie;
@@ -419,8 +452,8 @@ export class Vehicle {
 }
 
 /** Engine speed at which the clutch comes in when pulling away: gentle on light throttle, high when floored. */
-function launchRpm(throttle: number): number {
-  return 1350 + 2650 * throttle;
+function launchRpm(throttle: number, { engine }: CarSpec): number {
+  return engine.idleRpm + 500 + (engine.launchRpm + 200 - engine.idleRpm - 500) * throttle;
 }
 
 function dot(a: Vec3, b: Vec3): number {

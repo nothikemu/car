@@ -13,7 +13,7 @@ export interface Pilot {
 
 /** A car on the road, with whoever drives it. */
 export class RoadCar {
-  readonly vehicle: Vehicle;
+  vehicle: Vehicle;
   /** The car as it should appear now, between the last two physics steps. */
   readonly state = createVehicleState();
   readonly inputs = createDriverInputs();
@@ -22,8 +22,22 @@ export class RoadCar {
   mishaps = 0;
   private readonly previous = createVehicleState();
 
-  constructor(spec: CarSpec, ground: Ground) {
+  constructor(
+    spec: CarSpec,
+    private readonly ground: Ground,
+  ) {
     this.vehicle = new Vehicle(spec, ground);
+  }
+
+  /** Swaps the machine for another one, standing in the same spot. Whoever watches `state` carries on as before. */
+  change(spec: CarSpec): void {
+    const { state, aids, gearbox } = this.vehicle;
+    const { x, z } = state.position;
+    const heading = headingOf(state.orientation);
+    this.vehicle = new Vehicle(spec, this.ground);
+    Object.assign(this.vehicle.aids, aids);
+    this.vehicle.setMode(gearbox.mode);
+    this.place(x, z, heading);
   }
 
   /** Puts the car somewhere, pointing along `heading` and already moving that way at `speed`. */

@@ -94,7 +94,7 @@ export class Festival {
     this.leave();
     const { drive, scene } = this;
     const { level } = this.choices();
-    const race = new Race(drive, RACES.find((r) => r.id === id)!, this.car, level);
+    const race = new Race(drive, RACES.find((r) => r.id === id)!, [this.car], level);
     this.race = race;
     this.view = new RaceView(drive.land, scene.night, race.route, race.line, race.startAt, race.distance);
     scene.addToWorld(this.view.group);

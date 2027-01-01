@@ -2,7 +2,7 @@
  * Things that never change while driving, that work themselves out anew, or that belong to someone else on the tape. It
  * leaves them alone.
  */
-const SKIPPED = new Set(['car', 'ground', 'spec', 'springs', 'surface', 'land', 'near', 'curve', 'shape', 'network', 'route', 'line', 'point', 'me', 'field', 'temper', 'pilot', 'runners', 'racers', 'standIn', 'drive']);
+const SKIPPED = new Set(['car', 'ground', 'spec', 'springs', 'surface', 'land', 'near', 'curve', 'shape', 'network', 'route', 'line', 'point', 'me', 'field', 'temper', 'able', 'pilot', 'runners', 'racers', 'standIn', 'drive']);
 
 /** Something that knows by itself how to remember a moment. */
 export interface Track {

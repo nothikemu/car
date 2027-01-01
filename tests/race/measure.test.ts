@@ -4,11 +4,14 @@
  *     MEASURE=field LEVEL=hard npx vitest run tests/race/measure.test.ts
  *     MEASURE=keys PACE=0.7 LEVEL=easy ONLY=harbor,climb npx vitest run tests/race/measure.test.ts
  *
+ * With CAR=kite the player's car is that one, and with CARS=mixed the others bring one of each kind.
+ *
  * `field` lets rivals drive every car, the player's too. `keys` puts a stand-in for a person with four keys in the player's.
  * What comes out is added to tests/visual/out/races.txt.
  */
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
+import { CARS } from '../../cars';
 import { coupe } from '../../cars/coupe';
 import { Drive } from '../../src/core/drive';
 import { RACES } from '../../src/race/events';
@@ -17,7 +20,9 @@ import { createDriverInputs } from '../../src/sim/driver-inputs';
 import { loadLand } from './island';
 import { KeyDriver } from './key-driver';
 
-const { MEASURE = '', LEVEL = 'medium', PACE = '0.8', ONLY = '' } = process.env;
+const { MEASURE = '', LEVEL = 'medium', PACE = '0.8', ONLY = '', CAR = 'coupe', CARS: FIELD = '' } = process.env;
+const mine = CARS.find(({ id }) => id === CAR)!;
+const theirs = FIELD === 'mixed' ? CARS : [coupe];
 /** Harder than this counts as a crash. Rivals may rub, they may not ram. */
 const HARD = 0.3;
 
@@ -30,8 +35,8 @@ describe.skipIf(MEASURE === '')(`races at the ${LEVEL} level`, () => {
   const picked = RACES.filter(({ id }) => ONLY === '' || ONLY.split(',').includes(id));
 
   test.each(picked)('$name', async (spec) => {
-    const drive = new Drive(await loadLand(), coupe);
-    const race = new Race(drive, spec, coupe, LEVEL as Level, MEASURE === 'field');
+    const drive = new Drive(await loadLand(), mine);
+    const race = new Race(drive, spec, theirs, LEVEL as Level, MEASURE === 'field');
     const keys = MEASURE === 'keys' ? new KeyDriver(race, Number(PACE)) : null;
     const idle = createDriverInputs();
     const crashes = race.runners.map(() => ({ last: -9, count: 0 }));
@@ -45,7 +50,7 @@ describe.skipIf(MEASURE === '')(`races at the ${LEVEL} level`, () => {
         crash.count++;
       });
     }
-    const times = race.order.map((r) => `${r === me && keys ? 'you ' : ''}${r.finished ? r.finished.toFixed(1) : '-'}`).join(', ');
+    const times = race.order.map((r) => `${r === me && keys ? 'you ' : ''}${FIELD ? `${r.car.vehicle.car.id} ` : ''}${r.finished ? r.finished.toFixed(1) : '-'}`).join(', ');
     const rivals = race.racers.slice(keys ? 1 : 0);
     const rescues = rivals.reduce((n, r) => n + r.rescues, 0);
     const mishaps = race.runners.reduce((n, r) => n + r.car.mishaps, 0);

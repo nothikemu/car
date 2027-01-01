@@ -16,8 +16,8 @@ const CATCH_SECONDS = 0.55;
 /** After it catches, the engine gets this long to pull itself up to speed before it counts as stalled. */
 const GRACE_SECONDS = 0.5;
 
-/** Past this speed the engine wears; see `wear`. */
-const SAFE_RPM = 8000;
+/** This far past the red line the engine begins to wear, in rpm; see `wear`. */
+const SPARE_RPM = 500;
 
 /**
  * A four-stroke engine as its driver feels it. Air is what makes torque, and air arrives late: through a throttle that
@@ -61,7 +61,7 @@ export class Engine {
 
   /** Turbo shaft speed, 0 to about 1. */
   get turboSpeed(): number {
-    return this.turbo.speed;
+    return this.spec.boostTarget > 0 ? this.turbo.speed : 0;
   }
 
   /** Skips the starter: running and settled at idle. */
@@ -137,8 +137,9 @@ export class Engine {
 
   /** Revs far past the red cost the engine, faster the further past they go. */
   private wear(dt: number, rpm: number): void {
-    if (rpm <= SAFE_RPM) return;
-    this.health = Math.max(0, this.health - ((rpm - SAFE_RPM) / 1000) ** 2 * 0.35 * dt);
+    const past = rpm - this.spec.redlineRpm - SPARE_RPM;
+    if (past <= 0) return;
+    this.health = Math.max(0, this.health - (past / 1000) ** 2 * 0.35 * dt);
     if (this.health === 0) this.stop();
   }
 
@@ -157,7 +158,7 @@ export class Engine {
 
     const flow = this.running ? (rpm / spec.redlineRpm) * (this.manifold / (1 + spec.boostTarget)) : 0;
     // The first third of the pedal is the engine breathing on its own. The rest asks for boost.
-    this.turbo.step(dt, flow, this.plate, spec.boostTarget * clamp((pedal - 0.35) / 0.55, 0, 1));
+    if (spec.boostTarget > 0) this.turbo.step(dt, flow, this.plate, spec.boostTarget * clamp((pedal - 0.35) / 0.55, 0, 1));
 
     const target = Math.max(DEEP_VACUUM, (1 + this.turbo.pipe) * passing(this.plate, rpm, spec));
     const fill = rpm < 50 ? 0.3 : 0.035 + 0.05 * clamp(1 - rpm / spec.redlineRpm, 0, 1);
@@ -168,6 +169,7 @@ export class Engine {
   /** Air pressure the engine settles at with the throttle wide open at a fixed speed. */
   private steadyAir(rpm: number): number {
     const { spec } = this;
+    if (spec.boostTarget === 0) return passing(1, rpm, spec);
     const turbo = new Turbo();
     let air = 1;
     for (let t = 0; t < 12; t += 0.004) {

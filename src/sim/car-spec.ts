@@ -8,8 +8,10 @@ export interface EngineSpec {
   torque: [number, number][];
   /** Crankshaft, flywheel and clutch cover, in kg m². */
   inertia: number;
-  /** Boost the wastegates hold, in bar above the air outside. */
+  /** Boost the wastegates hold, in bar above the air outside. 0 for an engine without a turbo. */
   boostTarget: number;
+  /** Revs that launch control holds, in rpm. */
+  launchRpm: number;
   voice: VoiceSpec;
 }
 
@@ -83,14 +85,25 @@ export interface CarSpec {
   massHeight: number;
   /** How hard it is to turn the car nose up, about its height, and sideways over, in kg m². */
   inertia: { pitch: number; yaw: number; roll: number };
-  tires: { front: TireSpec; rear: TireSpec };
+  tires: {
+    front: TireSpec;
+    rear: TireSpec;
+    /** How well they cope with gravel, dirt and grass: 0 like road tires, 1 as if it were nearly a road, less than 0 even worse. */
+    loose: number;
+  };
   /** Turning mass of one wheel with its tire and brake disc, in kg m². */
   wheelInertia: { front: number; rear: number };
   suspension: { front: AxleSpec; rear: AxleSpec };
   /** Most torque of each brake, in newton meters. */
   brakes: { front: number; rear: number; hand: number };
-  /** Torque in newton meters that always ties the rear wheels together, and how much more for each one that drives them. */
+  /** Share of the engine's torque for the front wheels: 0 drives the rear ones, 1 the front ones, anything between all four. */
+  frontDrive: number;
+  /**
+   * Torque in newton meters that always ties the two wheels of a driven axle together, and how much more for each one that
+   * drives them. The same between both axles of a car that drives all four.
+   */
   differential: { preload: number; lock: number };
+  center: { preload: number; lock: number };
   /** Half the length and half the width of the body, and how high it reaches, in meters. */
   size: { halfLength: number; halfWidth: number; height: number };
 

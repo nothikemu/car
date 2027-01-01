@@ -62,7 +62,7 @@ export function everyday(model: EverydayModel): CarSpec {
     rollingRadius: radius,
     massHeight,
     inertia: { pitch: (massKg * (l * l + h * h)) / 13, yaw: (massKg * (l * l + w * w)) / 12.5, roll: (massKg * (w * w + h * h)) / 11 },
-    tires: { front: tire, rear: tire },
+    tires: { front: tire, rear: tire, loose: 0.2 },
     suspension: { front: axle, rear: axle },
     size: { halfLength, halfWidth, height },
     dragArea: 0.3 * w * h,

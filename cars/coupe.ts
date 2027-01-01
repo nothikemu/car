@@ -1,6 +1,6 @@
 import type { CarSpec } from '../src/sim/car-spec';
 
-/** The first car: a fictional front-engine, rear-drive coupe with a twin-turbo V8. */
+/** Halden Shrike, the first car: a fictional front-engine, rear-drive coupe with a twin-turbo V8. */
 export const coupe: CarSpec = {
   id: 'coupe',
 
@@ -37,6 +37,7 @@ export const coupe: CarSpec = {
     ],
     inertia: 0.28,
     boostTarget: 1.25,
+    launchRpm: 3800,
     // A cross-plane V8: each side fires unevenly, which is where its rumble comes from. Turbos soften it, short pipes do not.
     voice: {
       fires: [[0, 180, 450, 630], [90, 270, 360, 540]],
@@ -70,6 +71,7 @@ export const coupe: CarSpec = {
   tires: {
     front: { grip: 1.3, ratedLoad: 4000, loadLoss: 0.08, peakAlong: 0.11, peakAcross: 0.15, slide: 0.83, stretchAlong: 0.2, stretchAcross: 0.45 },
     rear: { grip: 1.42, ratedLoad: 4000, loadLoss: 0.07, peakAlong: 0.11, peakAcross: 0.145, slide: 0.84, stretchAlong: 0.2, stretchAcross: 0.45 },
+    loose: 0,
   },
   wheelInertia: { front: 1.7, rear: 2.1 },
   // About 1.9 and 2.05 swings per second, and two degrees of lean for each g.
@@ -78,7 +80,9 @@ export const coupe: CarSpec = {
     rear: { spring: 63_500, bump: 2900, rebound: 5600, antiRoll: 7500, up: 0.08, down: 0.095 },
   },
   brakes: { front: 3500, rear: 1700, hand: 2700 },
+  frontDrive: 0,
   differential: { preload: 90, lock: 0.45 },
+  center: { preload: 0, lock: 0 },
   size: { halfLength: 2.27, halfWidth: 0.95, height: 1.26 },
 
   // Chosen so drag balances power at about 205 mph.

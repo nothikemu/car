@@ -30,7 +30,9 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
   return {
     look,
     driver,
-    vehicle: drive.vehicle,
+    get vehicle() {
+      return drive.vehicle;
+    },
     night(yes: boolean) {
       scene.setNight(yes);
     },
@@ -56,7 +58,7 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
     },
     /** Runs a race with someone at every wheel, the player's included, up to a moment after the start. */
     race(id: string, seconds: number) {
-      const race = new Race(drive, RACES.find((r) => r.id === id)!, coupe, 'medium', true);
+      const race = new Race(drive, RACES.find((r) => r.id === id)!, [coupe], 'medium', true);
       scene.others = drive.cars.slice(1).map(dress);
       drive.autopilot = null;
       view.snap(drive.state);

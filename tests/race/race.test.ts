@@ -13,7 +13,7 @@ beforeAll(async () => {
 });
 const start = (id: string, over: object, everyoneRaces = true) => {
   const drive = new Drive(land, coupe);
-  return { drive, race: new Race(drive, { ...RACES.find((r) => r.id === id)!, ...over }, coupe, 'medium', everyoneRaces) };
+  return { drive, race: new Race(drive, { ...RACES.find((r) => r.id === id)!, ...over }, [coupe], 'medium', everyoneRaces) };
 };
 const idle = createDriverInputs();
 function run(drive: Drive, seconds: number, each: () => boolean | void, inputs = idle) {

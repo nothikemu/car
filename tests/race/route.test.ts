@@ -1,5 +1,7 @@
 import { beforeAll, describe, expect, test } from 'vitest';
+import { coupe } from '../../cars/coupe';
 import { RACES } from '../../src/race/events';
+import { abilityOf } from '../../src/race/ability';
 import { RacingLine } from '../../src/race/racing-line';
 import { Route } from '../../src/race/route';
 import { SURFACES } from '../../src/sim/ground';
@@ -52,7 +54,7 @@ describe('RacingLine', () => {
   test('keeps to the pavement with room for the car', () => {
     for (const { route: spec, name } of RACES) {
       const route = new Route(land, spec);
-      const { lateral } = new RacingLine(route);
+      const { lateral } = new RacingLine(route, abilityOf(coupe));
       for (let k = 0; k < route.count; k++) {
         if (route.left[k]! + route.right[k]! < 3) continue;
         expect(lateral[k]!, `${name} at ${k * STEP}`).toBeGreaterThan(-route.left[k]! + 1.3);
@@ -63,7 +65,7 @@ describe('RacingLine', () => {
 
   test('is wider than the road through bends, and faster', () => {
     const route = new Route(land, race('climb').route);
-    const line = new RacingLine(route);
+    const line = new RacingLine(route, abilityOf(coupe));
     const tightest = (values: ArrayLike<number>) => Math.max(...Array.from(values, Math.abs));
     const middle = Array.from({ length: route.count }, (_, k) => route.path.pointAt(k * STEP).curvature);
     expect(tightest(line.curvature)).toBeLessThan(tightest(middle) * 0.95);
@@ -72,7 +74,7 @@ describe('RacingLine', () => {
   });
 
   test('never asks for more braking than a car has', () => {
-    const { speed } = new RacingLine(new Route(land, race('island').route));
+    const { speed } = new RacingLine(new Route(land, race('island').route), abilityOf(coupe));
     for (let k = 1; k < speed.length; k++) expect((speed[k - 1]! ** 2 - speed[k]! ** 2) / (2 * STEP)).toBeLessThan(13);
   });
 });

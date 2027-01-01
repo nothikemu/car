@@ -46,7 +46,7 @@ export class Drive {
 
   /** Remembers the last seconds of everything that moves. */
   private tape: Tape;
-  private readonly pilot: Autopilot;
+  private pilot: Autopilot;
   private readonly followRoad: Pilot;
   private count = 0;
   private helpless = 0;
@@ -70,6 +70,14 @@ export class Drive {
   /** The player's car as it should appear now. */
   get state(): VehicleState {
     return this.me.state;
+  }
+
+  /** Gives the player another car, or the same one with other parts, right where the last one stood. */
+  change(spec: CarSpec): void {
+    this.me.change(spec);
+    this.pilot = new Autopilot(spec);
+    this.count = this.helpless = 0;
+    this.watch();
   }
 
   add(spec: CarSpec): RoadCar {

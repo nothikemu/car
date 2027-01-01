@@ -1,5 +1,7 @@
 import type { CarSpec } from '../sim/car-spec';
 import type { Drive } from '../core/drive';
+import { clamp } from '../core/math';
+import { abilityOf } from './ability';
 import type { RaceSpec } from './events';
 import { Racer } from './racer';
 import { RacingLine } from './racing-line';
@@ -24,6 +26,11 @@ export type Level = 'easy' | 'medium' | 'hard';
 /** Share of the best possible speed the middle of the field manages. A careful driver with a keyboard gets to about 0.7. */
 const PACE: Record<Level, number> = { easy: 0.62, medium: 0.76, hard: 0.92 };
 
+/** A rival in a slower car tries harder, and one in a faster car less, so that the car alone does not decide. At most this much, as shares. */
+const EVENS_OUT = { least: 0.86, most: 1.16 };
+/** Nobody drives better than this, whatever the car. */
+const BEST_PACE = 0.97;
+
 /** The others in the field. All made up. */
 const NAMES = ['Ilse', 'Mateo', 'Yuna', 'Bram', 'Sade', 'Oskar', 'Priya', 'Levi', 'Noor', 'Hanae'];
 
@@ -35,6 +42,7 @@ export function startLine(route: Route, { field }: RaceSpec): number {
 /** One race from the grid to the last car home. Time runs with the physics, so nothing here depends on the frame rate. */
 export class Race {
   readonly route: Route;
+  /** The best way around for the player's car. */
   readonly line: RacingLine;
   /** Everyone who takes part, the player first. */
   readonly runners: Runner[] = [];
@@ -52,24 +60,34 @@ export class Race {
   constructor(
     private readonly drive: Drive,
     readonly spec: RaceSpec,
-    car: CarSpec,
+    /** What the others drive, starting with the best one. Starts over when there are more drivers than cars. */
+    rivals: readonly CarSpec[],
     level: Level,
     /** Someone else can drive the player's car, for tests. */
     everyoneRaces = false,
   ) {
     this.route = new Route(drive.land, spec.route);
-    this.line = new RacingLine(this.route);
+    const mine = drive.vehicle.car;
+    this.line = new RacingLine(this.route, abilityOf(mine));
+    const lines = new Map([[mine, this.line]]);
+    const lineFor = (car: CarSpec) => {
+      const known = lines.get(car) ?? new RacingLine(this.route, abilityOf(car), this.line);
+      lines.set(car, known);
+      return known;
+    };
     this.startAt = startLine(this.route, spec);
     this.distance = this.route.closed ? this.route.length * spec.laps : this.findFinish() - this.startAt;
 
     drive.clear();
     this.runners.push(new Runner(drive.me, 'You', this.route));
-    for (let i = 1; i < spec.field; i++) this.runners.push(new Runner(drive.add(car), NAMES[(i + spec.id.length) % NAMES.length]!, this.route));
+    for (let i = 1; i < spec.field; i++) this.runners.push(new Runner(drive.add(rivals[(i - 1) % rivals.length]!), NAMES[(i + spec.id.length) % NAMES.length]!, this.route));
     const pace = PACE[level];
     this.runners.forEach((runner, i) => {
       // From the best at the front to the slowest at the back. The player starts in the last row and has to pass them all.
       const rank = (spec.field - 1 - i) / Math.max(spec.field - 2, 1);
-      const racer = new Racer(runner, this.runners, this.line, { pace: pace * (1 + 0.035 * (rank * 2 - 1)), reaction: 0.12 + 0.22 * ((i * 7) % 5) / 5, nerve: ((i * 3) % 7) / 6 });
+      const line = lineFor(runner.car.vehicle.car);
+      const even = clamp(line.time / this.line.time, EVENS_OUT.least, EVENS_OUT.most);
+      const racer = new Racer(runner, this.runners, line, { pace: Math.min(pace * (1 + 0.035 * (rank * 2 - 1)) * even, BEST_PACE), reaction: 0.12 + 0.22 * ((i * 7) % 5) / 5, nerve: ((i * 3) % 7) / 6 });
       this.racers.push(racer);
       if (i > 0 || everyoneRaces) runner.car.pilot = racer;
     });

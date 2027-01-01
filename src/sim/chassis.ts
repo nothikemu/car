@@ -70,6 +70,7 @@ export class Chassis {
   /** From the center of mass to the point on the ground midway between the axles. */
   readonly middle: { y: number; z: number };
   private readonly footing: Footing[];
+  private readonly suited = new Map<Surface, Surface>();
   private count = 0;
 
   constructor(
@@ -152,6 +153,19 @@ export class Chassis {
     this.count++;
   }
 
+  /** The ground as this car's tires find it. */
+  private rollOn(surface: Surface): Surface {
+    const { loose } = this.car.tires;
+    if (loose === 0 || surface.loose === 0) return surface;
+    let known = this.suited.get(surface);
+    if (!known) {
+      const share = loose * 0.6;
+      known = { ...surface, grip: lerp(surface.grip, 1, share), slip: lerp(surface.slip, 1, share * 0.6), drag: surface.drag * (1 - share * 0.7) };
+      this.suited.set(surface, known);
+    }
+    return known;
+  }
+
   /** Finds how far each wheel has to move for its tire to touch the ground. */
   private feelGround(dt: number): void {
     const { body, wheels, footing, slope } = this;
@@ -164,7 +178,7 @@ export class Chassis {
         this.ground.at(p.x, p.z, p.y, foot);
         foot.x = p.x;
         foot.z = p.z;
-        wheel.surface = foot.surface;
+        wheel.surface = this.rollOn(foot.surface);
       }
       if ((this.count + i) % BUMPS_EVERY === 0 || this.count === 0) foot.bump = bumpAt(p.x, p.z) * foot.surface.rough;
 

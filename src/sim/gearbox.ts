@@ -24,7 +24,7 @@ export interface ShiftProgress {
 }
 
 export interface GearboxSpec {
-  /** First to sixth. */
+  /** From first to top gear, six at most. */
   ratios: number[];
   reverse: number;
   final: number;
@@ -65,7 +65,7 @@ export const HAND_STAYS = 1;
 /** Seconds over which the automatic forgets that the driver was in a hurry. */
 const CALM_DOWN = 3;
 
-/** A six-speed gearbox with synchronizers, and the shift logic for each mode. */
+/** A gearbox with synchronizers, and the shift logic for each mode. */
 export class Gearbox {
   /** Engaged gear: 1 to 6, 0 for neutral, -1 for reverse. */
   gear = 1;
@@ -87,12 +87,17 @@ export class Gearbox {
   private hurry = 0;
   private atLimit = 0;
   private readonly spec: GearboxSpec;
+  /** The highest gear, and how the engine's range of revs compares to the first car's. */
+  readonly top: number;
+  private readonly scale: number;
 
   constructor(
     private readonly car: CarSpec,
     private readonly redline = car.engine.redlineRpm,
   ) {
     this.spec = car.gearbox;
+    this.top = car.gearbox.ratios.length;
+    this.scale = this.redline / 7500;
   }
 
   /** A shift is running or only just finished, so engine and wheels may still be finding the same speed. */
@@ -118,8 +123,8 @@ export class Gearbox {
 
   /** The gear a driver would be in at this speed, cruising. */
   gearFor(speed: number): number {
-    for (let g = 1; g < 6; g++) if (this.rpmIn(g, speed) < 4300) return g;
-    return 6;
+    for (let g = 1; g < this.top; g++) if (this.rpmIn(g, speed) < this.redline * 0.573) return g;
+    return this.top;
   }
 
   put(gear: number): void {
@@ -132,7 +137,7 @@ export class Gearbox {
 
   /** Asks for a gear. Returns false when it is refused. */
   select(gear: number, driving: Driving, asked = true): boolean {
-    const to = clamp(Math.round(gear), -1, 6);
+    const to = clamp(Math.round(gear), -1, this.top);
     if (to === this.gear && !this.shift.active) return true;
     if (this.shift.active) {
       // A second pull on the paddle while the first shift is running is honored right after.
@@ -229,15 +234,15 @@ export class Gearbox {
       this.chooseSliding(driving, rpm);
       return;
     }
-    const up = lerp(2200, this.redline - 90, smoothstep(0.05, 0.9, Math.max(throttle, this.hurry * 0.75)) ** 1.15);
+    const up = lerp(2200 * this.scale, this.redline - 90, smoothstep(0.05, 0.9, Math.max(throttle, this.hurry * 0.75)) ** 1.15);
     if (this.handsOff > 0 && rpm < this.redline - 90 && rpm > 1100) return;
-    if (this.gear < 6 && rpm > up && brake < 0.05) {
+    if (this.gear < this.top && rpm > up && brake < 0.05) {
       this.select(this.gear + 1, driving, false);
       return;
     }
 
     if (this.gear === 1) return;
-    const down = Math.max(lerp(1150, 3300, throttle * throttle), lerp(1150, 3600, brake));
+    const down = Math.max(lerp(1150, 3300 * this.scale, throttle * throttle), lerp(1150, 3600 * this.scale, brake));
     if (throttle > 0.85 && this.sinceShift > 0.5) {
       const best = this.lowestWithRoom(speed);
       if (best < this.gear) {
@@ -257,12 +262,12 @@ export class Gearbox {
       return;
     }
     const best = Math.max(this.lowestWithRoom(driving.speed), 2);
-    if (this.gear > best && rpm < 4200) this.select(best, driving, false);
+    if (this.gear > best && rpm < 4200 * this.scale) this.select(best, driving, false);
   }
 
   /** The lowest gear that still has room to pull. First only counts at walking pace: it has more than the tires can use. */
   private lowestWithRoom(speed: number): number {
-    for (let g = 1; g < 6; g++) if (this.rpmIn(g, speed) < this.redline - (g === 1 ? 4000 : 1300)) return g;
-    return 6;
+    for (let g = 1; g < this.top; g++) if (this.rpmIn(g, speed) < this.redline * (g === 1 ? 0.47 : 0.827)) return g;
+    return this.top;
   }
 }
