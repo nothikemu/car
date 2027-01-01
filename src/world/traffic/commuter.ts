@@ -103,6 +103,11 @@ export class Commuter implements Mover {
     this.place(0);
   }
 
+  /** Whether the road under it is dirt. */
+  get unpaved(): boolean {
+    return this.road.kind === 'dirt';
+  }
+
   get along(): number {
     return this.turn ? 0 : this.speed * this.way;
   }

@@ -15,8 +15,10 @@ that could pass for recorded footage. It is made in milestones. Done so far:
 - **The sound**: worked out from the physics, sample by sample. No recordings.
 - **The garage**: six made-up cars with front, rear or all-wheel drive, from a hot hatch to a desert truck, with paint, parts,
   set-up, and a rating that says what each is good for.
+- **The sky and the weather**: a sun that moves, a night with a moon, clouds, rain, storms and fog, wet roads with puddles,
+  wipers, spray, and grip that follows all of it.
 
-Weather and a moving sun come next. The full plan is in
+Smoke, damage, photos and replays come next. The full plan is in
 [the design](docs/superpowers/specs/2026-12-24-driving-sim-design.md), and each finished milestone has a report in
 [docs/milestones](docs/milestones).
 
@@ -46,9 +48,9 @@ Five keys drive the car, or the arrow keys and Space. A gamepad works as soon as
 | B | Hold to go back in time, up to 25 seconds |
 | M | Map: pick a race, a drift zone, a speed trap or a place to start from |
 | Enter | Take the race on offer when you stop at its arch |
-| Esc | Menu: time of day, view, gearbox, driving help, rivals, traffic, picture, seat, readout, benchmark |
+| Esc | Menu: time, weather, view, gearbox, driving help, rivals, traffic, picture, seat, sound, readout, benchmark |
 
-Some choices have a key of their own, for those who like them: C for the view, T for the time of day, R for back to the road,
+Some choices have a key of their own, for those who like them: C for the view, T for the next time of day, R for back to the road,
 Z and X to look to the side. With a manual gearbox, picked in the menu, E shifts up and Q down, 1 to 6 and 0 pick a gear, and
 Shift is the clutch if you want to work that too. The engine starts by itself, also after a stall.
 
@@ -75,11 +77,11 @@ If the picture cannot keep up with a 60 Hz screen, it is drawn slightly smaller 
 ```
 src/core/     fixed-step clock, driving session, frame statistics
 src/sim/      engine, turbo, clutch, gearbox, driveline, heat, body motion; no graphics code
-src/world/    road geometry, sky by day and night, street lamps, land, traffic, autopilot
+src/world/    sun, weather and the light they give, the sky, roads, land, street lamps, traffic, autopilot
 src/garage/   the cars for sale, paint, parts, set-up, rating, and which rivals fit
 src/race/     routes, racing line, rivals, races, points, drift zones, speed traps, saved progress
 src/audio/    engines, tires, wind and places as sound, and the mix of them
-src/render/   renderer, cameras, car model, materials, night lighting, film curve
+src/render/   renderer, cameras, car model, materials, rain, spray and smoke, night lighting, film curve
 src/render/cockpit/   the cabin: light, materials, gauges, screens, glass, mirrors, hands
 src/input/    keyboard and driver controls
 src/ui/       map, menu, displays while driving and racing, signs, benchmark

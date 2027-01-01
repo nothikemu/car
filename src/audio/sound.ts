@@ -2,6 +2,7 @@ import { headingOf } from '../core/math';
 import type { CarSpec, VoiceSpec } from '../sim/car-spec';
 import type { VehicleState } from '../sim/vehicle-state';
 import type { Land } from '../world/island/land';
+import type { Bolt } from '../world/weather';
 import { silence } from './engine-voice';
 import { Mixer, type Volumes } from './mixer';
 import { momentOf, roadOf } from './moment';
@@ -27,11 +28,16 @@ export interface Hearing {
   wet: number;
   /** In m/s. */
   wind: number;
+  /** The last lightning, and how fast the wipers run, from -1 to 1. */
+  bolt?: Readonly<Bolt>;
+  wipers?: number;
   others: readonly { key: object; source: Source }[];
   /** How present the world is: 1 while driving, less while time runs backward, 0 behind a menu. */
   present: number;
 }
 
+/** How fast sound travels, in m/s. */
+const SOUND = 343;
 /** Behind the car, where the outside view is taken from, in meters. */
 const BEHIND = 5.5;
 /** A new knock is louder than what is left of the last one by this much. */
@@ -82,12 +88,27 @@ export class Listener {
   private readonly place = nowhere();
   readonly echoes: Echoes = { street: 0, woods: 0, rock: 0 };
   private hit = 0;
+  /** Lightning that was seen, but not heard yet. */
+  private readonly coming: { left: number; away: number }[] = [];
+  private seen = 0;
 
   constructor(land: Land) {
     this.surroundings = new Surroundings(land);
   }
 
-  hear(dt: number, { state, spec, under, inside, night, rain, wet, wind, others }: Hearing): Score {
+  /** Meters to the bolt whose thunder gets here now, or 0. */
+  private thunder(dt: number, bolt: Readonly<Bolt> | undefined): number {
+    const { coming } = this;
+    if (bolt && bolt.seed !== this.seen && bolt.age < 1) {
+      this.seen = bolt.seed;
+      coming.push({ left: bolt.away / SOUND - bolt.age, away: bolt.away });
+    }
+    for (const one of coming) one.left -= dt;
+    const here = coming.findIndex(({ left }) => left <= 0);
+    return here < 0 ? 0 : coming.splice(here, 1)[0]!.away;
+  }
+
+  hear(dt: number, { state, spec, under, inside, night, rain, wet, wind, bolt, wipers = 0, others }: Hearing): Score {
     const { position } = state;
     const heading = headingOf(state.orientation);
     const { place, echoes } = this;
@@ -115,6 +136,9 @@ export class Listener {
       place,
       hit: struck,
       scrape: state.rub,
+      thunder: this.thunder(dt, bolt),
+      // From outside nobody hears them.
+      wipers: inside ? wipers : 0,
       others: this.neighbors.listen(ear, others, dt),
     };
   }

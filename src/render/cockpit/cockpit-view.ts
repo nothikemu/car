@@ -274,9 +274,10 @@ export class CockpitView {
     this.redline = this.screens.redline = dials.redline;
   }
 
-  /** Turns the dials' own light on as it gets dark. */
-  setLamps(share: number): void {
+  /** Turns the dials' own light on as it gets dark, and sets the clock. */
+  setLamps(share: number, hour: number): void {
     this.lamplit = share;
+    this.screens.hour = hour;
     this.light.gain.value = lerp(DAY_GAIN, NIGHT_GAIN, share);
     this.shine();
   }

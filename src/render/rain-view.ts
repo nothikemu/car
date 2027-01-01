@@ -116,13 +116,14 @@ export class RainView {
     const at = landed.xyz;
     const toEye = cameraPosition.sub(at);
     const right = normalize(vec3(toEye.z, 0, toEye.x.negate()));
-    const size = mix(float(0.018), float(0.05), age.sqrt()).mul(alive);
+    const size = mix(float(0.016), float(0.042), age.sqrt()).mul(alive);
     const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
     material.positionNode = at.add(right.mul(positionGeometry.x).mul(size).mul(2.1)).add(vec3(0, positionGeometry.y.add(0.5).mul(size).mul(age.mul(-0.5).add(1.1)), 0));
     material.colorNode = this.lit();
-    const side = uv().x.sub(0.5).abs().mul(2);
-    // A rim that leans outward with a few drops thrown off it.
-    const rim = smoothstep(0.3, 0.02, uv().y.sub(side.mul(side).mul(0.75).add(0.06)).abs());
+    // Three jets that lean away from each other, low at the sides.
+    const [x, y] = [uv().x.sub(0.5), uv().y];
+    const jet = (at: number, lean: number, high: number) => smoothstep(0.085, 0.01, x.sub(y.mul(lean).add(at)).abs()).mul(smoothstep(high, high * 0.3, y));
+    const rim = max(max(jet(-0.13, -0.42, 0.62), jet(0.02, 0.06, 1)), jet(0.14, 0.4, 0.7)).add(smoothstep(0.34, 0.1, x.abs()).mul(smoothstep(0.16, 0.02, y)).mul(0.7));
     const gone = varying(age.oneMinus().mul(smoothstep(SPLASH_REACH, SPLASH_REACH * 0.6, length(toEye))).mul(alive));
     material.opacityNode = rim.mul(gone).mul(0.5);
     material.fog = false;

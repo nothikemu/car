@@ -3,6 +3,7 @@ import { Glide, Random, Ring, Smooth } from './dsp';
 import { EngineVoice, type EngineMoment, type EngineOut } from './engine-voice';
 import { PlaceVoice, type PlaceMoment } from './place-voice';
 import { HitVoice, RoadVoice, type RoadMoment } from './road-voice';
+import { ThunderVoice, WiperVoice } from './storm-voice';
 
 /** Another car that can be heard. */
 export interface OtherMoment {
@@ -30,6 +31,9 @@ export interface Score {
   /** Strength of a new hit, 0 for none, and how hard the body scrapes along something. */
   hit: number;
   scrape: number;
+  /** Meters to a bolt whose thunder arrives now, 0 for none, and how fast the wipers run, from -1 to 1. */
+  thunder: number;
+  wipers: number;
   others: OtherMoment[];
 }
 
@@ -122,6 +126,8 @@ export class Orchestra {
   private readonly road: RoadVoice;
   private readonly place: PlaceVoice;
   private readonly hits: HitVoice;
+  private readonly thunder: ThunderVoice;
+  private readonly wipers: WiperVoice;
   private readonly others = new Map<number, OtherVoice>();
   private readonly work = scratch();
 
@@ -133,6 +139,8 @@ export class Orchestra {
     this.road = new RoadVoice(sampleRate);
     this.place = new PlaceVoice(sampleRate);
     this.hits = new HitVoice(sampleRate);
+    this.thunder = new ThunderVoice(sampleRate);
+    this.wipers = new WiperVoice(sampleRate);
   }
 
   /** The player sits in another car now. */
@@ -140,12 +148,14 @@ export class Orchestra {
     this.engine = new EngineVoice(voice, this.sampleRate);
   }
 
-  set({ seconds, engine, road, place, hit, scrape, others }: Score): void {
+  set({ seconds, engine, road, place, hit, scrape, thunder, wipers, others }: Score): void {
     this.engine.set(engine, seconds);
     this.road.set(road, seconds);
     this.place.set(place, Math.max(seconds, 0.3));
     if (hit > 0) this.hits.hit(hit);
     this.hits.slide(scrape, seconds);
+    if (thunder > 0) this.thunder.strike(thunder);
+    this.wipers.set(wipers, seconds);
     const here = new Set(others.map(({ id }) => id));
     for (const [id, voice] of this.others) if (!here.has(id) && voice.wanted) voice.fade(0.15);
     for (const other of others) {
@@ -165,6 +175,8 @@ export class Orchestra {
       this.road.render(roadL!, roadR!, windL!, windR!, from, to);
       this.place.render(placeL!, placeR!, from, to);
       this.hits.render(hitL!, hitR!, from, to);
+      this.thunder.render(hitL!, hitR!, from, to);
+      this.wipers.render(hitL!, hitR!, from, to);
       for (const [id, voice] of this.others) {
         if (voice.silent) this.others.delete(id);
         else voice.render(this.work, [otherL!, otherR!], [restL!, restR!], from, to);

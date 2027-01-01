@@ -1,5 +1,5 @@
 import type { Node, Texture } from 'three/webgpu';
-import { clamp, float, floor, fract, fwidth, max, mix, sin, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
+import { clamp, float, floor, Fn, fract, fwidth, If, max, mix, sin, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
 import { groundPosition, turnedGroundPosition } from './surface';
 
 type Float = Node<'float'>;
@@ -49,15 +49,24 @@ export interface Soaked {
  * compared to its surroundings, 0 to 1. `porous` is how much water darkens the material: 1 for stone, 0 for paint.
  */
 export function soak(color: Vec3Node, rough: Float, { low = float(0) as unknown as Float, porous = 1, film = 0.2 }: { low?: Float; porous?: number | Float; film?: number } = {}): Soaked {
-  // Even a storm leaves the higher half of a road above the water.
-  const water = smoothstep(0, 0.13, puddles.mul(0.62).sub(low.oneMinus())).mul(smoothstep(0.02, 0.1, puddles)).toVar() as unknown as Float;
+  // Dry roads skip all of this.
+  const found = Fn(() => {
+    const out = vec3(0).toVar();
+    If(max(wetness, puddles).greaterThan(0.002), () => {
+      // Even a storm leaves the higher half of a road above the water.
+      const deep = smoothstep(0, 0.13, puddles.mul(0.62).sub(low.oneMinus())).mul(smoothstep(0.02, 0.1, puddles)).toVar();
+      out.assign(vec3(deep, rings(groundPosition as unknown as Vec2).mul(deep)));
+    });
+    return out;
+  })().toVar();
+  const water = found.x as unknown as Float;
   const damp = max(wetness, water).toVar() as unknown as Float;
   const dark = mix(float(1), float(0.5), damp.mul(porous as never));
   return {
     color: color.mul(dark).mul(mix(1, 0.72, water)) as unknown as Vec3Node,
     rough: mix(mix(rough, rough.mul(0.3).add(film * 0.55), damp.mul(0.9)), rainfall.mul(0.05).add(0.028), water) as unknown as Float,
     relief: mix(mix(float(1), float(0.5), damp), float(0.02), water) as unknown as Float,
-    ripple: rings(groundPosition as unknown as Vec2).mul(water) as unknown as Vec2,
+    ripple: found.yz as unknown as Vec2,
     water,
   };
 }

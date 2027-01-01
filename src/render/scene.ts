@@ -3,6 +3,7 @@ import { pass, pmremTexture, uniform, vec4 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { smoothstep } from '../core/math';
 import type { CarSpec } from '../sim/car-spec';
+import type { Chassis } from '../sim/chassis';
 import type { VehicleState } from '../sim/vehicle-state';
 import { IslandView } from '../world/island/island-view';
 import { LAMP_LIGHT, passingLight } from '../world/island/lamps';
@@ -18,7 +19,9 @@ import type { CarKit } from './car-model';
 import { offerOf, type Offer } from '../garage/catalog';
 import type { Look } from '../garage/paint';
 import { outsideLight } from './materials/through-glass';
+import { Puffs } from './puffs';
 import { RainView } from './rain-view';
+import { WheelEffects, type Passerby } from './wheel-effects';
 import { puddles, rainfall, rainTime, wetness } from './materials/wet';
 import type { ShowCamera } from './show-camera';
 import { fitFov, type ChaseCamera } from './chase-camera';
@@ -41,6 +44,8 @@ const GLARE_SPREAD = 0.62;
 const GLARE_FROM = 1.45;
 /** Nothing spills more than something this many times as bright as that would. */
 const MOST_GLARE = 2.1;
+/** Light weaker than this throws no shadows that anyone would see. */
+const FAINT = 0.004;
 /** Headlights of other cars light the road up to this far from the player, in meters. */
 const BEAMS_REACH = 130;
 
@@ -64,6 +69,11 @@ export class GameScene {
   others: readonly Stranger[] = [];
   private readonly fleet: FleetView;
   private readonly rain: RainView;
+  private readonly puffs: Puffs;
+  private readonly effects: WheelEffects;
+  /** Share of the sun that mountains, clouds and trees leave at the car. */
+  private sunny = 1;
+  private readonly cabinSpray = { amount: 0 };
   private readonly cabinInside = new Matrix4();
   private readonly mountains: MountainShade;
   private readonly glareFrom = uniform(3);
@@ -104,6 +114,9 @@ export class GameScene {
     this.world.add(this.island.group);
     this.fleet = new FleetView(assets.fleet, assets.undercarOcclusion, this.night);
     this.rain = new RainView(land, this.night);
+    this.puffs = new Puffs(this.night, assets.clouds);
+    this.effects = new WheelEffects(this.puffs.add);
+    this.world.add(this.puffs.mesh);
     this.scene.add(this.rain.group, this.fleet.group, this.world, this.island.sea.mesh, this.car.root, this.car.shade, this.sky.dome, this.sky.sun, this.sky.sun.target);
     // The same texture all day long. Only what is drawn in it changes.
     this.scene.environmentNode = pmremTexture(this.sky.environment);
@@ -169,7 +182,9 @@ export class GameScene {
     night.on.value = light.lamps;
     sunThrough.toward.value.copy(sky.sun.position).normalize();
     sunThrough.light.value.copy(sky.sun.color).multiplyScalar(sky.sun.intensity);
-    this.cockpit.setLamps(light.lamps);
+    this.cockpit.setLamps(light.lamps, hour);
+    // A hidden sun throws no shadows, so there are none to draw.
+    for (const { shadow } of sky.shadows.lights) if (shadow) shadow.autoUpdate = sky.sun.intensity > FAINT;
     const flash = flashOf(weather.bolt);
     exposure.value = light.exposure * (1 - 0.25 * flash);
     this.glareFrom.value = GLARE_FROM / light.exposure;
@@ -178,6 +193,11 @@ export class GameScene {
     this.island.setWind(weather.now.wind);
     [wetness.value, puddles.value, rainfall.value] = [weather.wet, weather.puddles, weather.now.rain];
     if (atOnce) this.settleLight();
+  }
+
+  /** How fast the wipers run, from -1 on the way back to 1 on the way out. */
+  get wipers(): number {
+    return this.cockpit.wiping.pace;
   }
 
   /** How dark it is, 0 to 1, and how strongly the sun shines on the ground. */
@@ -213,11 +233,23 @@ export class GameScene {
   /** Moves everything in the cockpit that has a life of its own on by `dt` seconds. */
   advance(dt: number, state: VehicleState): void {
     this.cockpit.advance(dt, state);
-    this.cockpit.setRain(dt, this.weather.now.rain, this.weather.wet, state.speed);
+    const { rain, wind } = this.weather.now;
+    this.cockpit.setRain(dt, Math.min(rain + this.cabinSpray.amount * 0.8, 1), this.weather.wet, state.speed);
+    this.puffs.advance(dt, wind);
     this.sky.advance(dt, this.light, this.weather);
     this.mountains.update(dt, this.light.from);
     rainTime.value = (rainTime.value + dt) % 3600;
     this.passed += dt;
+  }
+
+  /** Lets wheels throw up smoke, dust and spray. `cars` are those with real physics, the player's first. */
+  stir(dt: number, cars: readonly Chassis[], traffic: readonly Passerby[]): void {
+    const { wet } = this.weather;
+    const [me] = cars as [Chassis];
+    this.effects.update(dt, cars, traffic, wet, me.body.position);
+    const { back } = me.body;
+    const around = [...cars.slice(1).map(({ body }) => body), ...traffic];
+    this.cabinSpray.amount = this.effects.spray(me.body.position, Math.atan2(back.x, back.z), around, wet);
   }
 
   /** Makes the land around the car at once, for when it was put somewhere. */
@@ -237,6 +269,8 @@ export class GameScene {
       this.night.update(this.island.lamps.around(x, z, LAMPS, LAMPS_REACH), origin, this.car.root, x, z);
     }
 
+    this.sunny = this.sunAt(state.position);
+    this.lightPuffs();
     const inside = view instanceof DriverCamera;
     this.cockpit.root.visible = inside;
     this.car.setInside(inside);
@@ -288,11 +322,23 @@ export class GameScene {
     return out.sort((a, b) => a.away - b.away);
   }
 
+  private sunAt({ x, y, z }: VehicleState['position']): number {
+    return this.mountains.at(x, z) * this.sky.sunThroughClouds(x, z, y) * this.island.forest.lightAt({ x, y: y + 1, z }, this.light.from);
+  }
+
+  private lightPuffs(): void {
+    const { puffs, light, sky, origin } = this;
+    puffs.sky.value.setRGB(...OUTSIDE.tint).multiplyScalar((light.sky + 2 * flashOf(this.weather.bolt)) / Math.PI);
+    puffs.sun.value.copy(sky.sun.color).multiplyScalar((sky.sun.intensity * this.sunny) / Math.PI);
+    puffs.toSun.value.copy(sky.sun.position).normalize();
+    puffs.flush(origin.x, origin.z);
+  }
+
   /** Finds the one light that shines straight into the cabin: the sun or the moon, or the street lamp being passed if that is stronger. */
   private lightCabin({ position }: VehicleState): void {
     const { light, sky } = this;
     const { sun } = sky;
-    const past = this.mountains.at(position.x, position.z) * sky.sunThroughClouds(position.x, position.z, position.y) * this.island.forest.lightAt({ ...position, y: position.y + 1 }, light.from);
+    const past = this.sunny;
     this.toSun.copy(sun.position).normalize();
     this.sunlight.copy(sun.color).multiplyScalar(sun.intensity * past);
     let isLamp = false;

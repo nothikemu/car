@@ -110,6 +110,8 @@ export class TownView {
     // From afar the beam is a faint brush over the sky, not a line.
     air.colorNode = vec3(1, 0.86, 0.62).mul(0.016).mul(float(500).div(max(positionWorld.sub(cameraPosition).length(), 500)));
     air.opacityNode = smoothstep(0, 1, uv().y).pow(2.2);
+    // It only adds light. Haze on top of it would be added too.
+    air.fog = false;
     const beams = new Group();
     for (const side of [0, Math.PI]) {
       const cone = new Mesh(new ConeGeometry(16, 420, 20, 1, true).translate(0, -210, 0).rotateX(-Math.PI / 2 - 0.012), air);

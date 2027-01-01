@@ -536,6 +536,7 @@ async function start(): Promise<void> {
     lit = clock();
     scene.setMoment(lit, weather);
     scene.advance(passed, drive.state);
+    if (!rewinding) scene.stir(passed, [...drive.cars.map(({ vehicle }) => vehicle.chassis), ...drive.traffic.wrecks.map(({ chassis }) => chassis)], drive.traffic.cars);
     if (!benchmark.running && !(startSign.visible || resultSign.visible)) festival.update(passed);
     const watching = !parked && !reading() && !benchmark.running;
     if (watching && !(festival.race && !festival.racing)) {
@@ -559,6 +560,8 @@ async function start(): Promise<void> {
       rain: weather.now.rain,
       wet: weather.wet,
       wind: weather.now.wind,
+      bolt: weather.bolt,
+      wipers: scene.wipers,
       others: cast.collect(drive),
       present: yard.visible && revving < Infinity ? 1 : reading() ? 0 : rewinding ? 0.4 : 1,
     });

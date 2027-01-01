@@ -32,6 +32,14 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
   let inside = true;
   let raceView: RaceView | null = null;
   const look = { left: false, right: false };
+  /** One frame of everything but the picture. */
+  const tick = (inputs: DriverInputs) => {
+    drive.advance(1 / 60, inputs);
+    view.update(1 / 60, drive.state);
+    driver.update(1 / 60, drive.state, look);
+    scene.advance(1 / 60, drive.state);
+    scene.stir(1 / 60, drive.cars.map(({ vehicle }) => vehicle.chassis), drive.traffic.cars);
+  };
   const weather = new Weather();
   let controls = new DriverControls(coupe);
   return {
@@ -96,10 +104,7 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
       raceView = new RaceView(drive.land, scene.night, route, line, startAt, distance);
       scene.addToWorld(raceView.group);
       while (race.time < seconds) {
-        drive.advance(1 / 60, idle);
-        view.update(1 / 60, drive.state);
-        driver.update(1 / 60, drive.state, look);
-        scene.advance(1 / 60, drive.state);
+        tick(idle);
       }
       const [me] = race.runners;
       raceView.update(me!.s, me!.progress, drive.state.speed);
@@ -115,10 +120,7 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
       const hit = drive.land.nearestRoad(drive.state.position.x, drive.state.position.z);
       drive.autopilot = auto && hit ? { road: hit.road, lateral: hit.lateral, speed: drive.state.speed } : null;
       for (let t = 0; t < seconds; t += 1 / 60) {
-        drive.advance(1 / 60, createDriverInputs());
-        view.update(1 / 60, drive.state);
-        driver.update(1 / 60, drive.state, look);
-        scene.advance(1 / 60, drive.state);
+        tick(createDriverInputs());
       }
       dress.collect(0, others);
       scene.others = others;
@@ -148,10 +150,7 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
       drive.autopilot = inputs === 'auto' && hit ? { road: hit.road, lateral: hit.lateral, speed: drive.state.speed } : null;
       const player = { ...createDriverInputs(), ...(inputs === 'auto' ? {} : inputs) };
       for (let t = 0; t < seconds; t += 1 / 60) {
-        drive.advance(1 / 60, player);
-        view.update(1 / 60, drive.state);
-        driver.update(1 / 60, drive.state, look);
-        scene.advance(1 / 60, drive.state);
+        tick(player);
       }
     },
     /** The same with keys or a stick, as a player would drive. */
@@ -159,10 +158,7 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
       drive.autopilot = null;
       const held = { ...createWishes(), ...wishes };
       for (let t = 0; t < seconds - 1e-6; t += 1 / 60) {
-        drive.advance(1 / 60, controls.update(1 / 60, held, drive.state));
-        view.update(1 / 60, drive.state);
-        driver.update(1 / 60, drive.state, look);
-        scene.advance(1 / 60, drive.state);
+        tick(controls.update(1 / 60, held, drive.state));
       }
     },
     /**

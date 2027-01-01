@@ -39,6 +39,8 @@ export class Screens {
   readonly main: Texture;
   readonly round: Texture;
   /** Where the engine's revs end, in rpm. */
+  /** Time of day on the clock. */
+  hour = 12;
   redline = 7500;
   private readonly mainPen: Pen;
   private readonly roundPen: Pen;
@@ -81,8 +83,8 @@ export class Screens {
   /** `awake` is how long the dash has been on, in seconds. For the first moments the screens greet the driver. */
   update(dt: number, state: VehicleState, awake: number): void {
     if (awake < BOOT) {
-      drawBoot(this.mainPen, awake, () => this.drawMain(state));
-      drawBoot(this.roundPen, awake, () => drawRound(this.roundPen, state, gearName(state), this.redline));
+      drawBoot(this.mainPen, awake, this.hour, () => this.drawMain(state));
+      drawBoot(this.roundPen, awake, this.hour, () => drawRound(this.roundPen, state, gearName(state), this.redline));
       this.main.needsUpdate = this.round.needsUpdate = true;
       return;
     }
@@ -166,8 +168,8 @@ export class Screens {
     const left = split + 34;
     text(pen, Math.abs(state.speed / MPH).toFixed(0), left - 4, 130, 132, IVORY, 'left', 600);
     text(pen, 'mph', left + 252, 130, 30, DIM, 'left');
-    const now = new Date();
-    text(pen, `${((now.getHours() + 11) % 12) + 1}:${String(now.getMinutes()).padStart(2, '0')}`, width - 34, 62, 38, IVORY, 'right', 600);
+    const minutes = Math.floor((this.hour % 24) * 60);
+    text(pen, `${((Math.floor(minutes / 60) + 11) % 12) + 1}:${String(minutes % 60).padStart(2, '0')}`, width - 34, 62, 38, IVORY, 'right', 600);
     text(pen, '64°F', width - 34, 96, 24, DIM, 'right');
 
     pen.fillStyle = PANEL;
@@ -195,7 +197,7 @@ export class Screens {
     pen.fillStyle = '#2a2925';
     pen.fillRect(left + 186, 316, width - left - 244, 5);
     pen.fillStyle = IVORY;
-    pen.fillRect(left + 186, 316, (width - left - 244) * ((now.getTime() / 1000 / 214) % 1), 5);
+    pen.fillRect(left + 186, 316, (width - left - 244) * ((performance.now() / 1000 / 214) % 1), 5);
   }
 
   /** Land against sea, darker where it is wooded, in coarse squares. */
@@ -243,7 +245,7 @@ const BOOT = 1.8;
 const REVEAL = 1.35;
 
 /** The maker's sign draws itself, says hello on the big screen, and gives way to `reveal`. */
-function drawBoot(pen: Pen, awake: number, reveal: () => void): void {
+function drawBoot(pen: Pen, awake: number, hour: number, reveal: () => void): void {
   const { width, height } = pen.canvas;
   pen.setTransform(1, 0, 0, 1, 0, 0);
   if (awake > REVEAL) {
@@ -270,7 +272,7 @@ function drawBoot(pen: Pen, awake: number, reveal: () => void): void {
   pen.fillRect(-bar / 2, -5, bar, 10);
   if (wide) {
     pen.globalAlpha *= smoothstep(0.6, 0.85, awake);
-    write(pen, greeting(new Date().getHours()), 0, 142, 44, IVORY, 0.5, 600);
+    write(pen, greeting(Math.floor(hour)), 0, 142, 44, IVORY, 0.5, 600);
   }
   pen.globalAlpha = 1;
 }

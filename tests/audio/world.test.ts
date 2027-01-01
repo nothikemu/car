@@ -6,7 +6,10 @@ import { Neighbors, type Ear, type Source } from '../../src/audio/neighbors';
 import { LAYOUT, Orchestra, type OtherMoment, type Score } from '../../src/audio/orchestra';
 import { nowhere, PlaceVoice, type PlaceMoment } from '../../src/audio/place-voice';
 import { HitVoice, RoadVoice, standing, type RoadMoment } from '../../src/audio/road-voice';
+import { Listener } from '../../src/audio/sound';
+import { ThunderVoice, WiperVoice } from '../../src/audio/storm-voice';
 import { Surroundings } from '../../src/audio/surroundings';
+import { createVehicleState } from '../../src/sim/vehicle-state';
 import type { Land } from '../../src/world/island/land';
 import { loadLand } from '../race/island';
 import { loudness, RATE, strength } from './bench';
@@ -67,6 +70,62 @@ describe('a crash', () => {
     };
     expect(loudness(crash(1).subarray(0, 9600))).toBeGreaterThan(loudness(crash(0.2).subarray(0, 9600)) * 3);
     expect(loudness(crash(1).subarray(3 * RATE))).toBeLessThan(1e-3);
+  });
+});
+
+describe('a storm', () => {
+  const thunder = (away: number, seconds = 12) => {
+    const voice = new ThunderVoice(RATE);
+    const [l, r] = [channel(seconds), channel(seconds)];
+    voice.strike(away);
+    blocks(l.length, (from, to) => voice.render(l, r, from, to));
+    return l;
+  };
+
+  test('cracks when it is near and grumbles when it is far', () => {
+    const [near, far] = [thunder(400), thunder(6000)];
+    const start = (signal: Float32Array) => signal.subarray(0, RATE);
+    expect(loudness(start(near))).toBeGreaterThan(loudness(start(far)) * 3);
+    expect(band(start(near), 1000, 3000) / band(start(near), 40, 150)).toBeGreaterThan((band(start(far), 1000, 3000) / band(start(far), 40, 150)) * 5);
+    expect(loudness(near)).toBeLessThan(1);
+  });
+
+  test('rolls on for seconds and then is over', () => {
+    const signal = thunder(3000, 30);
+    expect(loudness(signal.subarray(2 * RATE, 4 * RATE))).toBeGreaterThan(0.01);
+    expect(loudness(signal.subarray(28 * RATE))).toBeLessThan(1e-4);
+    for (let second = 0; second < 8; second++) expect(loudness(thunder(400).subarray(second * RATE, (second + 1) * RATE))).toBeLessThan(0.7);
+  });
+
+  test('has wipers that swish back and forth, and rest in silence', () => {
+    const voice = new WiperVoice(RATE);
+    const [l, r] = [channel(2), channel(2)];
+    blocks(l.length, (from, to) => {
+      const t = from / RATE;
+      voice.set(t < 1.3 ? Math.sin((2 * Math.PI * t) / 1.3) : 0, 128 / RATE);
+      voice.render(l, r, from, to);
+    });
+    expect(loudness(l.subarray(0.25 * RATE, 0.4 * RATE))).toBeGreaterThan(0.003);
+    expect(loudness(l.subarray(1.8 * RATE))).toBeLessThan(1e-4);
+  });
+
+  test('is heard after it is seen', async () => {
+    const land = await loadLand();
+    const listener = new Listener(land);
+    const state = createVehicleState();
+    const bolt = { age: 0, bearing: 0, away: 1029, seed: 5 };
+    let heard = NaN;
+    for (let t = 0; t < 6; t += 0.02) {
+      const { thunder: meters } = listener.hear(0.02, { state, spec: coupe, under: ['asphalt'], inside: true, night: 0, rain: 1, wet: 1, wind: 9, bolt, others: [], present: 1 });
+      if (meters > 0) {
+        expect(Number.isNaN(heard)).toBe(true);
+        expect(meters).toBe(1029);
+        heard = t;
+      }
+      bolt.age += 0.02;
+    }
+    expect(heard).toBeGreaterThan(2.9);
+    expect(heard).toBeLessThan(3.1);
   });
 });
 
@@ -143,7 +202,7 @@ describe('other cars', () => {
 });
 
 describe('Orchestra', () => {
-  const score = (others: OtherMoment[], over: Partial<Score> = {}): Score => ({ seconds: 0.02, engine: { ...silence(), rpm: 4000, load: 0.7, running: true, strain: 0.7 }, road: { ...standing(), speed: 30, wind: 30 }, place: { ...nowhere(), sea: 0.5 }, hit: 0, scrape: 0, others, ...over });
+  const score = (others: OtherMoment[], over: Partial<Score> = {}): Score => ({ seconds: 0.02, engine: { ...silence(), rpm: 4000, load: 0.7, running: true, strain: 0.7 }, road: { ...standing(), speed: 30, wind: 30 }, place: { ...nowhere(), sea: 0.5 }, hit: 0, scrape: 0, thunder: 0, wipers: 0, others, ...over });
   const other = (id: number): OtherMoment => ({ id, voice: everydayVoice('hatch'), engine: { ...silence(), rpm: 2500, load: 0.4, running: true, strain: 0.3 }, left: 0.3, right: 0.3, dull: 0.1, roll: 20, horn: false });
 
   test('plays every part, and lets other cars fade when they are gone', () => {

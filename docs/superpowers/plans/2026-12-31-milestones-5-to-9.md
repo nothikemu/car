@@ -44,10 +44,10 @@ The owner asked on 2026-12-31 to finish all of them without stopping in between.
 
 **Done when:** the same road looks and drives differently each hour.
 
-- [ ] A sun that moves, and light, fog and stars that follow
-- [ ] Clouds, rain, wet roads, puddles, spray, drops and wipers on the windshield, thunder
-- [ ] Grip that follows the weather, wind in trees and grass
-- [ ] Report, page
+- [x] A sun that moves, and light, fog and stars that follow
+- [x] Clouds, rain, wet roads, puddles, spray, drops and wipers on the windshield, thunder
+- [x] Grip that follows the weather, wind in trees and grass
+- [x] Report, page
 
 ## 8 Spectacle
 
@@ -70,5 +70,6 @@ The owner asked on 2026-12-31 to finish all of them without stopping in between.
 
 ## Where this stands
 
-Milestones 5 and 6 are finished, reports in [05-sound.md](../../milestones/05-sound.md) and
-[06-garage.md](../../milestones/06-garage.md). Milestone 7 comes next.
+Milestones 5, 6 and 7 are finished, reports in [05-sound.md](../../milestones/05-sound.md),
+[06-garage.md](../../milestones/06-garage.md) and [07-weather.md](../../milestones/07-weather.md). Milestone 8 comes next.
+Smoke, dust and spray already came with the weather (`src/render/wheel-effects.ts`, `src/render/puffs.ts`).

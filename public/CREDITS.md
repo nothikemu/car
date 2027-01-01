@@ -11,6 +11,7 @@
 | Dials, symbols, labels and screens | Original, drawn by the game in `src/render/cockpit` | Part of this project |
 | `textures/undercar_ao.png` | Original, baked by `models/coupe.py` | Part of this project |
 | `textures/asphalt_*`, `textures/noise.webp`, `textures/water.webp` | Original, computed by `models/textures.py` | Part of this project |
+| `textures/clouds.webp` | Original, computed by `models/cloud_texture.py` | Part of this project |
 | `textures/land_*` | Original, computed by `models/land_textures.py` | Part of this project |
 | The island: land, roads, town plan and fields | Original, computed by `models/island` | Part of this project |
 | Buildings, lamps, rails, grass and sea | Original, built by the game in `src/world/island` | Part of this project |

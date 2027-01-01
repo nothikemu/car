@@ -1,5 +1,5 @@
 import { CanvasTexture, Color, FrontSide, MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, SRGBColorSpace, Vector4, type Material, type Node, type Texture } from 'three/webgpu';
-import { abs, attribute, cameraPosition, clamp, dFdx, dFdy, dot, float, floor, fract, fwidth, max, mix, modelWorldMatrixInverse, normalGeometry, normalView, normalWorldGeometry, positionGeometry, positionView, positionViewDirection, positionWorld, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, attribute, cameraPosition, clamp, dFdx, dFdy, dot, float, floor, Fn, fract, fwidth, If, max, mix, modelWorldMatrixInverse, normalGeometry, normalView, normalWorldGeometry, positionGeometry, positionView, positionViewDirection, positionWorld, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { COLORS, FINISHES, RIMS, type Look } from '../../garage/paint';
 import type { NightLights } from '../night';
 import { throughGlass } from './through-glass';
@@ -173,6 +173,14 @@ function createPaint(): { material: MeshPhysicalNodeMaterial; set(look: Look): v
 
 /** The smooth surface of lacquer or glass, with drops of rain standing on it. */
 function rained(size = 0.012): Vec3Node {
+  return Fn(() => {
+    const out = normalView.toVar();
+    If(wetness.greaterThan(0.01), () => void out.assign(rainedOn(size)));
+    return out;
+  })() as unknown as Vec3Node;
+}
+
+function rainedOn(size: number): Vec3Node {
   const { slope } = beads(flat(), size);
   // Which way across and up lie on the picture follows from how the pattern runs over it.
   const at = flat();
@@ -182,7 +190,7 @@ function rained(size = 0.012): Vec3Node {
   const flip = turn.sign().div(max(turn.abs(), 1e-9));
   const across = dx.mul(uy.y).sub(dy.mul(ux.y)).mul(flip);
   const along = dy.mul(ux.x).sub(dx.mul(uy.x)).mul(flip);
-  const tipped = normalView.add(across.normalize().mul(slope.x).add(along.normalize().mul(slope.y)).mul(wetness.greaterThan(0.01).select(float(0.85), float(0))));
+  const tipped = normalView.add(across.normalize().mul(slope.x).add(along.normalize().mul(slope.y)).mul(0.85));
   return tipped.normalize() as unknown as Vec3Node;
 }
 

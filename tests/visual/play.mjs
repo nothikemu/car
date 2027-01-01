@@ -107,17 +107,20 @@ async function cockpit(page, url) {
 
   await page.locator('#menu-button').click();
   await page.getByText('Night', { exact: true }).click();
+  await page.getByText('Rain', { exact: true }).click();
+  await page.getByText('Time passes', { exact: true }).click();
   await page.getByText('Lever', { exact: true }).click();
   await page.getByText('None', { exact: true }).click();
   await page.locator('#seat-height').fill('0.03');
   assert.match(await page.locator('#menu').innerText(), /E shifts up, Q down/);
   assert.match(await page.locator('#menu').innerText(), /Easy on the gas/);
-  const wanted = { night: true, inside: true, gearbox: 'manual', help: 'none', level: 'medium', line: true, traffic: true, detail: 'auto', seat: { height: 0.03, reach: 0, fov: 0 }, readout: false, volume: { all: 0.8, engine: 0.9, around: 0.9 } };
+  const wanted = { hour: 22.5, passing: true, sky: 'rain', changing: false, inside: true, gearbox: 'manual', help: 'none', level: 'medium', line: true, traffic: true, detail: 'auto', seat: { height: 0.03, reach: 0, fov: 0 }, readout: false, volume: { all: 0.8, engine: 0.9, around: 0.9 } };
   assert.deepEqual(await settings(page), wanted);
+  assert.deepEqual(await page.evaluate(() => [drivingSim.weather.sky, drivingSim.weather.wet]), ['rain', 1]);
   assert.deepEqual(await page.evaluate(() => ({ ...drivingSim.drive.vehicle.aids })), { antiLock: false, traction: false, stability: false });
   await page.locator('#menu-close').click();
   await page.locator('#menu').waitFor({ state: 'hidden' });
-  step('the menu button opens the menu: night, gear lever, help and seat');
+  step('the menu button opens the menu: night, rain, gear lever, help and seat');
 
   // From outside, where a frame takes far less time here.
   await page.keyboard.press('KeyC');
@@ -129,11 +132,14 @@ async function cockpit(page, url) {
   step('2 and Q shift by hand');
 
   await page.keyboard.press('KeyT');
-  assert.equal((await settings(page)).night, false);
-  step('T brings back the day');
+  assert.ok(Math.abs((await settings(page)).hour - 8.1) < 0.2);
+  step('T brings the next morning');
 
   await open(page, url);
-  assert.deepEqual(await settings(page), { ...wanted, night: false, inside: false });
+  // The clock runs on, so it is a little later than that by now.
+  const { hour, ...others } = await settings(page);
+  assert.ok(hour >= 8.1 && hour < 9, `it is ${hour}`);
+  assert.deepEqual(others, (({ hour: _, ...rest }) => ({ ...rest, inside: false }))(wanted));
   step('settings are still there after the page was closed');
 }
 
