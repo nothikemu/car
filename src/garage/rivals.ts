@@ -46,6 +46,8 @@ function builds(gravel: boolean): Rival[] {
   return out;
 }
 
+/** Nobody takes a car to a rally whose road tires cope worse with loose ground than this, unless the player does. */
+const DELICATE = -0.2;
 /** Cars this far apart, in points of the rating, still make a race. */
 const CLOSE = 0.55;
 
@@ -58,7 +60,9 @@ export function rivalsFor(mine: CarSpec, gravel = false): Rival[] {
   const rating = rate(mine);
   const wanted = gravel ? rating.dirt : rating.force;
   const best = new Map<CarId, Rival>();
+  const at = (id: CarId) => CATALOG.find((offer) => offer.id === id)!.spec.tires.loose;
   for (const rival of builds(gravel)) {
+    if (gravel && at(rival.id) < DELICATE && rival.id !== mine.id) continue;
     const known = best.get(rival.id);
     if (!known || Math.abs(rival.force - wanted) < Math.abs(known.force - wanted)) best.set(rival.id, rival);
   }

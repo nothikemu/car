@@ -8,6 +8,8 @@ import type { Runner } from './runner';
 /** Air that two cars need between them to be side by side, and one behind the other, in meters. */
 const ABREAST = 0.45;
 const NOSE_TO_TAIL = 0.21;
+/** Narrower than this on top of both cars' width, nobody goes through a gap, in meters. */
+const SQUEEZE = 0.3;
 /** Room kept to a car beside, and how far ahead its drift is thought of, in seconds. */
 const BERTH = 0.55;
 const DRIFT = 0.4;
@@ -186,6 +188,8 @@ export class Racer implements Pilot {
         const room = onRight ? Math.min(other.lateral, soon) - berth : Math.max(other.lateral, soon) + berth;
         if (onRight) to = Math.min(to, room);
         else from = Math.max(from, room);
+        // The nose is at their tail, and the gap is hardly wider than the car: wait until there is more of it.
+        if (gap > long * 0.8 && between < wide + SQUEEZE) hold = Math.min(hold, theirs);
         // No room left. Whoever is behind gives in.
         if (gap > 0.3 && (onRight ? room < left - 0.15 : room > right + 0.15)) hold = Math.min(hold, theirs - 2);
         continue;

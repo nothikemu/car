@@ -1,6 +1,7 @@
 import { CanvasTexture, FrontSide, MeshPhysicalNodeMaterial, SRGBColorSpace, Vector4, type Node } from 'three/webgpu';
-import { abs, attribute, clamp, float, floor, max, mix, mod, normalWorldGeometry, normalize, positionGeometry, positionWorld, cameraPosition, select, smoothstep, step, texture, transformNormalToView, uniformArray, varying, vec2, vec3 } from 'three/tsl';
+import { Fn, If, abs, attribute, clamp, float, floor, max, mix, mod, normalWorldGeometry, normalize, positionGeometry, positionWorld, cameraPosition, select, smoothstep, step, texture, transformNormalToView, uniformArray, varying, vec2, vec3 } from 'three/tsl';
 import type { NightLights } from '../night';
+import { throughGlass } from './through-glass';
 
 type Vec4 = readonly [number, number, number, number];
 interface Look {
@@ -51,6 +52,10 @@ export function createFleetMaterial(kinds: readonly string[], night: NightLights
   // Where the number sits on this car: z and y on the door, z on the roof, and where the roof begins.
   const spots = varying(attribute<'vec4'>('spots', 'vec4'));
   const own = varying(positionGeometry);
+  const room = varying(attribute<'vec4'>('room', 'vec4'));
+  // The camera in the car's frame: the rows of its matrix hold a turn and a place, which are easy to undo.
+  const away = cameraPosition.sub(vec3(row0.w, row1.w, row2.w));
+  const eye = varying(vec3(vec3(row0.x, row1.x, row2.x).dot(away), vec3(row0.y, row1.y, row2.y).dot(away), vec3(row0.z, row1.z, row2.z).dot(away)));
   const face = varying(attribute<'vec3'>('normal', 'vec3'));
 
   const material = new MeshPhysicalNodeMaterial();
@@ -104,7 +109,13 @@ export function createFleetMaterial(kinds: readonly string[], night: NightLights
   const blink = is('indicator').select(select(own.x.greaterThan(0), right, left).mul(BLINKER), 0);
   const glow = vec3(0.94, 0.97, 1).mul(front).add(vec3(1, 0.014, 0.008).mul(back)).add(vec3(1, 0.33, 0.02).mul(blink));
   const matte = night.shine(base.mul(metal.mul(0.8).oneMinus()).mul(sky) as unknown as Node<'vec3'>, { toCar: surface.z.add(0.05) as unknown as Node<'float'>, normal: normal as unknown as Node<'vec3'> });
-  material.emissiveNode = glow.add(matte).add(night.glints(normalWorldGeometry as Node<'vec3'>).mul(surface.y).mul(sky));
+  // Only glass has to look inside.
+  const inside = Fn(() => {
+    const seen = vec3(0).toVar();
+    If(is('glass'), () => void seen.assign(throughGlass(own as unknown as Node<'vec3'>, own.sub(eye) as unknown as Node<'vec3'>, room as unknown as Node<'vec4'>)));
+    return seen;
+  })() as unknown as Node<'vec3'>;
+  material.emissiveNode = glow.add(matte).add(inside).add(night.glints(normalWorldGeometry as Node<'vec3'>).mul(surface.y).mul(sky));
   return material;
 }
 

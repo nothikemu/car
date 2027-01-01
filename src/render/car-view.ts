@@ -44,8 +44,9 @@ export class CarView {
   }
 
   /** Shows a car. `own` is the one that the cabin was built into, whose doors and mirrors fit it from the inside too. */
-  show(model: CarModel, { spec }: Offer, own: boolean): void {
+  show(model: CarModel, { spec, room }: Offer, own: boolean): void {
     const { outside, materials } = this;
+    materials.setRoom(room);
     outside.clear();
     this.hidden = [];
     const nodes = new Map<string, Group>();

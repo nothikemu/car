@@ -10,6 +10,7 @@ import { headingOf, quatFromHeading } from './core/math';
 import { DriverControls, createWishes, type Wishes } from './input/driver-controls';
 import { coupe } from '../cars/coupe';
 import { offerOf, type CarId } from './garage/catalog';
+import { rivalsFor } from './garage/rivals';
 import type { Look } from './garage/paint';
 import { loadCar } from './render/car-model';
 import { RACES } from './race/events';
@@ -68,8 +69,10 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
     },
     /** Runs a race with someone at every wheel, the player's included, up to a moment after the start. */
     race(id: string, seconds: number) {
-      const race = new Race(drive, RACES.find((r) => r.id === id)!, [coupe], 'medium', true);
-      scene.others = drive.cars.slice(1).map((car, i) => dress(car, i));
+      const spec = RACES.find((r) => r.id === id)!;
+      const field = rivalsFor(drive.vehicle.car, spec.gravel);
+      const race = new Race(drive, spec, field.map((rival) => rival.spec), 'medium', true);
+      scene.others = drive.cars.slice(1).map((car, i) => dress(car, i, field[i % field.length]!.id));
       drive.autopilot = null;
       view.snap(drive.state);
       const idle = createDriverInputs();

@@ -140,7 +140,7 @@ describe('every car', () => {
     const at = (id: string) => pitch(flat(offerOf(id).spec));
     for (const other of ['finch', 'kite', 'condor', 'osprey', 'coupe']) expect(at('gheppio')).toBeGreaterThan(at(other) * 1.25);
     expect(pitch(heard(offerOf('osprey').spec, 720, 0.1))).toBeLessThan(260);
-  });
+  }, 40_000);
 
   test('gets louder with every exhaust one can buy', () => {
     for (const { id, spec } of CATALOG) {

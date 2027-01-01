@@ -2,6 +2,7 @@ import { AdditiveBlending, BufferAttribute, DynamicDrawUsage, Group, InstancedBu
 import { attribute, cameraProjectionMatrix, cameraViewMatrix, float, max, positionGeometry, screenSize, smoothstep, texture, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { headingOf, type Quat, type Vec3 } from '../core/math';
 import type { VehicleState } from '../sim/vehicle-state';
+import { CATALOG, type CarId } from '../garage/catalog';
 import type { FleetModel, FleetModels, FleetShape, ModelName } from './fleet-model';
 import { createFleetMaterial } from './materials/fleet';
 import type { NightLights } from './night';
@@ -33,7 +34,7 @@ const LEVELS = [17, 62, 1100] as const;
 /** Cars of one model in one level of detail. */
 const MOST = 40;
 /** Numbers each car hands to the graphics card. */
-const STRIDE = 28;
+const STRIDE = 32;
 /** Size of the baked shading under the coupe, in meters. Others stretch it. Must match models/coupe.py. */
 const SHADE = { width: 4, length: 8 };
 const COUPE = { halfWidth: 0.95, halfLength: 2.27 };
@@ -51,6 +52,16 @@ const NUMBERS: Partial<Record<ModelName, readonly [number, number, number, numbe
   osprey: [-0.58, 0.95, 0.22, 1.7],
 };
 const NOWHERE = [0, 0, 0, 1e3] as const;
+/** What one sees through their windows, as in `Offer.room`. */
+const ROOMS: Record<ModelName, readonly [number, number, number, number]> = {
+  ...(Object.fromEntries(CATALOG.map(({ id, room }) => [id, room])) as Record<CarId, readonly [number, number, number, number]>),
+  hatch: [0.94, 1.43, 0.2, 0.7],
+  sedan: [0.92, 1.41, 0.2, 0.74],
+  suv: [1.07, 1.66, 0.22, 0.78],
+  van: [1.34, 2.3, -0.95, 0.86],
+  pickup: [1.19, 1.82, -0.28, 0.8],
+  truck: [1.52, 2.42, -2.25, 0.95],
+};
 
 /** One mesh drawn for many cars at once. */
 class Crowd {
@@ -68,7 +79,7 @@ class Crowd {
     geometry.setIndex(new BufferAttribute(shape.index, 1));
     this.cars = new InstancedInterleavedBuffer(new Float32Array(most * STRIDE), STRIDE);
     this.cars.setUsage(DynamicDrawUsage);
-    ['row0', 'row1', 'row2', 'paint', 'livery', 'signal', 'spots'].forEach((name, i) => geometry.setAttribute(name, new InterleavedBufferAttribute(this.cars, 4, i * 4)));
+    ['row0', 'row1', 'row2', 'paint', 'livery', 'signal', 'spots', 'room'].forEach((name, i) => geometry.setAttribute(name, new InterleavedBufferAttribute(this.cars, 4, i * 4)));
     geometry.instanceCount = 0;
     this.mesh = new Mesh(geometry, material);
     this.mesh.frustumCulled = false;
@@ -83,7 +94,7 @@ class Crowd {
     const { array } = this.cars;
     let k = this.count++ * STRIDE;
     for (let row = 0; row < 3; row++) for (let column = 0; column < 4; column++) array[k++] = m[column * 4 + row]!;
-    for (const value of [...paint, flakes, ...stripe, number, pose.brake, left, right, lights, ...(NUMBERS[model] ?? NOWHERE)]) array[k++] = value;
+    for (const value of [...paint, flakes, ...stripe, number, pose.brake, left, right, lights, ...(NUMBERS[model] ?? NOWHERE), ...ROOMS[model]]) array[k++] = value;
   }
 
   send(): void {

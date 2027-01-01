@@ -142,6 +142,7 @@ describe('rivals', () => {
 
   test('come on gravel tires when the race is on gravel', () => {
     const field = rivalsFor(offerOf('kite').spec, true);
+    expect(field.map(({ id }) => id)).not.toContain('gheppio');
     for (const { id, spec } of field) expect(spec.tires.loose).toBeGreaterThan(Math.min(offerOf(id).spec.tires.loose + 0.2, 0.95));
   });
 });

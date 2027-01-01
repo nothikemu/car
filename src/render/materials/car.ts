@@ -1,7 +1,8 @@
-import { CanvasTexture, Color, FrontSide, MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, SRGBColorSpace, type Material, type Node, type Texture } from 'three/webgpu';
-import { abs, attribute, clamp, dot, float, floor, fract, fwidth, max, mix, normalGeometry, normalView, normalWorldGeometry, positionGeometry, positionViewDirection, positionWorld, sin, smoothstep, texture, uniform, uv, vec2, vec3 } from 'three/tsl';
+import { CanvasTexture, Color, FrontSide, MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, SRGBColorSpace, Vector4, type Material, type Node, type Texture } from 'three/webgpu';
+import { abs, attribute, cameraPosition, clamp, dot, float, floor, fract, fwidth, max, mix, modelWorldMatrixInverse, normalGeometry, normalView, normalWorldGeometry, positionGeometry, positionViewDirection, positionWorld, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { COLORS, FINISHES, RIMS, type Look } from '../../garage/paint';
 import type { NightLights } from '../night';
+import { throughGlass } from './through-glass';
 
 type FloatNode = Node<'float'>;
 type Vec2Node = Node<'vec2'>;
@@ -31,6 +32,8 @@ export interface CarMaterials {
   setGround(height: number): void;
   /** Paints the car. */
   setLook(look: Look): void;
+  /** Tells what there is to see through its windows, see `Offer.room`. */
+  setRoom(room: readonly [number, number, number, number]): void;
 }
 
 /** The model file only carries names. How each part looks is decided here. */
@@ -91,6 +94,12 @@ export function createCarMaterials(night: NightLights): CarMaterials {
     material.emissiveNode = LACQUERED.has(name) ? matte.add(night.glints(normalWorldGeometry as Vec3Node).mul(openSky)) : matte;
   }
 
+  const room = uniform(new Vector4(0.88, 1.24, 0.56, 0.72));
+  const { glass } = byName as Record<'glass', MeshPhysicalNodeMaterial>;
+  // The glass has the car's own frame: its eye is the camera, brought into it.
+  const eye = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz;
+  glass.emissiveNode = (glass.emissiveNode as Vec3Node).add(throughGlass(positionGeometry, positionGeometry.sub(eye) as unknown as Vec3Node, room as unknown as Node<'vec4'>));
+
   const lit = night.on.mul(night.headlights);
   const facing = clamp(dot(normalView, positionViewDirection), 0, 1);
   const { headlight, strip } = byName as Record<'headlight' | 'strip', MeshPhysicalNodeMaterial>;
@@ -105,6 +114,7 @@ export function createCarMaterials(night: NightLights): CarMaterials {
     byName: { ...byName, lens },
     setBrake: (amount) => void (brake.value = amount),
     setGround: (height) => void (ground.value = height),
+    setRoom: (values) => void room.value.set(...values),
     setLook(look) {
       paint.set(look);
       const { light, metal, rough } = RIMS[look.rims];

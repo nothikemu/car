@@ -4,7 +4,8 @@
  *     MEASURE=field LEVEL=hard npx vitest run tests/race/measure.test.ts
  *     MEASURE=keys PACE=0.7 LEVEL=easy ONLY=harbor,climb npx vitest run tests/race/measure.test.ts
  *
- * With CAR=kite the player's car is that one, and with CARS=mixed the others bring one of each kind.
+ * With CAR=kite the player's car is that one. CARS=mixed has the others bring one of each kind, CARS=fit those that the game
+ * would pick.
  *
  * `field` lets rivals drive every car, the player's too. `keys` puts a stand-in for a person with four keys in the player's.
  * What comes out is added to tests/visual/out/races.txt.
@@ -12,6 +13,7 @@
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { CATALOG } from '../../src/garage/catalog';
+import { rivalsFor } from '../../src/garage/rivals';
 import { coupe } from '../../cars/coupe';
 import { Drive } from '../../src/core/drive';
 import { RACES } from '../../src/race/events';
@@ -23,7 +25,7 @@ import { KeyDriver } from './key-driver';
 const { MEASURE = '', LEVEL = 'medium', PACE = '0.8', ONLY = '', CAR = 'coupe', CARS: FIELD = '' } = process.env;
 const ALL = CATALOG.map(({ spec }) => spec);
 const mine = ALL.find(({ id }) => id === CAR)!;
-const theirs = FIELD === 'mixed' ? ALL : [coupe];
+const theirs = (gravel = false) => (FIELD === 'fit' ? rivalsFor(mine, gravel).map((rival) => rival.spec) : FIELD === 'mixed' ? ALL : [coupe]);
 /** Harder than this counts as a crash. Rivals may rub, they may not ram. */
 const HARD = 0.3;
 
@@ -37,7 +39,7 @@ describe.skipIf(MEASURE === '')(`races at the ${LEVEL} level`, () => {
 
   test.each(picked)('$name', async (spec) => {
     const drive = new Drive(await loadLand(), mine);
-    const race = new Race(drive, spec, theirs, LEVEL as Level, MEASURE === 'field');
+    const race = new Race(drive, spec, theirs(spec.gravel), LEVEL as Level, MEASURE === 'field');
     const keys = MEASURE === 'keys' ? new KeyDriver(race, Number(PACE)) : null;
     const idle = createDriverInputs();
     const crashes = race.runners.map(() => ({ last: -9, count: 0 }));

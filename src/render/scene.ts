@@ -13,6 +13,7 @@ import { cabinShade, CarView } from './car-view';
 import type { CarKit } from './car-model';
 import { offerOf, type Offer } from '../garage/catalog';
 import type { Look } from '../garage/paint';
+import { outsideLight } from './materials/through-glass';
 import type { ShowCamera } from './show-camera';
 import { fitFov, type ChaseCamera } from './chase-camera';
 import { CockpitView } from './cockpit/cockpit-view';
@@ -35,6 +36,9 @@ const GLARE_FROM = 3.6;
 const GLARE_FROM_AT_NIGHT = 0.7;
 /** Headlights of other cars light the road up to this far from the player, in meters. */
 const BEAMS_REACH = 130;
+
+/** What one sees of the world through the windows of a car, by day and by night. */
+const OUTSIDE = { day: [0.62, 0.68, 0.74], night: [0.004, 0.005, 0.008] } as const;
 
 /** Everything that is drawn. Takes the car's state and a camera pose, both in world meters. */
 export class GameScene {
@@ -152,6 +156,8 @@ export class GameScene {
     this.cockpit.setNight(night, sky);
     exposeForNight(night);
     this.glareFrom.value = night ? GLARE_FROM_AT_NIGHT : GLARE_FROM;
+    const [r, g, b] = night ? OUTSIDE.night : OUTSIDE.day;
+    outsideLight.value.setRGB(r, g, b);
   }
 
   /** How much there is to draw: grass, how far trees are models, and how often the mirrors catch up. */

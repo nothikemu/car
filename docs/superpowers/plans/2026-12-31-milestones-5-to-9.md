@@ -28,17 +28,17 @@ The owner asked on 2026-12-31 to finish all of them without stopping in between.
 
 - **Six cars**, all made up: Halden Shrike (the coupe so far), Oriel Finch (front-drive hot hatch), Nordvik Kite (all-wheel-drive
   rally sedan), Marlow Condor (old muscle car, 7 liters, no turbo), Sarti Gheppio (mid-engine V10), Harrow Osprey (off-road
-  truck). Data in `cars/`, bodies from `models/cars.py` as one `.glb` each plus lighter copies in `fleet.bin` for rivals.
-- **Cabins share one shell.** What differs is built and baked as extra parts per car: steering wheel, lever, roll cage. Trim,
+  truck). Data in `cars/`, bodies from `models/cars.py` as one `.car` each plus lighter copies in `fleet.bin` for rivals.
+- **Cabins share one shell.** What differs is built and baked as extra parts per car: the steering wheel. Trim,
   leather, dials and light change at runtime. A full cabin for each would add 14 MB per car to the download.
 - **Parts and tuning** turn one `CarSpec` into another, in `src/garage`, without touching the physics.
 
-- [ ] Drivetrains: front and all-wheel drive, engines without turbo, gearboxes with other numbers of gears
-- [ ] Five more cars with their own bodies, engines, sounds, handling and cockpits
-- [ ] Buying with credits, choosing, paint
-- [ ] Upgrades and tuning, with a rating that says what a car is good for
-- [ ] Rivals drive different cars that fit the player's
-- [ ] Report, page
+- [x] Drivetrains: front and all-wheel drive, engines without turbo, gearboxes with other numbers of gears
+- [x] Five more cars with their own bodies, engines, sounds, handling and cockpits
+- [x] Buying with credits, choosing, paint
+- [x] Upgrades and tuning, with a rating that says what a car is good for
+- [x] Rivals drive different cars that fit the player's
+- [x] Report, page
 
 ## 7 Sky and weather
 
@@ -70,4 +70,5 @@ The owner asked on 2026-12-31 to finish all of them without stopping in between.
 
 ## Where this stands
 
-Milestone 5 is finished, report in [05-sound.md](../../milestones/05-sound.md). Milestone 6 comes next.
+Milestones 5 and 6 are finished, reports in [05-sound.md](../../milestones/05-sound.md) and
+[06-garage.md](../../milestones/06-garage.md). Milestone 7 comes next.

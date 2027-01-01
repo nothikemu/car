@@ -7,14 +7,16 @@ that could pass for recorded footage. It is made in milestones. Done so far:
   harbor town, farms and an airfield. A paper map has places to start from.
 - **The handling**: tires, suspension, differential, brakes with ABS, handbrake, traction and stability control, loose
   surfaces, and rails, trees and houses to hit. It drifts on four keys.
-- **The powertrain**: a twin-turbo V8 with real lag, a clutch that can stall it, six gears and four ways to shift.
+- **The powertrain**: engines with and without turbo, real lag, a clutch that can stall them, and four ways to shift.
 - **The cockpit**, ahead of schedule: a full cabin seen from the driver's eyes, with hands, working gauges, mirrors and
   screens, by day and by night.
-- **The racing**: eight races against up to seven rivals who drive the same car by the same physics, credits, drift zones,
+- **The racing**: eight races against up to seven rivals who drive by the same physics as you, credits, drift zones,
   speed traps, points for style, traffic on every road, and a rewind for the moments that go wrong.
 - **The sound**: worked out from the physics, sample by sample. No recordings.
+- **The garage**: six made-up cars with front, rear or all-wheel drive, from a hot hatch to a desert truck, with paint, parts,
+  set-up, and a rating that says what each is good for.
 
-More cars and a garage come next. The full plan is in
+Weather and a moving sun come next. The full plan is in
 [the design](docs/superpowers/specs/2026-12-24-driving-sim-design.md), and each finished milestone has a report in
 [docs/milestones](docs/milestones).
 
@@ -74,6 +76,7 @@ If the picture cannot keep up with a 60 Hz screen, it is drawn slightly smaller 
 src/core/     fixed-step clock, driving session, frame statistics
 src/sim/      engine, turbo, clutch, gearbox, driveline, heat, body motion; no graphics code
 src/world/    road geometry, sky by day and night, street lamps, land, traffic, autopilot
+src/garage/   the cars for sale, paint, parts, set-up, rating, and which rivals fit
 src/race/     routes, racing line, rivals, races, points, drift zones, speed traps, saved progress
 src/audio/    engines, tires, wind and places as sound, and the mix of them
 src/render/   renderer, cameras, car model, materials, night lighting, film curve
