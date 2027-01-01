@@ -61,6 +61,7 @@ import './ui/ui.css';
 import { lowSpots } from './world/puddles';
 import { HOURS, partOf, type DayPart } from './world/sun';
 import { Weather } from './world/weather';
+import { PropFilm } from './world/prop-film';
 import { Land } from './world/island/land';
 import { findSpot, laneOf, SPOTS } from './world/island/spots';
 import { TrafficDress } from './world/traffic/dress';
@@ -200,9 +201,11 @@ async function start(): Promise<void> {
   /** Nothing moves while the player reads, or while somebody takes a photo. */
   const reading = () => menu.visible || map.visible || yard.visible || photo.visible || tape.visible;
 
+  const props = new PropFilm(scene.things);
   const recorder = new Recorder<Dressed | null, Dressed>(
     (_car, i) => festival.rivals[i - 1] ?? null,
     (passer) => trafficDress.look(passer as Commuter),
+    props,
   );
   const tape = new ReplayBar({ seek: jumpTo, camera: () => cutTo(), photo: openPhoto, close: closeReplay });
   /** The film that plays, with everything there is to see in it, or null. */
@@ -313,6 +316,7 @@ async function start(): Promise<void> {
     menuButton.hidden = true;
     document.body.classList.add('photographing');
     scene.sweep();
+    scene.things.show(props.at(replay.clock));
     tape.open(replay.length);
     cutTo();
   }
@@ -320,6 +324,7 @@ async function start(): Promise<void> {
   function closeReplay(): void {
     if (!film) return;
     film = null;
+    scene.things.show(null);
     tape.hide();
     document.body.classList.remove('photographing');
     scene.sweep();
@@ -333,6 +338,7 @@ async function start(): Promise<void> {
   function jumpTo(time: number): void {
     if (!film) return;
     film.replay.seek(time);
+    scene.things.show(props.at(film.replay.clock));
     for (const { vehicle } of film.replay.cars) vehicle.chassis.crash.damage.touches.length = 0;
     scene.sweep();
     cutTo();
@@ -352,6 +358,7 @@ async function start(): Promise<void> {
     const passed = tape.playing && !photo.visible ? seconds * tape.speed : 0;
     if (passed > 0) {
       replay.seek(replay.time + passed);
+      scene.things.show(props.at(replay.clock), true);
       if (replay.time >= replay.length) tape.play(false);
     }
     const { me } = replay;

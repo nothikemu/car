@@ -61,6 +61,15 @@ function readPlace(a: Float32Array, b: Float32Array, i: number, j: number, t: nu
   Object.assign(out.slope, { x: at(7), y: at(8), z: at(9) });
 }
 
+/** Someone who films something else along with the cars, by the same clock. */
+export interface Companion {
+  start(): void;
+  record(time: number): void;
+  rewind(time: number): void;
+  /** Everything before this moment is off the film. */
+  trim(time: number): void;
+}
+
 /** Films the last minutes of everyone on the road, thirty times a second. */
 export class Recorder<L, P> {
   private moments: Moment[] = [];
@@ -73,6 +82,7 @@ export class Recorder<L, P> {
   constructor(
     private readonly look: (car: RoadCar, index: number) => L,
     private readonly dress: (passer: Passer) => P,
+    private readonly companion?: Companion,
   ) {}
 
   /** Forgets everything, and films these cars from now on. The player's comes first. */
@@ -82,6 +92,7 @@ export class Recorder<L, P> {
     this.passers = new Map();
     this.time = 0;
     this.since = Infinity;
+    this.companion?.start();
   }
 
   /** Seconds on film. */
@@ -106,13 +117,17 @@ export class Recorder<L, P> {
       return known.index;
     });
     this.moments.push({ time: this.time, cars, who, passers });
+    this.companion?.record(this.time);
+    if (this.moments.length < 3 || this.time - this.moments[1]!.time <= reach) return;
     while (this.moments.length > 2 && this.time - this.moments[1]!.time > reach) this.moments.shift();
+    this.companion?.trim(this.moments[0]!.time);
   }
 
   /** What happened in these last seconds never did. */
   rewind(seconds: number): void {
     this.time -= seconds;
     while (this.moments.length && this.moments.at(-1)!.time > this.time) this.moments.pop();
+    this.companion?.rewind(this.time);
   }
 
   /** The film so far. Going on filming does not change it. */
@@ -181,6 +196,11 @@ export class Replay<L, P> {
 
   get me(): RoadCar {
     return this.cars[0]!;
+  }
+
+  /** The moment it shows, by the clock of whoever filmed it. */
+  get clock(): number {
+    return this.start + this.time;
   }
 
   /** The two moments around a time, and how far it is from the first to the second. */

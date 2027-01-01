@@ -161,9 +161,10 @@ export class GameScene {
     this.world.add(this.island.group);
     this.things = new Breakables(land);
     this.props = new PropsView(this.things, this.night);
-    for (const { thing, parts } of this.island.loose) {
+    for (const { thing, parts, lamp } of this.island.loose) {
       const prop = this.things.add(thing);
-      for (const { mesh, index } of parts) this.props.bind(prop, mesh, index);
+      for (const { mesh, index, glass } of parts) this.props.bind(prop, mesh, index, glass);
+      if (lamp) this.props.light(prop, lamp);
     }
     land.solid.push(this.things.solid);
     this.world.add(this.props.group);

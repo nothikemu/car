@@ -50,11 +50,12 @@ export function createLampsView({ all }: Lamps, night: NightLights, loose: Loose
       // A lamp that fell may lie outside of where they all stood.
       mesh.boundingSphere!.radius += LAMP_HEIGHT;
       group.add(mesh);
-      parts.forEach((list, index) => list.push({ mesh, index }));
+      parts.forEach((list, index) => list.push({ mesh, index, glass: material === glass }));
     }
-    lamps.forEach(({ x, y, z, heading, scale }, i) => {
+    lamps.forEach((lamp, i) => {
+      const { x, y, z, heading, scale } = lamp;
       const [out, tall_] = [ARM * scale, LAMP_HEIGHT * scale];
-      loose.push({ thing: { x: x + Math.cos(heading) * out, y: y - tall_, z: z - Math.sin(heading) * out, heading, size: [0.24 * scale, tall_, 0.24 * scale], mass: 150 * scale * scale, holds: 16 * scale, stuff: 'steel' }, parts: parts[i]! });
+      loose.push({ thing: { x: x + Math.cos(heading) * out, y: y - tall_, z: z - Math.sin(heading) * out, heading, size: [0.24 * scale, tall_, 0.24 * scale], mass: 150 * scale * scale, holds: 16 * scale, stuff: 'steel' }, parts: parts[i]!, lamp });
     });
   }
   return group;

@@ -1,8 +1,9 @@
 import type { InstancedMesh } from 'three/webgpu';
-import { clamp, quatFromHeading, type Vec3 } from '../core/math';
+import { clamp, quatFromHeading, type Quat, type Vec3 } from '../core/math';
 import type { Chassis } from '../sim/chassis';
 import { createGroundPoint, type Ground, type Obstacle } from '../sim/ground';
 import { RigidBody } from '../sim/rigid-body';
+import type { Lamp } from './island/lamps';
 
 /** What a thing is made of decides what it sounds like. */
 export type Stuff = 'wood' | 'steel' | 'cloth';
@@ -38,10 +39,19 @@ export interface Prop extends Thing {
   radius: number;
 }
 
+/** Where something is, and how it is turned. */
+export interface Place {
+  readonly position: Readonly<Vec3>;
+  readonly orientation: Readonly<Quat>;
+}
+
 /** A thing that is part of something larger in the picture: one copy each of some meshes. */
 export interface Loose {
   thing: Thing;
-  parts: { mesh: InstancedMesh; index: number }[];
+  /** Glass is gone once the thing has fallen. */
+  parts: { mesh: InstancedMesh; index: number; glass?: boolean }[];
+  /** The light that hangs on it. */
+  lamp?: Lamp;
 }
 
 /** What just happened, for the ears. */
@@ -87,6 +97,8 @@ export class Breakables {
   readonly changed = new Set<Prop>();
   /** What nobody has heard yet. */
   readonly knocks: Knock[] = [];
+  /** What a film shows, instead of how things are. */
+  private shown: Map<Prop, Place | null> | null = null;
   private readonly squares = new Map<number, Prop[]>();
   private time = 0;
   private readonly spot = createGroundPoint();
@@ -136,6 +148,24 @@ export class Breakables {
   rewind(dt: number): void {
     this.time -= dt;
     for (let i = this.loose.length - 1; i >= 0; i--) if (this.loose[i]!.at > this.time) this.restore(this.loose[i]!, i);
+  }
+
+  /** Where a thing is to be seen that has left its place. Null if it stands where it belongs. */
+  where(prop: Prop): Place | null {
+    const shown = this.shown?.get(prop);
+    return shown === undefined ? prop.body : shown;
+  }
+
+  /** Shows things as they were, or as they are again with null. With `loud` one hears them fall. */
+  show(places: Map<Prop, Place | null> | null, loud = false): void {
+    const before = this.shown;
+    for (const prop of new Set([...(before?.keys() ?? []), ...(places?.keys() ?? [])])) {
+      const [was, is] = [this.where(prop), places ? (places.get(prop) ?? null) : prop.body];
+      if (was === is) continue;
+      this.changed.add(prop);
+      if (loud && !was && is) this.knocks.push({ x: prop.x, y: prop.y, z: prop.z, stuff: prop.stuff, hard: 0.6, mass: prop.mass });
+    }
+    this.shown = places;
   }
 
   /** Puts everything back. */

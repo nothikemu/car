@@ -21,6 +21,8 @@ export interface Lamp {
   heading: number;
   /** Compared to a highway lamp. */
   scale: number;
+  /** Someone has knocked it over. */
+  out?: boolean;
 }
 
 /** Street lamps: all over town, at the villages, along the valley highway, and where roads meet. */
@@ -86,6 +88,7 @@ export class Lamps {
     for (let j = -steps; j <= steps; j++) {
       for (let i = -steps; i <= steps; i++) {
         for (const lamp of this.squares.get(squareOf(x + i * SQUARE, z + j * SQUARE)) ?? []) {
+          if (lamp.out) continue;
           const away = Math.hypot(lamp.x - x, lamp.z - z);
           if (away < reach) found.push({ lamp, away });
         }
