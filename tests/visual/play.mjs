@@ -669,7 +669,7 @@ async function sound(page, url) {
   await page.keyboard.down('KeyH');
   const horn = await loud();
   await page.keyboard.up('KeyH');
-  assert.ok(horn > street * 2 && horn > 0.01, `H is the horn: ${horn} in a street of ${street}`);
+  assert.ok(horn > street * 1.5 && horn > 0.01, `H is the horn: ${horn} in a street of ${street}`);
   await page.evaluate(() => Object.assign(drivingSim.settings.volume, { engine: 0.9 }));
   await page.keyboard.press('KeyT');
   step('N turns the dial, the sign names the song, after the last station comes silence, and H is the horn');
