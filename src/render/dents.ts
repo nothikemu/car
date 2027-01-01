@@ -102,6 +102,42 @@ const luck = (seed: number): number => {
   return v - Math.floor(v);
 };
 
+/**
+ * Where a point of a body is once the net around it has moved, and which way it faces then. `read` looks into the net.
+ * `creased` is how strong the creases are: a mesh with few points cannot follow the finest ones.
+ */
+function crumpled(at: Vec3Node, n: Vec3Node, read: (p: Vec3Node) => Node<'vec4'>, creased = 1): { place: Vec3Node; normal: Vec3Node } {
+  // Sheet metal does not bend smoothly, it creases.
+  const pushed = (p: Vec3Node): Vec3Node => {
+    const d = read(p).xyz;
+    const far = max(max(abs(d.x), abs(d.y)), abs(d.z));
+    const crease = sin(p.x.mul(41).add(p.y.mul(23))).mul(sin(p.z.mul(37).sub(p.y.mul(31)))).add(sin(p.z.mul(71).add(p.x.mul(53))).mul(0.5));
+    return d.mul(crease.mul(0.2 * creased).add(1)).add(vec3(0.3, 0.5, 0.2).mul(crease).mul(min(far, 0.12)).mul(0.16 * creased)) as unknown as Vec3Node;
+  };
+  const across = cross(n, abs(n.y).lessThan(0.9).select(vec3(0, 1, 0), vec3(1, 0, 0))).normalize().toVar() as unknown as Vec3Node;
+  const along = cross(n, across).toVar() as unknown as Vec3Node;
+  const step = 0.02;
+  const here = pushed(at).toVar() as unknown as Vec3Node;
+  const a = across.mul(step).add(pushed(at.add(across.mul(step)) as unknown as Vec3Node)).sub(here);
+  const b = along.mul(step).add(pushed(at.add(along.mul(step)) as unknown as Vec3Node)).sub(here);
+  return { place: at.add(here) as unknown as Vec3Node, normal: cross(a, b).normalize() as unknown as Vec3Node };
+}
+
+/** Writes a net where the graphics card can read it. */
+function copyNet(field: Float32Array, to: Uint16Array, from: number): void {
+  for (let i = 0; i < field.length; i++) to[from + i] = DataUtils.toHalfFloat(field[i]!);
+}
+
+function netTexture(layers: number): Data3DTexture {
+  const [n, m, l] = POINTS;
+  const map = new Data3DTexture(new Uint16Array(n * m * l * 4 * layers), n, m, l * layers);
+  map.format = RGBAFormat;
+  map.type = HalfFloatType;
+  map.minFilter = map.magFilter = LinearFilter;
+  map.needsUpdate = true;
+  return map;
+}
+
 /** The dents of the player's car on the graphics card, and lamps that broke with them. */
 export class DentedBody {
   readonly dents = new Dents();
@@ -116,12 +152,7 @@ export class DentedBody {
   private places: readonly [number, number, number][] = [];
 
   constructor() {
-    const [n, m, l] = POINTS;
-    this.map = new Data3DTexture(new Uint16Array(n * m * l * 4), n, m, l);
-    this.map.format = RGBAFormat;
-    this.map.type = HalfFloatType;
-    this.map.minFilter = this.map.magFilter = LinearFilter;
-    this.map.needsUpdate = true;
+    this.map = netTexture(1);
     this.scratched = varying(this.read(positionGeometry as unknown as Vec3Node).w.mul(this.bent)) as unknown as FloatNode;
   }
 
@@ -137,22 +168,9 @@ export class DentedBody {
     Fn(() => {
       const at = positionGeometry.toVar();
       If(this.bent.greaterThan(0), () => {
-        // Sheet metal does not bend smoothly, it creases.
-        const pushed = (p: Vec3Node): Vec3Node => {
-          const d = this.read(p).xyz;
-          const far = max(max(abs(d.x), abs(d.y)), abs(d.z));
-          const crease = sin(p.x.mul(41).add(p.y.mul(23))).mul(sin(p.z.mul(37).sub(p.y.mul(31)))).add(sin(p.z.mul(71).add(p.x.mul(53))).mul(0.5));
-          return d.mul(crease.mul(0.2).add(1)).add(vec3(0.3, 0.5, 0.2).mul(crease).mul(min(far, 0.12)).mul(0.16)) as unknown as Vec3Node;
-        };
-        const n = normalLocal;
-        const across = cross(n, abs(n.y).lessThan(0.9).select(vec3(0, 1, 0), vec3(1, 0, 0))).normalize().toVar() as unknown as Vec3Node;
-        const along = cross(n, across).toVar() as unknown as Vec3Node;
-        const step = 0.02;
-        const here = pushed(at as unknown as Vec3Node).toVar();
-        const a = across.mul(step).add(pushed(at.add(across.mul(step)) as unknown as Vec3Node)).sub(here);
-        const b = along.mul(step).add(pushed(at.add(along.mul(step)) as unknown as Vec3Node)).sub(here);
-        normalLocal.assign(cross(a, b).normalize());
-        at.addAssign(here);
+        const { place, normal } = crumpled(at as unknown as Vec3Node, normalLocal as unknown as Vec3Node, (p) => this.read(p));
+        normalLocal.assign(normal);
+        at.assign(place);
       });
       return at;
     })() as unknown as Vec3Node;
@@ -170,11 +188,76 @@ export class DentedBody {
   update(damage: Pick<Damage, 'blows' | 'count'>): void {
     const { dents, map } = this;
     if (!dents.update(damage)) return;
-    const data = map.image.data as Uint16Array;
-    dents.field.forEach((v, i) => (data[i] = DataUtils.toHalfFloat(v)));
+    copyNet(dents.field, map.image.data as Uint16Array, 0);
     map.needsUpdate = true;
     this.bent.value = damage.count > 0 ? 1 : 0;
     const left = this.places.map(([x, y, z]) => (dents.at(x, y, z) > BREAKS ? 0 : 1));
     this.lamps.value.set(left[0] ?? 1, left[1] ?? 1, left[2] ?? 1, left[3] ?? 1);
+  }
+}
+
+/** Other cars that can be bent at the same time. */
+const SLOTS = 16;
+/** In one number, places in the stack count up to here, and broken lamps from here on. */
+export const LAMPS_FROM = 32;
+/** What a car without a scratch hands to the graphics card. */
+export const WHOLE = [0, 0, 0, 0] as const;
+
+/**
+ * The dents of everybody else: their nets stacked in one texture. A car tells the shader four numbers: how far its net reaches
+ * to the side, up and along, and in the last one its place in the stack from 1 on, plus `LAMPS_FROM` times the
+ * sum of what is broken: 1 for its left headlight, 2 for the right one, 4 and 8 for the tail lamps.
+ */
+export class DentedFleet {
+  private readonly slots = Array.from({ length: SLOTS }, () => ({ dents: new Dents(), of: null as unknown, used: -1, numbers: WHOLE as readonly [number, number, number, number] }));
+  private readonly map = netTexture(SLOTS);
+  private picture = 0;
+
+  /** Call before the cars of a picture ask. */
+  begin(): void {
+    this.picture++;
+  }
+
+  /** What a car hands over. Its size is half its length, half its width, and its height. */
+  of(damage: Pick<Damage, 'blows' | 'count'> | undefined, [halfLength, halfWidth, height]: readonly [number, number, number]): readonly [number, number, number, number] {
+    if (!damage || damage.count === 0) return WHOLE;
+    let slot = this.slots.find((one) => one.of === damage);
+    if (!slot) {
+      // Whoever was not seen for longest makes room.
+      slot = this.slots.reduce((a, b) => (b.used < a.used ? b : a));
+      if (slot.used === this.picture) return WHOLE;
+      slot.of = damage;
+      slot.dents.fit(halfWidth, height, halfLength);
+    }
+    slot.used = this.picture;
+    if (!slot.dents.update(damage)) return slot.numbers;
+    const { dents } = slot;
+    const place = this.slots.indexOf(slot);
+    copyNet(dents.field, this.map.image.data as Uint16Array, place * dents.field.length);
+    this.map.needsUpdate = true;
+    const side = halfWidth * 0.72;
+    const broken = [[-side, 0.68, -halfLength * 0.96], [side, 0.68, -halfLength * 0.96], [-side, 0.84, halfLength * 0.96], [side, 0.84, halfLength * 0.96]].reduce((sum, [x, y, z], i) => sum + (dents.at(x!, y!, z!) > BREAKS ? 1 << i : 0), 0);
+    return (slot.numbers = [halfWidth + MARGIN, height + MARGIN, halfLength + MARGIN, place + 1 + LAMPS_FROM * broken]);
+  }
+
+  /** Bends a point of a car, if it has dents: where it is then, which way it faces, and how much paint is gone. `car` are its four numbers. */
+  bend(place: Vec3Node, normal: Vec3Node, car: Node<'vec4'>): { place: Vec3Node; normal: Vec3Node; worn: FloatNode } {
+    const [at, n, worn] = [place.toVar(), normal.toVar(), float(0).toVar()];
+    If(car.w.greaterThan(0.5), () => {
+      const [x, y, z] = POINTS;
+      const low = vec3(car.x.negate(), -MARGIN, car.z.negate());
+      const size = vec3(car.x.mul(2), car.y.add(MARGIN), car.z.mul(2));
+      const layer = car.w.mod(LAMPS_FROM).sub(1);
+      const read = (p: Vec3Node) => {
+        // From the middle of the first point to the middle of the last, so that no car reads in the net of another.
+        const spot = clamp(p.sub(low).div(size), 0, 1).mul(vec3(x - 1, y - 1, z - 1)).add(0.5);
+        return texture3D(this.map, vec3(spot.x.div(x), spot.y.div(y), spot.z.add(layer.mul(z)).div(z * SLOTS)), float(0) as never) as unknown as Node<'vec4'>;
+      };
+      const bent = crumpled(at as unknown as Vec3Node, n as unknown as Vec3Node, read, 0.38);
+      worn.assign(read(at as unknown as Vec3Node).w);
+      n.assign(bent.normal);
+      at.assign(bent.place);
+    });
+    return { place: at as unknown as Vec3Node, normal: n as unknown as Vec3Node, worn: worn as unknown as FloatNode };
   }
 }

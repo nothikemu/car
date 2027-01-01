@@ -1,5 +1,6 @@
 import { CanvasTexture, FrontSide, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, SRGBColorSpace, Vector4, type Node } from 'three/webgpu';
-import { abs, attribute, cameraPosition, clamp, float, floor, Fn, If, max, mix, mod, normalize, normalWorldGeometry, output, positionGeometry, positionWorld, select, smoothstep, step, texture, transformNormalToView, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, attribute, cameraPosition, clamp, float, floor, Fn, If, max, mix, mod, mx_noise_float, normalize, normalWorldGeometry, output, positionGeometry, positionWorld, select, smoothstep, step, texture, transformNormalToView, varying, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
+import { LAMPS_FROM, type DentedFleet } from '../dents';
 import { uniformArray } from '../uniforms';
 import { MOVES } from '../motion-blur';
 import type { NightLights } from '../night';
@@ -46,12 +47,14 @@ const DISC = { door: 0.235, roof: 0.27 };
  * One material for every car that is not the player's. Each car brings its place as three rows of a matrix, its paint, a
  * second color with a race number, and what its lamps do.
  */
-export function createFleetMaterial(kinds: readonly string[], night: NightLights): MeshPhysicalNodeMaterial {
+export function createFleetMaterial(kinds: readonly string[], night: NightLights, dents: DentedFleet): MeshPhysicalNodeMaterial {
   const [row0, row1, row2] = ['row0', 'row1', 'row2'].map((name) => attribute<'vec4'>(name, 'vec4')) as unknown as [Node<'vec4'>, Node<'vec4'>, Node<'vec4'>];
   const paint = varying(attribute<'vec4'>('paint', 'vec4'));
   const livery = varying(attribute<'vec4'>('livery', 'vec4'));
   const signal = varying(attribute<'vec4'>('signal', 'vec4'));
-  const extra = varying(attribute<'vec2'>('look', 'vec2'));
+  const bent = attribute<'vec4'>('bent', 'vec4');
+  // Only sixteen of these fit, and they are all taken. So the number that tells of broken lamps travels along here.
+  const extra = varying(vec3(attribute<'vec2'>('look', 'vec2'), bent.w));
   // Where the number sits on this car: z and y on the door, z on the roof, and where the roof begins.
   const spots = varying(attribute<'vec4'>('spots', 'vec4'));
   const own = varying(positionGeometry);
@@ -63,11 +66,15 @@ export function createFleetMaterial(kinds: readonly string[], night: NightLights
 
   const material = new MeshPhysicalNodeMaterial();
   material.name = 'fleet';
-  const at = positionGeometry;
-  material.positionNode = vec3(row0.xyz.dot(at).add(row0.w), row1.xyz.dot(at).add(row1.w), row2.xyz.dot(at).add(row2.w));
-  const n = attribute<'vec3'>('normal', 'vec3');
-  const turned = varying(vec3(row0.xyz.dot(n), row1.xyz.dot(n), row2.xyz.dot(n)));
-  const normal = normalize(turned);
+  // Dents move a point and turn its normal, so both are worked out together.
+  const turned = varyingProperty('vec4', 'fleetNormal') as unknown as Node<'vec4'> & { assign(v: unknown): void };
+  const worn = turned.w;
+  material.positionNode = Fn(() => {
+    const { place: at, normal: n, worn: gone } = dents.bend(positionGeometry as unknown as Node<'vec3'>, attribute<'vec3'>('normal', 'vec3') as unknown as Node<'vec3'>, bent as unknown as Node<'vec4'>);
+    turned.assign(vec4(row0.xyz.dot(n), row1.xyz.dot(n), row2.xyz.dot(n), gone));
+    return vec3(row0.xyz.dot(at).add(row0.w), row1.xyz.dot(at).add(row1.w), row2.xyz.dot(at).add(row2.w));
+  })();
+  const normal = normalize(turned.xyz);
   material.normalNode = transformNormalToView(normal);
   // The lacquer has normals of its own, and would take the ones from before the car was turned.
   material.clearcoatNormalNode = transformNormalToView(normal);
@@ -92,13 +99,24 @@ export function createFleetMaterial(kinds: readonly string[], night: NightLights
   const { disc, ink } = raceNumber(spot, livery.w);
   const number = mix(vec3(0.62), vec3(0.012), ink);
   const body = mix(painted, number, disc.mul(facing).mul(racing));
-  const base = select(is('paint'), body, color.rgb).toVar();
-  const metal = select(is('paint'), paint.w.mul(disc.mul(facing).mul(racing).oneMinus()), color.w);
+  // Scratches: first down to the gray primer, then to the metal. As on the player's car, see createPaint in car.ts.
+  const bare = Fn(() => {
+    const out = vec2(0).toVar();
+    If(is('paint').and(worn.greaterThan(0.01)), () => {
+      const lines = mx_noise_float(own.mul(vec3(40, 240, 2.6))).add(mx_noise_float(own.mul(vec3(12, 75, 1.3))).mul(0.8));
+      const through = smoothstep(0.08, 0.42, lines.mul(0.8).add(worn.mul(1.25)).sub(0.42));
+      out.assign(vec2(through, smoothstep(0.55, 0.95, through.mul(worn.add(0.35)))));
+    });
+    return out;
+  })().toVar();
+  const scraped = mix(mix(body, vec3(0.2, 0.195, 0.19), bare.x), vec3(0.42, 0.42, 0.43), bare.y);
+  const base = select(is('paint'), scraped, color.rgb).toVar();
+  const metal = select(is('paint'), mix(paint.w.mul(disc.mul(facing).mul(racing).oneMinus()).mul(bare.x.oneMinus()), float(0.85), bare.y), color.w);
 
   material.colorNode = base;
   material.metalnessNode = metal;
-  material.roughnessNode = surface.x;
-  material.clearcoatNode = surface.y;
+  material.roughnessNode = mix(surface.x, mix(float(0.72), float(0.42), bare.y), bare.x);
+  material.clearcoatNode = surface.y.mul(bare.x.oneMinus());
   material.clearcoatRoughnessNode = float(0.04);
   material.aoNode = sky;
   material.shadowSide = FrontSide;
@@ -112,8 +130,11 @@ export function createFleetMaterial(kinds: readonly string[], night: NightLights
   const ahead = max(normal.dot(toEye), 0);
   // Below zero the whole car is off.
   const burning = max(lights, 0);
-  const front = is('headlight').select(burning.mul(HEADLIGHT).mul(ahead.mul(ahead)).add(lights.equal(0).select(float(RUNNING), float(0))), 0);
-  const back = is('taillight').select(burning.mul(TAILLIGHT).add(brake.mul(BRAKELIGHT)), 0);
+  // Broken ones stay dark: the bits of a number say which.
+  const broken = floor(extra.z.add(0.5).div(LAMPS_FROM));
+  const works = (left: number, right: number) => select(own.x.lessThan(0), mod(floor(broken.div(left)), 2), mod(floor(broken.div(right)), 2)).oneMinus();
+  const front = is('headlight').select(burning.mul(HEADLIGHT).mul(ahead.mul(ahead)).add(lights.equal(0).select(float(RUNNING), float(0))).mul(works(1, 2)), 0);
+  const back = is('taillight').select(burning.mul(TAILLIGHT).add(brake.mul(BRAKELIGHT)).mul(works(4, 8)), 0);
   const blink = is('indicator').select(select(own.x.greaterThan(0), right, left).mul(BLINKER), 0);
   const glow = vec3(0.94, 0.97, 1).mul(front).add(vec3(1, 0.014, 0.008).mul(back)).add(vec3(1, 0.33, 0.02).mul(blink));
   const matte = night.shine(base.mul(metal.mul(0.8).oneMinus()).mul(sky) as unknown as Node<'vec3'>, { toCar: surface.z.add(0.05) as unknown as Node<'float'>, normal: normal as unknown as Node<'vec3'> });

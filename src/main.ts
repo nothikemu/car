@@ -307,7 +307,7 @@ async function start(): Promise<void> {
     const director = new Director(replay.length, (time, out) => replay.placeAt(time, out), (x, z, near) => land.at(x, z, near, spot).height, free);
     film = {
       replay, director,
-      rivals: replay.cars.slice(1).map((car, i) => ({ ...replay.recording.cars[i + 1]!.look!, pose: car.state, going: car.vehicle.chassis.body.velocity })),
+      rivals: replay.cars.slice(1).map((car, i) => ({ ...replay.recording.cars[i + 1]!.look!, pose: car.state, going: car.vehicle.chassis.body.velocity, damage: car.vehicle.chassis.crash.damage })),
       passers: replay.passers.map((ghost) => ({ ...ghost.look, pose: ghost, going: ghost.velocity, left: 0, right: 0 })),
       wakes: replay.passers.map((ghost) => Object.assign(ghost, { halfWidth: 0.9, halfLength: 2.2, unpaved: false })),
     };

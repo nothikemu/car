@@ -28,5 +28,6 @@ export function dress(car: RoadCar, index: number, model: CarId = 'coupe'): Stra
     },
     left: 0,
     right: 0,
+    damage: car.vehicle.chassis.crash.damage,
   };
 }

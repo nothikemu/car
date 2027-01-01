@@ -62,7 +62,7 @@ export class TrafficDress {
       const [r, g, b, flakes] = paints[look % paints.length]!;
       // Nobody sits in a parked car, also not after something ran into it.
       const empty = 'empty' in car ? car.empty : 'look' in car;
-      one = { model, paint: [r, g, b], flakes, stripe: [0, 0, 0], number: 0, pose: car.pose, left: 0, right: 0, going: 'velocity' in car ? car.velocity : car.chassis.body.velocity, who: empty ? 0 : 1 + (look % 9), off: empty };
+      one = { model, paint: [r, g, b], flakes, stripe: [0, 0, 0], number: 0, pose: car.pose, left: 0, right: 0, going: 'velocity' in car ? car.velocity : car.chassis.body.velocity, who: empty ? 0 : 1 + (look % 9), off: empty, ...('chassis' in car && { damage: car.chassis.crash.damage }) };
       this.known.set(car, one);
     }
     return one;

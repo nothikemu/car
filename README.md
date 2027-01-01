@@ -1,7 +1,7 @@
 # Driving sim
 
-A driving game for the browser, on its way to an open-world festival racer: one island, free to roam, seen from a cockpit
-that could pass for recorded footage. It is made in milestones. Done so far:
+An open-world festival racer for the browser: one island, free to roam, seen from a cockpit that is modeled down to the
+stitches, or from behind. It was made in nine milestones, and this is in it:
 
 - **The island**: a volcano, cliffs, beaches and forests, 63 km of coast road, highway, mountain passes and dirt tracks, a
   harbor town, farms and an airfield. A paper map has places to start from.
@@ -19,8 +19,12 @@ that could pass for recorded footage. It is made in milestones. Done so far:
   wipers, spray, and grip that follows all of it.
 - **The spectacle**: a photo mode with a real lens and shutter, replays with TV cameras, a festival with fireworks, smoke, skid
   marks, sparks, flames, dents and motion blur.
+- **The life in it**: people on the sidewalks who leap aside, parked cars, a market and a cafe, chairs, signs and lamps that
+  fly when hit, and a radio with four stations of music made for this game.
+- **Your way to drive it**: keys of your own, gamepads that shake, steering wheels.
 
-The last polish comes next. The full plan is in
+What is not in it, and what still looks fake, is listed at the end of
+[the last report](docs/milestones/09-polish.md). The full plan is in
 [the design](docs/superpowers/specs/2026-12-24-driving-sim-design.md), and each finished milestone has a report in
 [docs/milestones](docs/milestones).
 
@@ -50,10 +54,14 @@ Five keys drive the car, or the arrow keys and Space. A gamepad works as soon as
 | B | Hold to go back in time, up to 25 seconds |
 | M | Map: pick a race, a drift zone, a speed trap or a place to start from |
 | P | Photo mode |
+| N | Next radio station |
+| H | Horn |
+| F | Full screen |
 | Enter | Take the race on offer when you stop at its arch |
-| Esc | Menu: time, weather, view, gearbox, driving help, rivals, traffic, picture, seat, sound, replay, benchmark |
+| Esc | Menu: time, weather, view, gearbox, driving help, rivals, traffic, picture, seat, sound, keys, replay, benchmark |
 
-Some choices have a key of their own, for those who like them: C for the view, T for the next time of day, R for back to the road,
+All of them can be changed in the menu, under Controls. A steering wheel is set up there too. Some choices have a key of their own,
+for those who like them: C for the view, T for the next time of day, R for back to the road,
 Z and X to look to the side. With a manual gearbox, picked in the menu, E shifts up and Q down, 1 to 6 and 0 pick a gear, and
 Shift is the clutch if you want to work that too. The engine starts by itself, also after a stall.
 
@@ -81,18 +89,18 @@ If the picture cannot keep up with a 60 Hz screen, it is drawn slightly smaller 
 src/core/     fixed-step clock, driving session, rewind, recordings for replays, frame statistics
 src/sim/      engine, turbo, clutch, gearbox, driveline, heat, body motion; no graphics code
 src/world/    sun, weather and the light they give, the sky, roads, land, street lamps, the festival,
-              traffic, autopilot
+              life in town, things that break, traffic, autopilot
 src/garage/   the cars for sale, paint, parts, set-up, rating, and which rivals fit
 src/race/     routes, racing line, rivals, races, points, drift zones, speed traps, saved progress
-src/audio/    engines, tires, wind and places as sound, and the mix of them
+src/audio/    engines, tires, wind and places as sound, the radio, and the mix of them
 src/render/   renderer, cameras, car model, materials, rain, smoke, dents, photos, TV cameras, night
               lighting, film curve
 src/render/cockpit/   the cabin: light, materials, gauges, screens, glass, mirrors, hands
-src/input/    keyboard and driver controls
+src/input/    keys, gamepads, steering wheels, rumble, and what they make the driver do
 src/ui/       map, menu, displays while driving and racing, signs, benchmark
 cars/         one data file per car
-models/       the 3D models, and the scripts that build them and the textures
-public/       the built textures, with credits
+models/       the 3D models, and the scripts that build them, the textures and the music
+public/       the built textures, music and sounds, with credits
 tests/        automated tests, and visual checks in tests/visual
 ```
 
