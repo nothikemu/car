@@ -1,5 +1,6 @@
 import { Color, type Node } from 'three/webgpu';
-import { Fn, clamp, dot, hash, log2, mat3, max, mix, pow, sRGBTransferOETF, screenCoordinate, screenUV, smoothstep, time, uniform, vec3, vec4 } from 'three/tsl';
+import { Fn, clamp, dot, hash, log2, mat3, max, mix, pow, sRGBTransferOETF, screenCoordinate, screenUV, smoothstep, time, vec3, vec4 } from 'three/tsl';
+import { uniform } from './uniforms';
 
 /**
  * How scene light becomes a picture: the AgX film curve, which rolls bright light off gently instead of clipping it,

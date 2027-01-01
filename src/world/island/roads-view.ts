@@ -3,6 +3,8 @@ import { attribute, normalize, texture, transformNormalToView, uv, varying, vec2
 import type { Obstacle } from '../../sim/ground';
 import type { Assets } from '../../render/assets';
 import type { LandTextures } from '../../render/materials/land';
+import { gather } from '../../render/gather';
+import { still } from '../../render/still';
 import { LAYER } from '../../render/materials/land';
 import { createDirtMaterial, createPavementMaterial, createRunwayMaterial, createShoulderMaterial, createSlabMaterial, PIECE } from '../../render/materials/roads';
 import type { NightLights } from '../../render/night';
@@ -13,6 +15,8 @@ import type { Road } from './road';
 /** Height of a curb, and of gravel and dirt above the ground they are spread on. */
 const CURB = 0.13;
 const SPREAD = 0.015;
+/** Everything within one square of this size is drawn together, in meters. */
+const SQUARE = 640;
 
 type Shape = Omit<Strip, 'marks' | 'rights'> & Partial<Pick<Strip, 'marks' | 'rights'>>;
 
@@ -117,6 +121,8 @@ export class RoadsView {
     this.addQuay(slabs);
     this.addRails(maps, night);
     this.addBridges(slabs);
+    gather(this.group, SQUARE);
+    still(this.group);
   }
 
   /** The hard surface. Where a side road opens, it reaches out to meet it. */

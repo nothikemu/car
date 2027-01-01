@@ -1,15 +1,19 @@
 import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, Color, ConeGeometry, DoubleSide, Group, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, SphereGeometry, type Material, type Texture } from 'three/webgpu';
-import { cameraPosition, float, max, positionWorld, smoothstep, uniform, uv, vec3 } from 'three/tsl';
+import { cameraPosition, float, max, positionWorld, smoothstep, uv, vec3 } from 'three/tsl';
+import { uniform } from '../../render/uniforms';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Vec3 } from '../../core/math';
 import { createPaintedMaterial, createRoofMaterial, createWallMaterial } from '../../render/materials/buildings';
+import { gather } from '../../render/gather';
+import { still } from '../../render/still';
 import type { NightLights } from '../../render/night';
 import { NEAR_LAYER } from '../../render/world-place';
 import type { Obstacle } from '../../sim/ground';
 import type { Land } from './land';
 import { createPiles, Mason, type Pile, type Piles } from './mason';
 
-/** Buildings within one square of this size are drawn together. */
+/** Buildings within one square of this size are drawn together, and their small parts within a block. */
+const SQUARE = 450;
 const BLOCK = 150;
 /** Balconies and awnings are drawn up to this far away, in meters. */
 const DETAILS = 210;
@@ -43,6 +47,7 @@ export class TownView {
       const [ox, oz] = originOf(key);
       mason.build(place, piles, ox, oz);
     }
+    const near = new Group();
     for (const [key, piles] of blocks) {
       const [ox, oz] = originOf(key);
       for (const name of ['walls', 'roofs', 'painted', 'detail'] as const) {
@@ -52,13 +57,17 @@ export class TownView {
         mesh.position.set(ox, 0, oz);
         mesh.receiveShadow = true;
         mesh.castShadow = name !== 'detail';
-        this.group.add(mesh);
-        if (name === 'detail') {
+        if (name !== 'detail') this.group.add(mesh);
+        else {
+          near.add(mesh);
           mesh.layers.set(NEAR_LAYER);
           this.details.push({ mesh, x: ox + BLOCK / 2, z: oz + BLOCK / 2 });
         }
       }
     }
+    gather(this.group, SQUARE);
+    this.group.add(near);
+    still(this.group);
     for (const extra of mason.extras) {
       const part = extra.kind === 'rotor' ? this.rotor() : extra.kind === 'beacon' ? this.beacon() : this.warning();
       part.position.set(extra.x, extra.y, extra.z);

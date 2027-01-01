@@ -1,5 +1,6 @@
 import { Color, type Node } from 'three/webgpu';
-import { Fn, If, abs, clamp, float, floor, fract, max, min, mix, sign, sin, smoothstep, sqrt, step, uniform, vec3 } from 'three/tsl';
+import { Fn, If, abs, clamp, float, floor, fract, max, min, mix, sign, sin, smoothstep, sqrt, step, vec3 } from 'three/tsl';
+import { uniform } from '../uniforms';
 
 type FloatNode = Node<'float'>;
 type Vec3Node = Node<'vec3'>;

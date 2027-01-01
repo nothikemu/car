@@ -1,5 +1,6 @@
 import { Matrix4, type Node, type PerspectiveCamera, type TextureNode } from 'three/webgpu';
-import { Fn, If, Loop, clamp, float, getScreenPosition, getViewPosition, int, interleavedGradientNoise, mix, screenCoordinate, screenUV, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, Loop, clamp, float, getScreenPosition, getViewPosition, int, interleavedGradientNoise, mix, screenCoordinate, screenUV, smoothstep, vec2, vec3, vec4 } from 'three/tsl';
+import { uniform } from './uniforms';
 
 type Vec2Node = Node<'vec2'>;
 type Vec4Node = Node<'vec4'>;

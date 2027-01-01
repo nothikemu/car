@@ -1,7 +1,9 @@
-import { Color, DynamicDrawUsage, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, MeshBasicNodeMaterial, PlaneGeometry, Vector3, type Node, type Texture } from 'three/webgpu';
-import { attribute, cameraPosition, cameraWorldMatrix, clamp, cos, dot, exp, float, fract, length, max, mix, normalize, positionGeometry, positionWorld, pow, sin, smoothstep, sqrt, step, texture, uniform, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { Color, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, MeshBasicNodeMaterial, PlaneGeometry, Vector3, type Node, type Texture } from 'three/webgpu';
+import { attribute, cameraPosition, cameraWorldMatrix, clamp, cos, dot, exp, float, fract, length, max, mix, normalize, positionGeometry, positionWorld, pow, sin, smoothstep, sqrt, step, texture, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { uniform } from './uniforms';
 import type { NightLights } from './night';
 import type { Puff } from './wheel-effects';
+import { send } from './send';
 import { NEAR_LAYER } from './world-place';
 
 type Vec3Node = Node<'vec3'>;
@@ -39,7 +41,6 @@ export class Puffs {
     geometry.setAttribute('uv', card.getAttribute('uv'));
     geometry.setIndex(card.index);
     geometry.instanceCount = MOST;
-    this.data.setUsage(DynamicDrawUsage);
     for (const [i, name] of ['born', 'going', 'shape', 'look'].entries()) geometry.setAttribute(name, new InterleavedBufferAttribute(this.data, 4, i * 4));
     this.mesh = new Mesh(geometry, this.createMaterial());
     this.mesh.name = 'puffs';
@@ -130,8 +131,7 @@ export class Puffs {
 
   clear(): void {
     (this.data.array as Float32Array).fill(-1e4);
-    this.data.clearUpdateRanges();
-    this.data.needsUpdate = true;
+    send(this.data);
     this.fresh = 0;
   }
 
@@ -141,10 +141,8 @@ export class Puffs {
     if (this.fresh === 0) return;
     const count = Math.min(this.fresh, MOST);
     const from = (this.next - count + MOST) % MOST;
-    this.data.clearUpdateRanges();
-    this.data.addUpdateRange(from * STRIDE, Math.min(count, MOST - from) * STRIDE);
-    if (from + count > MOST) this.data.addUpdateRange(0, (from + count - MOST) * STRIDE);
-    this.data.needsUpdate = true;
+    send(this.data, from * STRIDE, Math.min(count, MOST - from) * STRIDE);
+    if (from + count > MOST) send(this.data, 0, (from + count - MOST) * STRIDE);
     this.fresh = 0;
   }
 }

@@ -1,5 +1,6 @@
-import { DynamicDrawUsage, Group, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
-import { abs, attribute, cos, float, floor, Fn, fract, max, mix, normalLocal, positionGeometry, select, sin, smoothstep, step, uniform, varying, vec2, vec3 } from 'three/tsl';
+import { Group, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
+import { abs, attribute, cos, float, floor, Fn, fract, max, mix, normalLocal, positionGeometry, select, sin, smoothstep, step, varying, vec2, vec3 } from 'three/tsl';
+import { uniform } from '../../render/uniforms';
 import type { Vec3 } from '../../core/math';
 import type { NightLights } from '../../render/night';
 import { KINDS, type Body, type Kind, type Level } from './people-model';
@@ -79,7 +80,7 @@ export class Crowd {
         const geometry = new InstancedBufferGeometry();
         for (const name of ['position', 'normal', 'what']) geometry.setAttribute(name, bodies[kind][level].getAttribute(name));
         geometry.setIndex(bodies[kind][level].index);
-        const data = new InstancedInterleavedBuffer(new Float32Array(most * STRIDE), STRIDE).setUsage(DynamicDrawUsage) as InstancedInterleavedBuffer;
+        const data = new InstancedInterleavedBuffer(new Float32Array(most * STRIDE), STRIDE);
         for (const [i, name] of ['spot', 'dress', 'nature'].entries()) geometry.setAttribute(name, new InterleavedBufferAttribute(data, 4, i * 4));
         geometry.instanceCount = 0;
         const mesh = new Mesh(geometry, material);
@@ -271,7 +272,10 @@ export class Crowd {
     }
     for (const { mesh, geometry, data } of this.meshes) {
       mesh.visible = geometry.instanceCount > 0;
-      data.needsUpdate = mesh.visible;
+      if (!mesh.visible) continue;
+      data.clearUpdateRanges();
+      data.addUpdateRange(0, geometry.instanceCount * STRIDE);
+      data.needsUpdate = true;
     }
   }
 }

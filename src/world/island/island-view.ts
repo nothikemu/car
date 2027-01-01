@@ -4,6 +4,7 @@ import type { Assets } from '../../render/assets';
 import { createLandMaterial, eyePlace, type LandTextures } from '../../render/materials/land';
 import { eyeOnMap, windForce, windTime } from '../../render/materials/trees';
 import type { NightLights } from '../../render/night';
+import { still } from '../../render/still';
 import type { WorldOrigin } from '../../render/world-origin';
 import { originPlace } from '../../render/world-place';
 import { Forest } from './forest';
@@ -55,7 +56,7 @@ export class IslandView {
     this.trees = new ForestView(this.forest, assets.trees, { color: assets.treeColor, cards: assets.treeCards, normals: assets.treeNormals, noise: assets.noise }, night);
     this.town = new TownView(land, assets.noise, night);
     this.grass = BEDS.map((beds) => new GrassView(land, beds, maps, night));
-    this.group.add(this.patches.group, this.roads.group, this.trees.group, this.town.group, ...this.grass.map(({ mesh }) => mesh), createLampsView(this.lamps, night, this.loose), createSignsView(land, night, this.loose));
+    this.group.add(this.patches.group, this.roads.group, this.trees.group, this.town.group, ...this.grass.map(({ mesh }) => mesh), still(createLampsView(this.lamps, night, this.loose)), still(createSignsView(land, night, this.loose)));
   }
 
   /** Lets the trees and the sea feel the wind, in m/s. */

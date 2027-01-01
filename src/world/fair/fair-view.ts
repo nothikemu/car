@@ -1,5 +1,6 @@
 import { AdditiveBlending, CanvasTexture, ConeGeometry, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3, type Node, type Object3D } from 'three/webgpu';
-import { abs, cameraPosition, cos, float, floor, fract, instanceIndex, max, mix, positionWorld, sin, smoothstep, step, texture, uniform, uv, vec2, vec3 } from 'three/tsl';
+import { abs, cameraPosition, cos, float, floor, fract, instanceIndex, max, mix, positionWorld, sin, smoothstep, step, texture, uv, vec2, vec3 } from 'three/tsl';
+import { uniform } from '../../render/uniforms';
 import { quatFromHeading, type Vec3 } from '../../core/math';
 import type { ModelName } from '../../render/fleet-model';
 import type { Stranger } from '../../render/fleet-view';
@@ -445,6 +446,7 @@ export class FairView {
     this.crowd.update(dt, eye, cars);
     this.balloons.update(dt, wind, rain);
     this.fireworks.update(dt, dark > 0.7 && rain < 0.1 && away < SHOWN, this.behind, origin);
+    for (const beam of beams) beam.visible = night.on.value > 0.35;
     if (away > LIVELY) return;
     rotor.rotation.z = t * WHEEL.speed;
     const [matrix, turn, one] = [new Matrix4(), new Quaternion(), new Vector3(1, 1, 1)];
@@ -457,7 +459,6 @@ export class FairView {
     cabins.instanceMatrix.needsUpdate = true;
     for (const beam of beams) {
       const i = beam.userData.index as number;
-      beam.visible = night.on.value > 0.35;
       // Out over the crowd, each on its own way.
       beam.rotation.set(0.75 + Math.sin(t * 0.63 + i * 0.9) * 0.45, 0, Math.sin(t * 0.47 + i * 1.7) * 0.6);
     }

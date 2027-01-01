@@ -1,28 +1,6 @@
 import { AdditiveBlending, Color, DoubleSide, MeshBasicNodeMaterial, type Material, type Node, type Texture } from 'three/webgpu';
-import {
-  clamp,
-  dot,
-  float,
-  floor,
-  fwidth,
-  max,
-  mix,
-  mx_fractal_noise_float,
-  mx_noise_float,
-  normalMap,
-  normalView,
-  normalWorldGeometry,
-  positionViewDirection,
-  pow,
-  sin,
-  smoothstep,
-  texture,
-  uniform,
-  uniformArray,
-  uv,
-  vec2,
-  vec3,
-} from 'three/tsl';
+import { clamp, dot, float, floor, fwidth, max, mix, mx_fractal_noise_float, mx_noise_float, normalMap, normalView, normalWorldGeometry, positionViewDirection, pow, sin, smoothstep, texture, uv, vec2, vec3 } from 'three/tsl';
+import { uniform, uniformArray } from '../uniforms';
 import type { Rgb } from '../../garage/paint';
 import type { Trim } from '../../garage/trim';
 import { CabinMaterial, type CabinLight } from './light';

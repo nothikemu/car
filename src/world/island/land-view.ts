@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Group, Mesh, Sphere, Vector3, type Material } from 'three/webgpu';
 import type { Vec3 } from '../../core/math';
+import { still } from '../../render/still';
 import type { Land } from './land';
 import { buildTile, chooseTiles, LEVELS, rangeOf, sizeOf, tileIndex, type Wanted } from './tiles';
 
@@ -115,7 +116,7 @@ export class LandView {
     geometry.setIndex(this.index);
     const middle = new Vector3(tile.size / 2, (tile.low + tile.high) / 2, tile.size / 2);
     geometry.boundingSphere = new Sphere(middle, Math.hypot(tile.size / 2, tile.size / 2, (tile.high - tile.low) / 2) + 1);
-    const mesh = new Mesh(geometry, this.material);
+    const mesh = still(new Mesh(geometry, this.material));
     mesh.position.set(tile.x, 0, tile.z);
     mesh.receiveShadow = true;
     mesh.castShadow = tile.level === 0;
@@ -134,6 +135,8 @@ export class LandView {
     old.sort((a, b) => a[1].seen - b[1].seen);
     for (const [key, { mesh }] of old.slice(0, old.length - SPARE)) {
       this.group.remove(mesh);
+      // All patches share their corners' order, which has to stay.
+      mesh.geometry.setIndex(null);
       mesh.geometry.dispose();
       this.patches.delete(key);
     }

@@ -1,7 +1,8 @@
-import { BufferAttribute, DynamicDrawUsage, Frustum, Group, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, Sphere, Vector3, type Material, type PerspectiveCamera } from 'three/webgpu';
+import { BufferAttribute, Frustum, Group, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, Sphere, Vector3, type Material, type PerspectiveCamera } from 'three/webgpu';
 import type { Vec3 } from '../../core/math';
 import type { NightLights } from '../../render/night';
 import { createTreeCardMaterial, createTreeMaterial, treeLimits, type TreeTextures } from '../../render/materials/trees';
+import { still } from '../../render/still';
 import { SHADOW_LAYER } from '../sky';
 import { KINDS, type Forest } from './forest';
 import type { TreeModels, TreeShape } from './trees-model';
@@ -33,13 +34,10 @@ class Crowd {
   constructor(geometry: InstancedBufferGeometry, material: Material, readonly most: number, asCards: boolean) {
     this.place = new InstancedBufferAttribute(new Float32Array(most * 4), 4);
     this.look = new InstancedBufferAttribute(new Float32Array(most * 4), 4);
-    this.place.setUsage(DynamicDrawUsage);
-    this.look.setUsage(DynamicDrawUsage);
     geometry.setAttribute('place', this.place);
     geometry.setAttribute('look', this.look);
     if (asCards) {
       this.half = new InstancedBufferAttribute(new Float32Array(most), 1);
-      this.half.setUsage(DynamicDrawUsage);
       geometry.setAttribute('extent', this.half);
     }
     geometry.instanceCount = 0;
@@ -142,7 +140,7 @@ export class ForestView {
       geometry.setAttribute('extent', new InstancedBufferAttribute(half, 1));
       geometry.instanceCount = trees.length;
       geometry.boundingSphere = new Sphere(new Vector3(bx, (low + high) / 2, bz), Math.hypot(BLOCK / Math.SQRT2 + 10, (high - low) / 2));
-      const mesh = new Mesh(geometry, material);
+      const mesh = still(new Mesh(geometry, material));
       mesh.receiveShadow = true;
       this.group.add(mesh);
       this.blocks.push({ mesh, x: bx, z: bz });

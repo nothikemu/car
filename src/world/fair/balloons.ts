@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
-import { attribute, float, max, positionGeometry, sin, smoothstep, uniform, varying, vec3 } from 'three/tsl';
+import { attribute, float, max, positionGeometry, sin, smoothstep, varying, vec3 } from 'three/tsl';
+import { uniform } from '../../render/uniforms';
 import type { NightLights } from '../../render/night';
 import type { Triple } from './kit';
 

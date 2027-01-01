@@ -1,5 +1,6 @@
 import { HalfFloatType, NodeMaterial, QuadMesh, RenderPipeline, RenderTarget, UnsignedByteType, Vector2, type Node, type WebGPURenderer } from 'three/webgpu';
-import { mix, screenUV, texture, uniform, vec4 } from 'three/tsl';
+import { mix, screenUV, texture, vec4 } from 'three/tsl';
+import { uniform } from './uniforms';
 import { develop } from './film';
 
 /** Exposures that make up one picture. */

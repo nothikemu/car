@@ -1,5 +1,6 @@
 import { MeshStandardNodeMaterial, Vector3, type Data3DTexture, type DataArrayTexture, type Node, type Texture } from 'three/webgpu';
-import { Fn, abs, attribute, clamp, dFdx, dFdy, float, floor, int, max, mix, mod, normalize, positionGeometry, positionWorld, select, smoothstep, sin, texture, transformNormalToView, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, abs, attribute, clamp, dFdx, dFdy, float, floor, int, max, mix, mod, normalize, positionGeometry, positionWorld, select, smoothstep, sin, texture, transformNormalToView, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { uniform } from '../uniforms';
 import type { NightLights } from '../night';
 import { mapPosition } from '../world-place';
 import { groundPosition, turnedGroundPosition } from './surface';

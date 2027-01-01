@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Mesh, MeshStandardNodeMaterial, type Node, type Texture } from 'three/webgpu';
-import { exp, float, max, mix, normalize, positionGeometry, positionWorld, smoothstep, texture, textureLevel, transformNormalToView, uniform, vec2, vec3 } from 'three/tsl';
+import { exp, float, max, mix, normalize, positionGeometry, positionWorld, smoothstep, texture, textureLevel, transformNormalToView, vec2, vec3 } from 'three/tsl';
+import { uniform } from '../../render/uniforms';
 import { eyePlace, mapUv, type LandTextures } from '../../render/materials/land';
 import { groundPosition } from '../../render/materials/surface';
 import type { NightLights } from '../../render/night';

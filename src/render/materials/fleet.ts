@@ -1,5 +1,6 @@
 import { CanvasTexture, FrontSide, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, SRGBColorSpace, Vector4, type Node } from 'three/webgpu';
-import { abs, attribute, cameraPosition, clamp, float, floor, Fn, If, max, mix, mod, normalize, normalWorldGeometry, output, positionGeometry, positionWorld, select, smoothstep, step, texture, transformNormalToView, uniformArray, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, attribute, cameraPosition, clamp, float, floor, Fn, If, max, mix, mod, normalize, normalWorldGeometry, output, positionGeometry, positionWorld, select, smoothstep, step, texture, transformNormalToView, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { uniformArray } from '../uniforms';
 import { MOVES } from '../motion-blur';
 import type { NightLights } from '../night';
 import { isGone, throughHaze } from '../spokes';

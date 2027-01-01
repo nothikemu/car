@@ -1,5 +1,6 @@
 import { Vector2 } from 'three/webgpu';
-import { positionWorld, uniform } from 'three/tsl';
+import { positionWorld } from 'three/tsl';
+import { uniform } from './uniforms';
 
 /** Small things near the camera. Only the main view draws them, not the mirrors. */
 export const NEAR_LAYER = 5;

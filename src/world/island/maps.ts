@@ -1,5 +1,6 @@
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NearestFilter, RedFormat, RGBAFormat, RGFormat, UnsignedByteType, type Node } from 'three/webgpu';
-import { mix, smoothstep, texture, uniform } from 'three/tsl';
+import { mix, smoothstep, texture } from 'three/tsl';
+import { uniform } from '../../render/uniforms';
 import type { Vec3 } from '../../core/math';
 import type { Assets } from '../../render/assets';
 import { mapUv, type LandTextures } from '../../render/materials/land';

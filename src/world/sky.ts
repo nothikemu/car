@@ -1,5 +1,6 @@
 import { BackSide, CircleGeometry, Color, DirectionalLight, LinearFilter, Mesh, MeshBasicNodeMaterial, PMREMGenerator, RepeatWrapping, Scene, SphereGeometry, Vector2, Vector3, type CubeRenderTarget, type Node, type Texture, type WebGPURenderer } from 'three/webgpu';
-import { Fn, If, atan, cameraPosition, clamp, cos, dot, exp, float, fog, max, min, mix, positionWorld, pow, rtt, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, atan, cameraPosition, clamp, cos, dot, exp, float, fog, max, min, mix, positionWorld, pow, rtt, sin, smoothstep, texture, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { uniform } from '../render/uniforms';
 import { sky, type SkyNode } from 'three/addons/objects/SkyMesh.js';
 import { SunShadows } from '../render/sun-shadows';
 import { mapPosition } from '../render/world-place';

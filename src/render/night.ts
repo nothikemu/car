@@ -1,5 +1,6 @@
 import { Color, Vector2, Vector3, Vector4, type Node, type Object3D } from 'three/webgpu';
-import { Fn, If, Loop, abs, cameraPosition, clamp, cross, dot, exp, float, max, min, mix, normalWorld, positionWorld, pow, smoothstep, uniform, uniformArray, vec3 } from 'three/tsl';
+import { Fn, If, Loop, abs, cameraPosition, clamp, cross, dot, exp, float, max, min, mix, normalWorld, positionWorld, pow, smoothstep, vec3 } from 'three/tsl';
+import { uniform, uniformArray } from './uniforms';
 import { LAMP_HEIGHT, LAMP_LIGHT, type Lamp } from '../world/island/lamps';
 import type { WorldOrigin } from './world-origin';
 

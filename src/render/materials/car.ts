@@ -1,5 +1,6 @@
 import { CanvasTexture, Color, FrontSide, MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, SRGBColorSpace, Vector4, type Material, type Node, type Texture } from 'three/webgpu';
-import { abs, attribute, cameraPosition, clamp, dFdx, dFdy, dot, float, floor, Fn, fract, fwidth, If, max, mix, modelWorldMatrixInverse, mx_noise_float, normalGeometry, normalView, normalWorldGeometry, output, positionGeometry, positionView, positionViewDirection, positionWorld, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, attribute, cameraPosition, clamp, dFdx, dFdy, dot, float, floor, Fn, fract, fwidth, If, max, mix, modelWorldMatrixInverse, mx_noise_float, normalGeometry, normalView, normalWorldGeometry, output, positionGeometry, positionView, positionViewDirection, positionWorld, sin, smoothstep, texture, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { uniform } from '../uniforms';
 import { COLORS, FINISHES, RIMS, type Look } from '../../garage/paint';
 import type { DentedBody } from '../dents';
 import { MOVES } from '../motion-blur';

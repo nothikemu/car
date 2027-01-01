@@ -30,11 +30,31 @@ export async function createGraphics(canvas: HTMLCanvasElement, forceWebGL = fal
     throw new GraphicsUnavailableError('This browser has no working 3D graphics', { cause });
   }
 
+  sendBlocks(renderer);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
 
   const isWebGPU = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true;
   return { renderer, backend: isWebGPU ? 'WebGPU' : 'WebGL2' };
+}
+
+/** A block of numbers that shaders read, and which of them changed. */
+interface Block {
+  updateRanges: unknown[];
+  clearUpdateRanges(): void;
+}
+
+/**
+ * three.js sends every changed number of a block by itself, which makes a thousand small calls for each picture. Browser and
+ * driver have less work with one call for the whole block, which is small anyway.
+ */
+function sendBlocks({ backend }: WebGPURenderer): void {
+  const inner = backend as unknown as { updateBinding(block: Block): void };
+  const one = inner.updateBinding;
+  inner.updateBinding = function (block) {
+    if (block.updateRanges.length > 1) block.clearUpdateRanges();
+    one.call(this, block);
+  };
 }
 
 /** What the browser says the graphics card is called. Only shown to the player, never sent anywhere. */

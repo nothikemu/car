@@ -1,5 +1,7 @@
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Mesh, MeshBasicNodeMaterial, type Node } from 'three/webgpu';
-import { attribute, clamp, float, fract, fwidth, max, mix, sin, smoothstep, uniform, varying, vec2, vec3 } from 'three/tsl';
+import { BufferAttribute, BufferGeometry, Mesh, MeshBasicNodeMaterial, type Node } from 'three/webgpu';
+import { attribute, clamp, float, fract, fwidth, max, mix, sin, smoothstep, varying, vec2, vec3 } from 'three/tsl';
+import { send } from './send';
+import { uniform } from './uniforms';
 import { smoothstep as ease } from '../core/math';
 import type { Chassis } from '../sim/chassis';
 
@@ -41,7 +43,7 @@ export class SkidMarks {
     const geometry = new BufferGeometry();
     const index = new Uint32Array(MOST * 6);
     for (let i = 0; i < MOST; i++) index.set([0, 1, 2, 1, 3, 2].map((k) => i * 4 + k), i * 6);
-    this.attributes = [new BufferAttribute(this.place, 3).setUsage(DynamicDrawUsage), new BufferAttribute(this.look, 4).setUsage(DynamicDrawUsage)];
+    this.attributes = [new BufferAttribute(this.place, 3), new BufferAttribute(this.look, 4)];
     geometry.setAttribute('position', this.attributes[0]!);
     geometry.setAttribute('look', this.attributes[1]!);
     geometry.setIndex(new BufferAttribute(index, 1));
@@ -130,10 +132,7 @@ export class SkidMarks {
 
   clear(): void {
     this.look.fill(0);
-    for (const attribute of this.attributes) {
-      attribute.clearUpdateRanges();
-      attribute.needsUpdate = true;
-    }
+    for (const attribute of this.attributes) send(attribute);
     this.fresh = 0;
   }
 
@@ -144,10 +143,8 @@ export class SkidMarks {
     const from = (this.next - count + MOST) % MOST;
     for (const attribute of this.attributes) {
       const step = attribute.itemSize * 4;
-      attribute.clearUpdateRanges();
-      attribute.addUpdateRange(from * step, Math.min(count, MOST - from) * step);
-      if (from + count > MOST) attribute.addUpdateRange(0, (from + count - MOST) * step);
-      attribute.needsUpdate = true;
+      send(attribute, from * step, Math.min(count, MOST - from) * step);
+      if (from + count > MOST) send(attribute, 0, (from + count - MOST) * step);
     }
     this.fresh = 0;
   }

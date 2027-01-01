@@ -1,5 +1,6 @@
 import { Group, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three/webgpu';
-import { uniform } from 'three/tsl';
+import { still } from '../../render/still';
+import { uniform } from '../../render/uniforms';
 import type { NightLights } from '../../render/night';
 import type { Breakables, Prop } from '../breakables';
 import { createClothMaterial } from '../fair/cloth';
@@ -30,7 +31,7 @@ export class PropsView {
     for (const one of placed) kinds.set(one.name, [...(kinds.get(one.name) ?? []), one]);
     for (const [name, all] of kinds) {
       const { x: ox, z: oz } = all[0]!;
-      const mesh = new InstancedMesh(PIECES[name].shape(), material, all.length);
+      const mesh = still(new InstancedMesh(PIECES[name].shape(), material, all.length));
       mesh.position.set(ox, 0, oz);
       const [matrix, turn] = [new Matrix4(), new Quaternion()];
       all.forEach((one, i) => {

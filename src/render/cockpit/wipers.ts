@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Group, Mesh, MeshStandardNodeMaterial, Vector3 } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshStandardNodeMaterial, Vector3 } from 'three/webgpu';
 import { CABIN_LAYER } from './light';
 import { GLASS_HEIGHT, GLASS_WIDTH } from './glass';
 import type { CockpitPart } from './model';
@@ -60,8 +60,8 @@ class Rod {
   ) {
     const n = outline.length;
     const geometry = new BufferGeometry();
-    this.position = new BufferAttribute(new Float32Array((steps + 1) * n * 3), 3).setUsage(DynamicDrawUsage);
-    this.normal = new BufferAttribute(new Float32Array((steps + 1) * n * 3), 3).setUsage(DynamicDrawUsage);
+    this.position = new BufferAttribute(new Float32Array((steps + 1) * n * 3), 3);
+    this.normal = new BufferAttribute(new Float32Array((steps + 1) * n * 3), 3);
     geometry.setAttribute('position', this.position);
     geometry.setAttribute('normal', this.normal);
     const index: number[] = [];

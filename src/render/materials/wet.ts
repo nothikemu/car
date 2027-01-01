@@ -1,5 +1,6 @@
 import type { Node, Texture } from 'three/webgpu';
-import { clamp, float, floor, Fn, fract, fwidth, If, max, mix, sin, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
+import { clamp, float, floor, Fn, fract, fwidth, If, max, mix, sin, smoothstep, texture, vec2, vec3 } from 'three/tsl';
+import { uniform } from '../uniforms';
 import { groundPosition, turnedGroundPosition } from './surface';
 
 type Float = Node<'float'>;

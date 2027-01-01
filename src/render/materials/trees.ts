@@ -1,5 +1,6 @@
 import { Color, DoubleSide, MeshStandardNodeMaterial, Vector3, type DataArrayTexture, type Node, type Texture } from 'three/webgpu';
-import { attribute, cameraPosition, cos, cross, dot, float, floor, fract, int, interleavedGradientNoise, max, mix, normalize, positionGeometry, positionWorld, pow, screenCoordinate, sin, smoothstep, texture, transformNormalToView, uniform, uv, varying, vec2, vec3 } from 'three/tsl';
+import { attribute, cameraPosition, cos, cross, dot, float, floor, fract, int, interleavedGradientNoise, max, mix, normalize, positionGeometry, positionWorld, pow, screenCoordinate, sin, smoothstep, texture, transformNormalToView, uv, varying, vec2, vec3 } from 'three/tsl';
+import { uniform } from '../uniforms';
 import type { NightLights } from '../night';
 import { wetness } from './wet';
 

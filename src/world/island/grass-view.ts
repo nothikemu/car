@@ -1,8 +1,9 @@
-import { BufferAttribute, DoubleSide, DynamicDrawUsage, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
+import { BufferAttribute, DoubleSide, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { abs, attribute, float, max, mix, normalize, positionGeometry, select, sin, smoothstep, texture, transformNormalToView, varying, vec2, vec3 } from 'three/tsl';
 import { wetness } from '../../render/materials/wet';
 import type { Vec3 } from '../../core/math';
 import type { LandTextures } from '../../render/materials/land';
+import { send } from '../../render/send';
 import { eyeOnMap, sunThrough, windForce, windTime } from '../../render/materials/trees';
 import { NEAR_LAYER } from '../../render/world-place';
 import type { NightLights } from '../../render/night';
@@ -34,7 +35,6 @@ export class GrassView {
     this.tufts = beds.tufts;
     this.slots = new Array(this.across ** 2).fill('');
     this.buffer = new InstancedInterleavedBuffer(new Float32Array(this.across ** 2 * beds.tufts * STRIDE), STRIDE, 1);
-    this.buffer.setUsage(DynamicDrawUsage);
     const geometry = tuft(beds.blades, beds.joints);
     geometry.setAttribute('place', new InterleavedBufferAttribute(this.buffer, 4, 0));
     geometry.setAttribute('look', new InterleavedBufferAttribute(this.buffer, 4, 4));
@@ -62,7 +62,6 @@ export class GrassView {
     const { size, reach } = this.beds;
     const [ci, cj] = [Math.floor(eye.x / size), Math.floor(eye.z / size)];
     const started = performance.now();
-    this.buffer.clearUpdateRanges();
     // From the middle outward, so that the nearest grass comes first.
     for (let ring = 0; ring <= reach; ring++) {
       for (let j = cj - ring; j <= cj + ring; j++) {
@@ -79,8 +78,7 @@ export class GrassView {
           const count = plantBed(this.land, { ...this.beds, tufts }, i, j, array, start);
           // Empty places keep a size of zero.
           for (let k = count; k < tufts; k++) array[start + k * STRIDE + 3] = 0;
-          this.buffer.addUpdateRange(start, tufts * STRIDE);
-          this.buffer.needsUpdate = true;
+          send(this.buffer, start, tufts * STRIDE);
         }
       }
     }

@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferAttribute, DynamicDrawUsage, Group, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBuffer, InterleavedBufferAttribute, Matrix4, Mesh, MeshBasicNodeMaterial, PlaneGeometry, Quaternion, Vector3, type Material, type Node, type Texture } from 'three/webgpu';
+import { AdditiveBlending, BufferAttribute, Group, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBuffer, InterleavedBufferAttribute, Matrix4, Mesh, MeshBasicNodeMaterial, PlaneGeometry, Quaternion, Vector3, type Material, type Node, type Texture } from 'three/webgpu';
 import { attribute, cameraProjectionMatrix, cameraViewMatrix, float, max, positionGeometry, screenSize, smoothstep, texture, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { headingOf, type Quat, type Vec3 } from '../core/math';
 import type { VehicleState } from '../sim/vehicle-state';
@@ -85,7 +85,6 @@ class Crowd {
     geometry.setAttribute('look', new InterleavedBufferAttribute(fixed, 2, 6));
     geometry.setIndex(new BufferAttribute(shape.index, 1));
     this.cars = new InstancedInterleavedBuffer(new Float32Array(most * STRIDE), STRIDE);
-    this.cars.setUsage(DynamicDrawUsage);
     ['row0', 'row1', 'row2', 'paint', 'livery', 'signal', 'spots', 'room'].forEach((name, i) => geometry.setAttribute(name, new InterleavedBufferAttribute(this.cars, 4, i * 4)));
     geometry.instanceCount = 0;
     this.mesh = new Mesh(geometry, material);
@@ -240,7 +239,6 @@ class Glows {
     geometry.setAttribute('uv', card.getAttribute('uv'));
     geometry.setIndex(card.index);
     this.data = new InstancedInterleavedBuffer(new Float32Array(Glows.MOST * 8), 8);
-    this.data.setUsage(DynamicDrawUsage);
     geometry.setAttribute('spot', new InterleavedBufferAttribute(this.data, 4, 0));
     geometry.setAttribute('tint', new InterleavedBufferAttribute(this.data, 4, 4));
     geometry.instanceCount = 0;

@@ -1,5 +1,6 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, SRGBColorSpace, Vector3, type Node, type Texture } from 'three/webgpu';
-import { abs, attribute, clamp, float, floor, fract, max, mix, positionLocal, select, sin, smoothstep, step, texture, time, uniform, uv, varying, vec2, vec3 } from 'three/tsl';
+import { abs, attribute, clamp, float, floor, fract, max, mix, positionLocal, select, sin, smoothstep, step, texture, time, uv, varying, vec2, vec3 } from 'three/tsl';
+import { uniform } from './uniforms';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { wrapAngle } from '../core/math';
 import type { RacingLine } from '../race/racing-line';

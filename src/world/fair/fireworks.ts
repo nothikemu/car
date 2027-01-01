@@ -1,5 +1,7 @@
-import { AdditiveBlending, DynamicDrawUsage, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, MeshBasicNodeMaterial, PlaneGeometry, Vector3, type Node } from 'three/webgpu';
-import { attribute, cameraPosition, cross, exp, float, fract, max, normalize, positionGeometry, sin, smoothstep, step, uniform, uv, varying, vec3 } from 'three/tsl';
+import { AdditiveBlending, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, MeshBasicNodeMaterial, PlaneGeometry, Vector3, type Node } from 'three/webgpu';
+import { attribute, cameraPosition, cross, exp, float, fract, max, normalize, positionGeometry, sin, smoothstep, step, uv, varying, vec3 } from 'three/tsl';
+import { send } from '../../render/send';
+import { uniform } from '../../render/uniforms';
 import type { Triple } from './kit';
 
 type Vec3Node = Node<'vec3'>;
@@ -34,7 +36,6 @@ export class Fireworks {
     geometry.setAttribute('uv', card.getAttribute('uv'));
     geometry.setIndex(card.index);
     geometry.instanceCount = MOST;
-    this.data.setUsage(DynamicDrawUsage);
     for (const [i, name] of ['born', 'going', 'look'].entries()) geometry.setAttribute(name, new InterleavedBufferAttribute(this.data, 4, i * 4));
     this.mesh = new Mesh(geometry, this.createMaterial());
     this.mesh.name = 'fireworks';
@@ -74,8 +75,8 @@ export class Fireworks {
 
   private star(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, color: Triple, size: number): void {
     (this.data.array as Float32Array).set([x, y, z, this.time.value, vx, vy, vz, life, ...color, size], this.next * STRIDE);
+    send(this.data, this.next * STRIDE, STRIDE);
     this.next = (this.next + 1) % MOST;
-    this.data.needsUpdate = true;
   }
 
   /** Where shells have burst that nobody has heard yet. */

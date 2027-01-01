@@ -3,7 +3,6 @@ import {
   BufferAttribute,
   BufferGeometry,
   DetachedBindMode,
-  DynamicDrawUsage,
   Group,
   LatheGeometry,
   Matrix4,
@@ -83,7 +82,6 @@ class Hand {
     const count = glove.position.length / 3;
     const live = (array: Float32Array | Uint8Array, size: number, normalized = false) => {
       const attribute = new BufferAttribute(array, size, normalized);
-      attribute.setUsage(DynamicDrawUsage);
       return attribute;
     };
     geometry.setAttribute('position', live(glove.position.slice(), 3));

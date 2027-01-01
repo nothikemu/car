@@ -1,5 +1,6 @@
 import { Color, DataTexture, DataUtils, HalfFloatType, NearestFilter, RGBAFormat, TempNode, Vector2, Vector3, type Node, type NodeBuilder } from 'three/webgpu';
-import { abs, atan, clamp, dot, float, floor, Fn, fract, If, int, ivec2, max, mix, positionWorld, sin, smoothstep, step, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, atan, clamp, dot, float, floor, Fn, fract, If, int, ivec2, max, mix, positionWorld, sin, smoothstep, step, textureLoad, vec2, vec3, vec4 } from 'three/tsl';
+import { uniform } from './uniforms';
 import { clamp as limit, type Vec3 } from '../core/math';
 import { FLOOR, GROUND_FLOOR, WALL } from '../world/island/mason';
 import type { Land } from '../world/island/land';

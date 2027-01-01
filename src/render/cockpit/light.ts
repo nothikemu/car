@@ -19,43 +19,8 @@ import {
   type Object3D,
   type Texture,
 } from 'three/webgpu';
-import {
-  Fn,
-  add,
-  attribute,
-  bentNormalView,
-  cameraWorldMatrix,
-  clamp,
-  clearcoatNormalView,
-  clearcoatRoughness,
-  dot,
-  float,
-  interleavedGradientNoise,
-  lights,
-  max,
-  min,
-  mix,
-  normalView,
-  normalViewGeometry,
-  output,
-  pmremTexture,
-  positionLocal,
-  positionViewDirection,
-  positionWorld,
-  pow,
-  pow4,
-  roughness,
-  screenCoordinate,
-  smoothstep,
-  texture,
-  texture3D,
-  uniform,
-  varying,
-  vec2,
-  vec3,
-  vec4,
-  vogelDiskSample,
-} from 'three/tsl';
+import { Fn, add, attribute, bentNormalView, cameraWorldMatrix, clamp, clearcoatNormalView, clearcoatRoughness, dot, float, interleavedGradientNoise, lights, max, min, mix, normalView, normalViewGeometry, output, pmremTexture, positionLocal, positionViewDirection, positionWorld, pow, pow4, roughness, screenCoordinate, smoothstep, texture, texture3D, varying, vec2, vec3, vec4, vogelDiskSample } from 'three/tsl';
+import { uniform } from '../uniforms';
 import type { CockpitModel, Triple } from './model';
 
 type Vec3Node = Node<'vec3'>;

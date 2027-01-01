@@ -1,5 +1,6 @@
 import { Data3DTexture, DataUtils, HalfFloatType, LinearFilter, RGBAFormat, Vector3, Vector4, type Node } from 'three/webgpu';
-import { abs, clamp, cross, float, Fn, If, max, min, normalLocal, positionGeometry, sin, texture3D, uniform, varying, vec3 } from 'three/tsl';
+import { abs, clamp, cross, float, Fn, If, max, min, normalLocal, positionGeometry, sin, texture3D, varying, vec3 } from 'three/tsl';
+import { uniform } from './uniforms';
 import { smoothstep } from '../core/math';
 import type { Blow, Damage } from '../sim/damage';
 

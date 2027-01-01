@@ -1,5 +1,7 @@
-import { AdditiveBlending, DynamicDrawUsage, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, MeshBasicNodeMaterial, PlaneGeometry, Vector3, type Node } from 'three/webgpu';
-import { attribute, cameraPosition, clamp, cross, exp, float, fract, length, max, mix, normalize, positionGeometry, select, smoothstep, step, sin, uniform, uv, varying, vec3 } from 'three/tsl';
+import { AdditiveBlending, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, MeshBasicNodeMaterial, PlaneGeometry, Vector3, type Node } from 'three/webgpu';
+import { attribute, cameraPosition, clamp, cross, exp, float, fract, length, max, mix, normalize, positionGeometry, select, smoothstep, step, sin, uv, varying, vec3 } from 'three/tsl';
+import { uniform } from './uniforms';
+import { send } from './send';
 import { NEAR_LAYER } from './world-place';
 
 type Vec3Node = Node<'vec3'>;
@@ -43,7 +45,6 @@ export class Sparks {
     geometry.setAttribute('uv', card.getAttribute('uv'));
     geometry.setIndex(card.index);
     geometry.instanceCount = MOST;
-    this.data.setUsage(DynamicDrawUsage);
     for (const [i, name] of ['born', 'going', 'axis', 'look'].entries()) geometry.setAttribute(name, new InterleavedBufferAttribute(this.data, 4, i * 4));
     this.mesh = new Mesh(geometry, this.createMaterial());
     this.mesh.name = 'sparks';
@@ -108,7 +109,7 @@ export class Sparks {
   /** Call right before drawing. */
   flush(originX: number, originZ: number): void {
     this.shift.value.set(-originX, 0, -originZ);
-    this.data.needsUpdate = this.fresh;
+    if (this.fresh) send(this.data);
     this.fresh = false;
   }
 }

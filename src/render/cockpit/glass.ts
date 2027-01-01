@@ -1,39 +1,6 @@
 import { CustomBlending, DoubleSide, MeshBasicNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, Vector2, Vector3, type Node, type Texture } from 'three/webgpu';
-import {
-  acos,
-  atan,
-  cameraPosition,
-  clamp,
-  dot,
-  exp,
-  float,
-  floor,
-  Fn,
-  fract,
-  fwidth,
-  length,
-  max,
-  min,
-  mix,
-  normalView,
-  normalWorldGeometry,
-  positionViewDirection,
-  positionWorld,
-  pow,
-  screenSize,
-  screenUV,
-  select,
-  sin,
-  smoothstep,
-  step,
-  texture,
-  uniform,
-  uv,
-  vec2,
-  vec3,
-  vec4,
-  viewportMipTexture,
-} from 'three/tsl';
+import { acos, atan, cameraPosition, clamp, dot, exp, float, floor, Fn, fract, fwidth, length, max, min, mix, normalView, normalWorldGeometry, positionViewDirection, positionWorld, pow, screenSize, screenUV, select, sin, smoothstep, step, texture, uv, vec2, vec3, vec4, viewportMipTexture } from 'three/tsl';
+import { uniform } from '../uniforms';
 import type { CabinLight } from './light';
 import type { CockpitTextures } from './materials';
 import { creepOf, PIVOT_BELOW, WIPERS, type WiperMotion } from './wiper-motion';

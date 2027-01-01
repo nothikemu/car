@@ -1,5 +1,6 @@
 import { Color, Group, Matrix4, PerspectiveCamera, Quaternion, RenderPipeline, Scene, Vector3, type Node, type Object3D, type RenderTarget } from 'three/webgpu';
-import { pass, pmremTexture, uniform, vec4 } from 'three/tsl';
+import { pass, pmremTexture, vec4 } from 'three/tsl';
+import { uniform } from './uniforms';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { smoothstep, type Vec3 } from '../core/math';
 import type { RoadCar } from '../core/road-car';
@@ -55,6 +56,7 @@ import { MotionBlur } from './motion-blur';
 import { LAMPS, LAMPS_REACH, LAMP_COLOR, NightLights } from './night';
 import { resizePicture, type Graphics } from './renderer';
 import { WorldOrigin } from './world-origin';
+import { stir } from './still';
 import { NEAR_LAYER } from './world-place';
 
 /** How far the camera sees, in meters. */
@@ -204,6 +206,7 @@ export class GameScene {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.sky.shadows.updateFrustums();
+    stir();
   }
 
   /** Puts the player in another car. */
@@ -278,6 +281,7 @@ export class GameScene {
     const { grass, trees, forest, mirrors } = DETAILS[detail];
     this.island.setDetail(grass, trees, forest);
     this.cockpit.mirrors.every = mirrors;
+    stir();
   }
 
   setHeadlights(on: boolean): void {

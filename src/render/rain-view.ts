@@ -1,5 +1,7 @@
-import { DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, MeshBasicNodeMaterial, PlaneGeometry, Vector3, type Node } from 'three/webgpu';
-import { attribute, cameraPosition, clamp, cross, float, length, max, mix, mod, normalize, positionGeometry, positionWorld, smoothstep, step, uniform, uv, varying, vec3, vec4 } from 'three/tsl';
+import { Group, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, MeshBasicNodeMaterial, PlaneGeometry, Vector3, type Node } from 'three/webgpu';
+import { attribute, cameraPosition, clamp, cross, float, length, max, mix, mod, normalize, positionGeometry, positionWorld, smoothstep, step, uv, varying, vec3, vec4 } from 'three/tsl';
+import { send } from './send';
+import { uniform } from './uniforms';
 import type { Vec3 } from '../core/math';
 import { createGroundPoint } from '../sim/ground';
 import type { Land } from '../world/island/land';
@@ -50,7 +52,6 @@ export class RainView {
     this.group.name = 'rain';
     for (const curtain of CURTAINS) this.group.add(this.curtain(curtain));
     this.splashes = new InstancedBufferAttribute(new Float32Array(SPLASHES * 4).fill(-1e3), 4);
-    this.splashes.setUsage(DynamicDrawUsage);
     this.splashMesh = this.splash();
     this.group.add(this.splashMesh);
     this.group.visible = false;
@@ -162,9 +163,9 @@ export class RainView {
       const [x, z] = [camera.x + Math.cos(angle) * far, camera.z + Math.sin(angle) * far];
       const { height } = this.land.at(x, z, camera.y, this.spot);
       array.set([x - origin.x, Math.max(height, 0) + 0.004, z - origin.z, this.time.value - Math.random() * dt], this.next * 4);
+      send(this.splashes, this.next * 4, 4);
       this.next = (this.next + 1) % SPLASHES;
     }
-    this.splashes.needsUpdate = true;
   }
 }
 

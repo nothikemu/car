@@ -1,4 +1,4 @@
-import { BufferGeometry, BoxGeometry, CanvasTexture, Group, MeshStandardNodeMaterial, PlaneGeometry, SRGBColorSpace } from 'three/webgpu';
+import { BufferGeometry, BoxGeometry, CanvasTexture, Group, MeshStandardNodeMaterial, type InstancedMesh, PlaneGeometry, SRGBColorSpace } from 'three/webgpu';
 import { texture, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { headingOf, MPH } from '../core/math';
@@ -10,6 +10,8 @@ import type { NightLights } from './night';
 
 /** A display wakes up when someone comes this close, in meters. */
 const AWAKE = 170;
+/** And is drawn at all up to here. */
+const SEEN = 700;
 /** New numbers this often, in seconds. */
 const EVERY = 0.12;
 
@@ -19,6 +21,7 @@ interface Display {
   pen: CanvasRenderingContext2D;
   picture: CanvasTexture;
   shown: string;
+  boards: InstancedMesh[];
 }
 
 /** Signs of drift zones and speed traps. The displays of the traps show how fast the player comes along. */
@@ -48,7 +51,7 @@ export class ChallengeView {
       picture.colorSpace = SRGBColorSpace;
       const pen = canvas.getContext('2d')!;
       const p = road.pointAt(s);
-      const display: Display = { x: p.x, z: p.z, pen, picture, shown: '-' };
+      const display: Display = { x: p.x, z: p.z, pen, picture, shown: '-', boards: [] };
       this.show(display, '');
       this.displays.push(display);
       const material = new MeshStandardNodeMaterial({ roughness: 0.5 });
@@ -60,6 +63,7 @@ export class ChallengeView {
         const spot = beside(land, road, s, way, way, 1.5);
         const mesh = placed(face(), material, [spot]);
         this.group.add(mesh);
+        display.boards.push(mesh);
         posts.push(spot);
       }
     }
@@ -73,7 +77,9 @@ export class ChallengeView {
     const heading = headingOf(orientation);
     for (const display of this.displays) {
       const [dx, dz] = [display.x - p.x, display.z - p.z];
-      const near = Math.hypot(dx, dz) < AWAKE;
+      const away = Math.hypot(dx, dz);
+      for (const board of display.boards) board.visible = away < SEEN;
+      const near = away < AWAKE;
       const toward = -dx * Math.sin(heading) - dz * Math.cos(heading) > -12;
       const mph = Math.round(Math.hypot(speed, sideways) / MPH);
       this.show(display, near && toward && mph > 4 ? String(mph) : '');

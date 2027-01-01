@@ -1,5 +1,6 @@
 import { BoxGeometry, CatmullRomCurve3, Color, CylinderGeometry, Group, InstancedMesh, Matrix4, MeshStandardNodeMaterial, Quaternion, SphereGeometry, TubeGeometry, Vector3, type BufferGeometry } from 'three/webgpu';
-import { uniform, vec3 } from 'three/tsl';
+import { vec3 } from 'three/tsl';
+import { uniform } from '../../render/uniforms';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LAMP_COLOR, type NightLights } from '../../render/night';
 import type { Loose } from '../breakables';
@@ -8,7 +9,7 @@ import { ARM, LAMP_HEIGHT, type Lamp, type Lamps } from './lamps';
 const UP = new Vector3(0, 1, 0);
 const LENS_BRIGHTNESS = 60;
 /** Lamps in one square of the map are drawn together. */
-const SQUARE = 420;
+const SQUARE = 900;
 
 /** Galvanized poles with an arm over the road and a flat lamp at its end. `loose` gets everything that a car can knock over. */
 export function createLampsView({ all }: Lamps, night: NightLights, loose: Loose[]): Group {
