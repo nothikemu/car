@@ -3,6 +3,7 @@ import { abs, attribute, cos, float, floor, Fn, fract, mix, normalLocal, positio
 import type { Vec3 } from '../../core/math';
 import type { NightLights } from '../../render/night';
 import { KINDS, type Body, type Kind, type Level } from './people-model';
+import type { Murmur } from '../../audio/gathering';
 import { MOODS, type Person } from './site';
 
 type Float = Node<'float'>;
@@ -45,6 +46,8 @@ interface One extends Person {
 export class Crowd {
   readonly group = new Group();
   private readonly time = uniform(0);
+  /** Beats of the music since it began. */
+  readonly beat = uniform(0);
   private readonly people: One[] = [];
   private readonly meshes: { kind: Kind; level: Level; mesh: Mesh; geometry: InstancedBufferGeometry; data: InstancedInterleavedBuffer }[] = [];
   private looked: Vec3 | null = null;
@@ -108,8 +111,8 @@ export class Crowd {
     const material = new MeshStandardNodeMaterial({ roughness: 0.85 });
     material.positionNode = Fn(() => {
       const t = this.time;
-      // A hundred and twenty-four beats a minute. Nobody is quite on them.
-      const beat = t.mul(6.49).add(phase.mul(0.16));
+      // Down on every beat. Nobody is quite on it.
+      const beat = this.beat.mul(Math.PI).add(phase.mul(0.16));
       const arm = step(0.5, limb);
       const left = step(limb, 1.5);
       const side = select(left.greaterThan(0.5), float(-1), float(1));
@@ -171,6 +174,19 @@ export class Crowd {
       moved = true;
     }
     return moved;
+  }
+
+  /** How loud all these people are together from somewhere, and where most of it comes from. */
+  murmur({ x, z }: { x: number; z: number }): Murmur {
+    const out = { loud: 0, x: 0, z: 0 };
+    for (const one of this.people) {
+      const power = 1 / ((one.x - x) ** 2 + (one.z - z) ** 2 + 9);
+      out.loud += power;
+      out.x += one.x * power;
+      out.z += one.z * power;
+    }
+    if (out.loud > 0) Object.assign(out, { x: out.x / out.loud, z: out.z / out.loud, loud: 0.7 * Math.sqrt(out.loud) });
+    return out;
   }
 
   update(dt: number, eye: Vec3, cars: readonly { position: Vec3; velocity: Vec3 }[]): void {

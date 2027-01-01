@@ -7,9 +7,11 @@ import type { VehicleState } from '../sim/vehicle-state';
 export interface Wishes extends DriverInputs {
   /** Comes from triggers, which already move at the speed of a finger. */
   analog: boolean;
+  /** Comes from a real steering wheel. The car's turns just as far. */
+  direct: boolean;
 }
 
-export const createWishes = (): Wishes => ({ ...createDriverInputs(), analog: false });
+export const createWishes = (): Wishes => ({ ...createDriverInputs(), analog: false, direct: false });
 
 /** Pedal travel per second. */
 const THROTTLE_PRESS = 3.5;
@@ -82,7 +84,8 @@ export class DriverControls {
     inputs.brake = follow(inputs.brake, wishes.brake, rate(BRAKE_PRESS), rate(PEDAL_RELEASE), dt);
     inputs.handbrake = follow(inputs.handbrake, wishes.handbrake, HANDBRAKE_PULL, HANDBRAKE_PULL, dt);
     inputs.clutch = follow(inputs.clutch, wishes.clutch, CLUTCH_PRESS, CLUTCH_RELEASE, dt);
-    this.turnWheel(dt, clamp(wishes.steer, -1, 1), state);
+    if (wishes.direct) [inputs.steer, this.steerRate] = [clamp(wishes.steer, -1, 1), 0];
+    else this.turnWheel(dt, clamp(wishes.steer, -1, 1), state);
     return inputs;
   }
 

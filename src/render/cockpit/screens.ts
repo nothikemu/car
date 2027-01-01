@@ -38,10 +38,12 @@ export function tirePressures(state: VehicleState): [number, number, number, num
 export class Screens {
   readonly main: Texture;
   readonly round: Texture;
-  /** Where the engine's revs end, in rpm. */
   /** Time of day on the clock. */
   hour = 12;
+  /** Where the engine's revs end, in rpm. */
   redline = 7500;
+  /** What the radio plays, and how far into it, or null. */
+  radio: { station: string; dial: string; song: string; share: number } | null = null;
   private readonly mainPen: Pen;
   private readonly roundPen: Pen;
   /** Every road as a line to draw, with the box it fits in. */
@@ -191,13 +193,15 @@ export class Screens {
     pen.fillRect(left + 24, 280, 122, 3);
     pen.fillRect(left + 40, 292, 90, 3);
     pen.fillRect(left + 58, 304, 54, 3);
-    text(pen, '98.4 FM', left + 186, 218, 24, AMBER, 'left', 700);
-    text(pen, 'Last Light', left + 186, 258, 32, IVORY, 'left', 650);
-    text(pen, 'The Long Straight', left + 186, 290, 23, DIM, 'left');
+    const { radio } = this;
+    text(pen, radio ? `${radio.dial} FM` : 'Radio', left + 186, 218, 24, radio ? AMBER : DIM, 'left', 700);
+    text(pen, radio?.song ?? 'Off', left + 186, 258, 32, radio ? IVORY : DIM, 'left', 650);
+    text(pen, radio?.station ?? '', left + 186, 290, 23, DIM, 'left');
+    if (!radio) return;
     pen.fillStyle = '#2a2925';
     pen.fillRect(left + 186, 316, width - left - 244, 5);
     pen.fillStyle = IVORY;
-    pen.fillRect(left + 186, 316, (width - left - 244) * ((performance.now() / 1000 / 214) % 1), 5);
+    pen.fillRect(left + 186, 316, (width - left - 244) * radio.share, 5);
   }
 
   /** Land against sea, darker where it is wooded, in coarse squares. */

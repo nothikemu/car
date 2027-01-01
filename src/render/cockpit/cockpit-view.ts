@@ -282,6 +282,10 @@ export class CockpitView {
     this.shine();
   }
 
+  set radio(radio: Screens['radio']) {
+    this.screens.radio = radio;
+  }
+
   /** Rain on the glass, and wipers against it. `wet` is how much water the last rain left. */
   setRain(dt: number, rain: number, wet: number, speed: number): void {
     const { glass, wiping } = this;

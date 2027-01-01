@@ -31,6 +31,7 @@ export interface Volumes {
   all: number;
   engine: number;
   around: number;
+  music: number;
 }
 
 /** Brings the parts of the orchestra together the way the listener hears them. */
@@ -39,12 +40,20 @@ export class Mixer {
   private readonly pipes: ConvolverNode;
   private readonly echoes: Record<keyof Echoes, GainNode>;
   private readonly engine: GainNode;
-  private readonly around: GainNode;
+  private readonly echoed: Record<'engine' | 'around', GainNode>;
+  /** Everything in the world but the player's engine goes in here. */
+  readonly around: GainNode;
   private readonly world: GainNode;
   private readonly veil: BiquadFilterNode;
   private readonly all: GainNode;
   /** For sounds that do not belong to the world. */
   readonly signals: GainNode;
+  /** The radio goes in here. It belongs to the player, not to the world. */
+  readonly radio: GainNode;
+  private readonly music: GainNode;
+  private readonly blanket: BiquadFilterNode;
+  private present = 1;
+  private drowned = 0;
   private inside: boolean | null = null;
 
   /** `tap` gives the node that carries a part. */
@@ -68,6 +77,12 @@ export class Mixer {
     Object.entries({ threshold: -22, knee: 14, ratio: 1.9, attack: 0.006, release: 0.35 }).forEach(([name, value]) => (ears[name as 'ratio'].value = value));
     ears.connect(this.all);
     this.signals = gain(0.5, this.all);
+    this.music = gain(0, this.all);
+    this.blanket = context.createBiquadFilter();
+    this.blanket.type = 'lowpass';
+    this.blanket.frequency.value = OPEN;
+    this.blanket.connect(this.music);
+    this.radio = gain(1, this.blanket);
     this.veil = context.createBiquadFilter();
     this.veil.type = 'lowpass';
     this.veil.frequency.value = OPEN;
@@ -83,18 +98,21 @@ export class Mixer {
     plain.buffer = this.buffer([exhaustImpulse(PLAIN_PIPE, context.sampleRate, 0.12, 0.4)]);
     this.fit(voice);
 
-    const send = gain(1, context.createGain());
+    const send = context.createGain();
+    // An echo is as loud as the player wants what it echoes.
+    this.echoed = { engine: gain(1, send), around: gain(1, send) };
     for (const part of PARTS) {
       const filter = context.createBiquadFilter();
       filter.type = 'lowpass';
       filter.Q.value = 0.5;
-      const level = gain(0, OWN.includes(part) ? this.engine : this.around);
+      const whose = OWN.includes(part) ? 'engine' : 'around';
+      const level = gain(0, this[whose]);
       filter.connect(level);
       const source = tap(part);
       if (part === 'pipes') source.connect(this.pipes).connect(filter);
       else if (part === 'otherPipes') source.connect(plain).connect(filter);
       else source.connect(filter);
-      if (ECHOING.includes(part)) level.connect(send);
+      if (ECHOING.includes(part)) level.connect(this.echoed[whose]);
       this.parts[part] = { level, filter };
     }
     this.echoes = Object.fromEntries(
@@ -146,13 +164,28 @@ export class Mixer {
 
   /** How present the world is: 1 as it is, 0 not at all, and in between as if through a wall. */
   attend(share: number): void {
+    this.present = share;
+    this.balance();
     this.turn(this.world.gain, share, 0.05);
     this.turn(this.veil.frequency, share < 0.9 ? 900 : OPEN, 0.05);
   }
 
-  set({ all, engine, around }: Volumes): void {
+  /** How much of the radio a loud stage nearby drowns out, 0 to 1. */
+  drown(share: number): void {
+    this.drowned = share;
+    this.balance();
+  }
+
+  /** Behind a menu the radio plays on in the next room. */
+  private balance(): void {
+    this.turn(this.radio.gain, (this.present === 0 ? 0.45 : 1) * (1 - 0.85 * this.drowned), 0.25);
+    this.turn(this.blanket.frequency, this.present === 0 ? 1100 : OPEN, 0.12);
+  }
+
+  set({ all, engine, around, music }: Volumes): void {
+    this.turn(this.music.gain, music ** 2 * 0.62);
     this.turn(this.all.gain, all ** 2 * 2.4);
-    this.turn(this.engine.gain, engine ** 2);
-    this.turn(this.around.gain, around ** 2);
+    for (const one of [this.engine, this.echoed.engine]) this.turn(one.gain, engine ** 2);
+    for (const one of [this.around, this.echoed.around]) this.turn(one.gain, around ** 2);
   }
 }

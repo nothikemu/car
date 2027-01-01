@@ -5,6 +5,7 @@ import type { ModelName } from '../../render/fleet-model';
 import type { Stranger } from '../../render/fleet-view';
 import { createVehicleState } from '../../sim/vehicle-state';
 import type { NightLights } from '../../render/night';
+import type { Murmur, StageSpot } from '../../audio/gathering';
 import { Crowd } from './crowd';
 import { Kit, type Finish, type Triple } from './kit';
 import type { Body, Kind } from './people-model';
@@ -62,6 +63,8 @@ export class FairView {
   ) {
     const { group } = this;
     group.name = 'fair';
+    // The screens keep time with the crowd.
+    this.crowd = new Crowd(bodies, night);
     const still = new Group();
     still.position.set(site.x, site.y, site.z);
     still.rotation.y = site.heading;
@@ -94,7 +97,6 @@ export class FairView {
     group.add(this.balloons.group, this.fireworks.mesh);
 
     // People stand on the map, not on the site, as they also do elsewhere.
-    this.crowd = new Crowd(bodies, night);
     this.crowd.add([...site.people, ...others.people]);
     group.add(this.crowd.group);
   }
@@ -347,12 +349,13 @@ export class FairView {
     pen.fillText('all night, all island', 512, 352);
     const words = new CanvasTexture(canvas);
     const { time, night } = this;
+    const { beat: beats } = this.crowd;
     const material = (columns: number, aspect: number, talks: boolean): MeshBasicNodeMaterial => {
       const one = new MeshBasicNodeMaterial();
       const at = uv();
       // Seen as the dots that such screens are made of: 2 cm apart.
       const cell = floor(at.x.mul(columns));
-      const beat = abs(sin(time.mul(6.49))).pow(3);
+      const beat = abs(cos(beats.mul(Math.PI))).pow(6);
       const level = abs(sin(time.mul(cell.mul(0.37).fract().add(0.6).mul(3.1)).add(cell.mul(1.7)))).mul(0.55).add(beat.mul(0.3)).add(0.08);
       const bars = step(at.y, level).mul(smoothstep(0.02, 0.1, fract(at.x.mul(columns)))).mul(smoothstep(0.98, 0.9, fract(at.x.mul(columns))));
       const dusk = mix(mix(vec3(0.03, 0.26, 0.3), vec3(0.9, 0.16, 0.08), at.y), vec3(1, 0.62, 0.12), at.y.mul(at.y));
@@ -412,6 +415,27 @@ export class FairView {
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     return mesh;
+  }
+
+  /** The stage, and the way its loudspeakers point. */
+  get loudspeakers(): StageSpot {
+    const { x, z } = this.site.at(PLACES.stage.a, PLACES.stage.o);
+    return { x, z, heading: this.site.heading + Math.PI };
+  }
+
+  /** Keeps time with the music, in beats. Without any, everybody hears their own. */
+  dance(dt: number, beats: number | null): void {
+    const { beat } = this.crowd;
+    beat.value = (beats ?? beat.value + dt * 2.03) % 1024;
+  }
+
+  murmur(here: { x: number; z: number }): Murmur {
+    return this.crowd.murmur(here);
+  }
+
+  /** Fireworks that have burst since somebody asked last. */
+  bangs(): { x: number; y: number; z: number }[] {
+    return this.fireworks.heard.splice(0);
   }
 
   /** `eye` is on the map, and `dark` how dark it is, 0 to 1. */

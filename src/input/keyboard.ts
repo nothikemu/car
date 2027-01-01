@@ -6,6 +6,9 @@ export class Keyboard {
   private readonly held = new Set<string>();
   private readonly presses = new Map<string, () => void>();
   private readonly listening = new AbortController();
+  /** Hears of every key that goes down. */
+  onAny: ((code: string) => void) | null = null;
+  private asked: ((code: string) => void) | null = null;
 
   constructor(target: EventTarget) {
     const { signal } = this.listening;
@@ -25,6 +28,11 @@ export class Keyboard {
     this.presses.set(code, action);
   }
 
+  /** Gives the next key to `answer`, and to nobody else. Null takes the question back. */
+  ask(answer: ((code: string) => void) | null): void {
+    this.asked = answer;
+  }
+
   releaseAll(): void {
     this.held.clear();
   }
@@ -36,11 +44,19 @@ export class Keyboard {
 
   private down(event: KeyboardEvent): void {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const { asked } = this;
+    if (asked) {
+      event.preventDefault();
+      this.asked = null;
+      asked(event.code);
+      return;
+    }
     // A focused button needs its Space key, and sliders and switches need the arrows as well.
     const onControl = (event.target as Partial<Element> | null)?.closest?.('button, input') != null;
     if (SCROLL_KEYS.has(event.code) && !onControl) event.preventDefault();
     if (event.repeat || this.held.has(event.code)) return;
     this.held.add(event.code);
     this.presses.get(event.code)?.();
+    this.onAny?.(event.code);
   }
 }

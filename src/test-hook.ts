@@ -206,7 +206,7 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
         const score = listener.hear(1 / 60, { state: drive.state, spec: vehicle.car, under: vehicle.chassis.wheels.map((w) => w.surface.name), inside, night: night ? 1 : 0, rain: 0, wet: 0, wind: 3, others: cast.collect(drive), present: 1 });
         scores.push({ at: t, score: structuredClone(score) });
       }
-      const sound = await record(vehicle.car.engine.voice, scores, end, inside, listener.echoes, { all: 0.8, engine: 0.9, around: 0.9 });
+      const sound = await record(vehicle.car.engine.voice, scores, end, inside, listener.echoes, { all: 0.8, engine: 0.9, around: 0.9, music: 0 });
       const bytes = new Uint8Array(await new Blob([sound.getChannelData(0), sound.getChannelData(1)]).arrayBuffer());
       let text = '';
       for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768));

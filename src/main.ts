@@ -2,6 +2,7 @@ import '@fontsource-variable/overpass';
 import { GPUTimer } from 'three/webgpu';
 import { Bells } from './audio/bells';
 import { Cast } from './audio/cast';
+import { after } from './audio/radio';
 import { Sound } from './audio/sound';
 import { Drive } from './core/drive';
 import { headingOf, MILE, MPH } from './core/math';
@@ -13,7 +14,9 @@ import type { CarSpec } from './sim/car-spec';
 import { createGroundPoint } from './sim/ground';
 import { Keyboard } from './input/keyboard';
 import { PAD } from './input/gamepad';
-import { DRIVE_KEYS, GO_KEYS, PlayerInput } from './input/player-input';
+import { Keys, type Action } from './input/bindings';
+import { PlayerInput } from './input/player-input';
+import { Rumble } from './input/rumble';
 import { loadAssets } from './render/assets';
 import { loadCar } from './render/car-model';
 import { ChaseCamera } from './render/chase-camera';
@@ -45,9 +48,11 @@ import { GarageScreen } from './ui/garage-screen';
 import { byId, moveFocus } from './ui/dom';
 import { Hud } from './ui/hud';
 import { MapScreen, type Stop } from './ui/map-screen';
+import { ControlsPage } from './ui/controls-page';
 import { Menu, defaultSettings } from './ui/menu';
 import { PaperMap } from './ui/paper-map';
 import { RaceHud } from './ui/race-hud';
+import { RadioSign } from './ui/radio-sign';
 import { recall, remember } from './ui/remember';
 import { ResultSign, StartSign, showTrouble } from './ui/signs';
 import { createTestHook } from './test-hook';
@@ -149,9 +154,13 @@ async function start(): Promise<void> {
   fit();
 
   const keyboard = new Keyboard(window);
-  const player = new PlayerInput(keyboard);
+  const keys = new Keys(keyboard, () => settings.keys);
+  const player = new PlayerInput(keys, () => settings.wheel, (by) => free(() => drive.vehicle.requestShift(by))());
+  const rumble = new Rumble();
   const controls = new DriverControls(first);
   const menu = new Menu(settings, { change: changed, close: closeMenu, backToRoad, map: openMap, garage: openGarage, photo: () => (menu.hide(), openPhoto()), replay: () => (menu.hide(), openReplay()), benchmark: startBenchmark, giveUp });
+  menu.controls = new ControlsPage(keys, keyboard, settings, () => remember(SETTINGS, settings));
+  void keys.read().then(() => menu.controls!.show());
   const paper = new PaperMap(land);
   const map = new MapScreen(paper, { go: goTo, close: closeMap });
   const hud = new Hud(paper, land, first);
@@ -163,7 +172,11 @@ async function start(): Promise<void> {
   const scoreHud = new ScoreHud();
   const sound = new Sound(land, first.engine.voice);
   const cast = new Cast();
-  const bells = new Bells((signal) => sound.signal(signal));
+  const radioSign = new RadioSign();
+  const bells = new Bells((signal) => {
+    sound.signal(signal);
+    if (signal === 'go' || signal === 'finish') sound.cheer();
+  });
   const skills = new Skills((credits) => {
     career.earn(credits);
     if (credits > 0) sound.signal('points');
@@ -221,6 +234,7 @@ async function start(): Promise<void> {
     overlay.toggle(settings.readout);
     scene.motion.wanted = settings.blur;
     sound.set(settings.volume);
+    sound.tune(settings.radio);
     // Races have the roads to themselves, and measurements must be the same every time.
     drive.traffic.active = settings.traffic && !festival.race && !benchmark.running;
     fit();
@@ -401,7 +415,7 @@ async function start(): Promise<void> {
   function develop(seconds: number): void {
     const { darkroom } = scene;
     if (photo.printed) return;
-    const [right, up, ahead] = [Number(keyboard.isDown('KeyD')) - Number(keyboard.isDown('KeyA')), Number(keyboard.isDown('KeyE')) - Number(keyboard.isDown('KeyQ')), Number(keyboard.isDown('KeyW')) - Number(keyboard.isDown('KeyS'))];
+    const [right, up, ahead] = [Number(keys.isDown('right')) - Number(keys.isDown('left')), Number(keys.isDown('shiftUp')) - Number(keys.isDown('shiftDown')), Number(keys.isDown('go')) - Number(keys.isDown('brake'))];
     const { look, move } = player.pad;
     if (!shot.taking) {
       const pace = WALK * seconds;
@@ -583,7 +597,7 @@ async function start(): Promise<void> {
     else openMenu();
   });
   menuButton.addEventListener('click', openMenu);
-  keyboard.onPress('KeyM', () => (map.visible ? closeMap() : openMap()));
+  keys.onPress('map', () => (map.visible ? closeMap() : openMap()));
   player.pad.onPress(PAD.menu, () => (menu.visible ? closeMenu() : openMenu()));
   player.pad.onPress(PAD.view, () => (map.visible ? closeMap() : openMap()));
   // On signs the cross moves between buttons, A presses and B goes back.
@@ -595,35 +609,56 @@ async function start(): Promise<void> {
 
   /** Keys for driving are dead while the menu is open, and while a measurement runs that they would spoil. */
   const free = (action: () => void) => () => void (benchmark.running || reading() || action());
-  const onPress = (code: string, action: () => void) => keyboard.onPress(code, free(action));
+  const onPress = (action: Action, act: () => void) => keys.onPress(action, free(act));
   const goInOrOut = () => {
     settings.inside = !settings.inside;
     changed();
   };
-  onPress('KeyC', goInOrOut);
-  onPress('KeyT', () => {
+  onPress('view', goInOrOut);
+  onPress('time', () => {
     const parts = Object.keys(HOURS) as DayPart[];
     settings.hour = HOURS[parts[(parts.indexOf(partOf(settings.hour)) + 1) % parts.length]!];
     changed();
   });
-  onPress('KeyR', backToRoad);
-  keyboard.onPress('KeyP', () => (photo.visible ? closePhoto() : openPhoto()));
+  onPress('road', backToRoad);
+  keys.onPress('photo', () => (photo.visible ? closePhoto() : openPhoto()));
   keyboard.onPress('KeyH', () => photo.toggle());
   const accept = () => void (festival.offer && !signUp() && startRace(festival.offer.id));
-  onPress('Enter', accept);
+  const turnDial = (by: 1 | -1) => () => {
+    settings.radio = after(settings.radio, by);
+    changed();
+  };
+  onPress('radio', turnDial(1));
+  player.pad.onPress(PAD.east, free(turnDial(1)));
+  player.pad.onPress(PAD.west, free(turnDial(-1)));
+  onPress('join', accept);
   player.pad.onPress(PAD.y, free(goInOrOut));
   player.pad.onPress(PAD.x, free(backToRoad));
   player.pad.onPress(PAD.right, free(() => drive.vehicle.requestShift(1)));
   player.pad.onPress(PAD.left, free(() => drive.vehicle.requestShift(-1)));
   // Whoever wants to go wants the engine running.
-  for (const code of GO_KEYS) onPress(code, () => drive.vehicle.startEngine());
-  onPress('KeyE', () => drive.vehicle.requestShift(1));
-  onPress('KeyQ', () => drive.vehicle.requestShift(-1));
+  onPress('go', () => drive.vehicle.startEngine());
+  onPress('shiftUp', () => drive.vehicle.requestShift(1));
+  onPress('shiftDown', () => drive.vehicle.requestShift(-1));
   for (let gear = 0; gear <= 6; gear++) {
-    onPress(`Digit${gear}`, () => {
+    keyboard.onPress(`Digit${gear}`, free(() => {
       if (settings.gearbox !== 'automatic') drive.vehicle.selectGear(gear);
-    });
+    }));
   }
+
+  /** The whole screen for the game, or back to the page. Esc then opens the menu, where the browser lets it. */
+  const fullScreen = () => {
+    if (document.fullscreenElement) return void document.exitFullscreen();
+    const { keyboard: lock } = navigator as { keyboard?: { lock?(keys: string[]): Promise<void> } };
+    document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(
+      () => lock?.lock?.(['Escape']).catch(() => {}),
+      () => void (wide.checked = false),
+    );
+  };
+  const wide = byId<HTMLInputElement>('full-screen');
+  wide.addEventListener('change', fullScreen);
+  document.addEventListener('fullscreenchange', () => void (wide.checked = document.fullscreenElement !== null));
+  keys.onPress('full', fullScreen);
 
   /** Where the pointer went down, to tell a click from a drag. */
   let pressed = { x: 0, y: 0 };
@@ -679,7 +714,8 @@ async function start(): Promise<void> {
     drive.vehicle.repair();
     // Always the same view, by day and in automatic, so that results can be compared.
     chosen = structuredClone(settings);
-    Object.assign(settings, defaultSettings());
+    const { keys, wheel, radio, volume } = chosen;
+    Object.assign(settings, defaultSettings(), { keys, wheel, radio, volume });
     apply();
     const road = land.road(BENCHMARK.road);
     drive.place(road, BENCHMARK.start, BENCHMARK.lateral, BENCHMARK.speed);
@@ -722,13 +758,14 @@ async function start(): Promise<void> {
     last = now;
 
     const parked = signUp();
-    if (parked && !raceHud.visible && !reading() && (keyboard.isDown(...DRIVE_KEYS) || player.wantsToGo())) takeTheWheel();
+    if (parked && !raceHud.visible && !reading() && (keys.isDown('go', 'brake', 'left', 'right', 'handbrake') || player.wantsToGo())) takeTheWheel();
     // The world stands still behind the menu.
     const passed = reading() ? 0 : seconds;
-    const down = (...codes: string[]) => !reading() && keyboard.isDown(...codes);
+    const down = (action: Action) => !reading() && keys.isDown(action);
+    if (menu.visible) menu.controls?.update(seconds);
 
     const inputs = controls.update(passed, player.read(!reading()), drive.state);
-    const rewinding = passed > 0 && !parked && !benchmark.running && (!festival.race || festival.racing) && (down('KeyB') || player.pad.holds(PAD.down));
+    const rewinding = passed > 0 && !parked && !benchmark.running && (!festival.race || festival.racing) && (down('rewind') || player.pad.holds(PAD.down));
     if (rewinding) {
       drive.rewind(passed * REWIND);
       recorder.rewind(passed * REWIND);
@@ -749,7 +786,7 @@ async function start(): Promise<void> {
       Object.assign(show, { covered: yard.covers, aspect: canvas.clientWidth / Math.max(canvas.clientHeight, 1) });
       show.update(seconds, drive.state, drive.vehicle.car.size);
     }
-    driver.update(passed, drive.state, { left: down('KeyZ'), right: down('KeyX') });
+    driver.update(passed, drive.state, { left: down('lookLeft'), right: down('lookRight') });
     if (settings.passing && !benchmark.running && festival.hour === null) settings.hour = (settings.hour + (passed * DAY_SPEED) / 3600) % 24;
     weather.step(passed, scene.sunshine);
     Object.assign(land.moisture, { wet: weather.wet, puddles: weather.puddles });
@@ -772,6 +809,8 @@ async function start(): Promise<void> {
     else if (padLooked) driver.letGo();
     padLooked = player.pad.look.x !== 0 || player.pad.look.y !== 0;
 
+    rumble.update(seconds, player.onPad ? player.pad.device : null, drive.state, passed > 0 && !parked && !rewinding ? settings.rumble : 0);
+
     bells.update(festival.race);
     const from = listener(seconds);
     const { state: seenState, vehicle: seen } = star();
@@ -789,8 +828,16 @@ async function start(): Promise<void> {
       others: cast.collect(film ? { cars: film.replay.cars, me: from ? null : film.replay.me, traffic: NOBODY } : drive),
       ...(from && { from }),
       pace: film ? tape.speed : 1,
+      ...scene.heard(from?.position ?? seenState.position),
+      horn: !film && !parked && (down('horn') || player.pad.holds(PAD.horn)),
       present: film ? Number(tape.playing && !photo.visible) : yard.visible && revving < Infinity ? 1 : reading() ? 0 : rewinding ? 0.4 : 1,
     });
+
+    for (const { x, y, z } of scene.bangs()) sound.bang(x, y, z);
+    scene.dance(passed, sound.beat);
+    const { radio } = sound;
+    scene.setRadio(radio && { station: radio.station.name, dial: radio.station.dial, song: radio.song.name, share: radio.at / radio.song.long });
+    radioSign.update(seconds, settings.radio, radio, parked || reading() || benchmark.running);
 
     others.length = 0;
     others.push(...scene.parked);

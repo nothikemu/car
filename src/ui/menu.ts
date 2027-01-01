@@ -1,8 +1,11 @@
 import type { Detail } from '../render/picture-scale';
 import type { Level } from '../race/race';
 import type { ShiftMode } from '../sim/gearbox';
+import type { Bindings } from '../input/bindings';
+import type { WheelSetup } from '../input/steering-wheel';
 import { HOURS, partOf, type DayPart } from '../world/sun';
 import type { Sky } from '../world/weather';
+import type { ControlsPage } from './controls-page';
 import { byId } from './dom';
 
 /** Everything the player can choose. The menu, the keys and the game all look at the same one. */
@@ -28,11 +31,17 @@ export interface Settings {
   readout: boolean;
   /** Whether the world smears as it rushes past. */
   blur: boolean;
-  /** Loudness of everything, of the player's own engine, and of all the rest, 0 to 1. */
-  volume: { all: number; engine: number; around: number };
+  /** The player's own keys, their steering wheel, and how much a gamepad shakes, 0 to 1. */
+  keys: Bindings;
+  wheel: WheelSetup | null;
+  rumble: number;
+  /** The station the radio is tuned to, or 'off'. */
+  radio: string;
+  /** Loudness of everything, of the player's own engine, of the radio, and of all the rest, 0 to 1. */
+  volume: { all: number; engine: number; music: number; around: number };
 }
 
-export const defaultSettings = (): Settings => ({ hour: HOURS.afternoon, passing: false, sky: 'fair', changing: false, inside: true, gearbox: 'automatic', help: 'full', level: 'medium', line: true, traffic: true, detail: 'auto', seat: { height: 0, reach: 0, fov: 0 }, readout: false, blur: true, volume: { all: 0.8, engine: 0.9, around: 0.9 } });
+export const defaultSettings = (): Settings => ({ hour: HOURS.afternoon, passing: false, sky: 'fair', changing: false, inside: true, gearbox: 'automatic', help: 'full', level: 'medium', line: true, traffic: true, detail: 'auto', seat: { height: 0, reach: 0, fov: 0 }, readout: false, blur: true, keys: {}, wheel: null, rumble: 0.8, radio: 'vesper', volume: { all: 0.8, engine: 0.9, music: 0.7, around: 0.9 } });
 
 interface MenuActions {
   /** A setting has changed. */
@@ -51,19 +60,23 @@ interface MenuActions {
 export class Menu {
   private readonly sign = byId('menu');
   private readonly seat = { height: byId<HTMLInputElement>('seat-height'), reach: byId<HTMLInputElement>('seat-reach'), fov: byId<HTMLInputElement>('seat-fov') };
-  private readonly volume = { all: byId<HTMLInputElement>('volume-all'), engine: byId<HTMLInputElement>('volume-engine'), around: byId<HTMLInputElement>('volume-around') };
+  private readonly volume = { all: byId<HTMLInputElement>('volume-all'), engine: byId<HTMLInputElement>('volume-engine'), music: byId<HTMLInputElement>('volume-music'), around: byId<HTMLInputElement>('volume-around') };
   private readonly readout = byId<HTMLInputElement>('show-readout');
   private readonly blur = byId<HTMLInputElement>('motion-blur');
   private readonly line = byId<HTMLInputElement>('show-line');
   private readonly traffic = byId<HTMLInputElement>('with-traffic');
   private readonly passing = byId<HTMLInputElement>('time-passes');
   private readonly changing = byId<HTMLInputElement>('weather-changes');
+  private readonly rumble = byId<HTMLInputElement>('rumble');
+  /** Where keys are changed. */
+  controls: ControlsPage | null = null;
 
   constructor(
     private readonly settings: Settings,
     { change, close, backToRoad, map, garage, photo, replay, benchmark, giveUp }: MenuActions,
   ) {
     this.sign.addEventListener('input', () => {
+      this.controls?.leave();
       this.read();
       this.show();
       change();
@@ -85,19 +98,25 @@ export class Menu {
   /** During a race the menu offers the way out of it instead of the map and the benchmark. */
   open(racing: boolean): void {
     this.show();
-    byId('menu-map').hidden = byId('menu-garage').hidden = byId('menu-measure').hidden = racing;
+    byId('menu-map').hidden = byId('menu-garage').hidden = racing;
+    byId<HTMLButtonElement>('menu-measure').disabled = racing;
     byId('menu-give-up').hidden = !racing;
     this.sign.hidden = false;
     byId('menu-close').focus({ preventScroll: true });
   }
 
   hide(): void {
+    this.controls?.leave();
     this.sign.hidden = true;
   }
 
   /** Brings the switches in line with the settings, which keys can change too. */
   show(): void {
     const { settings } = this;
+    const tab = this.picked('menu-tab');
+    for (const page of this.sign.querySelectorAll<HTMLElement>('.page')) page.hidden = page.id !== `menu-${tab}`;
+    this.controls?.show();
+    this.rumble.value = String(settings.rumble);
     this.pick('time', partOf(settings.hour));
     this.pick('sky', settings.sky);
     this.passing.checked = settings.passing;
@@ -107,13 +126,14 @@ export class Menu {
     this.pick('help', settings.help);
     this.pick('detail', settings.detail);
     this.pick('level', settings.level);
+    this.pick('radio', settings.radio);
     this.line.checked = settings.line;
     this.traffic.checked = settings.traffic;
     for (const name of ['height', 'reach', 'fov'] as const) this.seat[name].value = String(settings.seat[name]);
-    for (const name of ['all', 'engine', 'around'] as const) this.volume[name].value = String(settings.volume[name]);
+    for (const name of ['all', 'engine', 'music', 'around'] as const) this.volume[name].value = String(settings.volume[name]);
     this.readout.checked = settings.readout;
     this.blur.checked = settings.blur;
-    for (const name of ['gearbox', 'help'] as const) {
+    for (const name of ['gearbox', 'help', 'detail', 'radio'] as const) {
       for (const text of this.sign.querySelectorAll<HTMLElement>(`[data-${name}]`)) text.hidden = text.dataset[name] !== settings[name];
     }
   }
@@ -130,12 +150,14 @@ export class Menu {
     settings.help = this.picked('help') as Settings['help'];
     settings.detail = this.picked('detail') as Settings['detail'];
     settings.level = this.picked('level') as Level;
+    settings.radio = this.picked('radio');
     settings.line = this.line.checked;
     settings.traffic = this.traffic.checked;
     for (const name of ['height', 'reach', 'fov'] as const) settings.seat[name] = Number(this.seat[name].value);
-    for (const name of ['all', 'engine', 'around'] as const) settings.volume[name] = Number(this.volume[name].value);
+    for (const name of ['all', 'engine', 'music', 'around'] as const) settings.volume[name] = Number(this.volume[name].value);
     settings.readout = this.readout.checked;
     settings.blur = this.blur.checked;
+    settings.rumble = Number(this.rumble.value);
   }
 
   private pick(name: string, value: string): void {

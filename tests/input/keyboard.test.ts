@@ -75,4 +75,17 @@ describe('Keyboard', () => {
     key('keydown', 'KeyW');
     expect(keyboard.isDown('KeyW')).toBe(false);
   });
+
+  test('a question gets the next key, and nothing else hears of it', () => {
+    const [map, any, answer] = [vi.fn(), vi.fn(), vi.fn()];
+    keyboard.onPress('KeyM', map);
+    keyboard.onAny = any;
+    keyboard.ask(answer);
+    expect(key('keydown', 'KeyM').defaultPrevented).toBe(true);
+    expect(answer).toHaveBeenCalledWith('KeyM');
+    expect([map.mock.calls.length, any.mock.calls.length, keyboard.isDown('KeyM')]).toEqual([0, 0, false]);
+    key('keyup', 'KeyM');
+    key('keydown', 'KeyM');
+    expect([map.mock.calls.length, any.mock.calls.length]).toEqual([1, 1]);
+  });
 });

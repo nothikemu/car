@@ -205,22 +205,110 @@ kbd {
   white-space: nowrap;
 }
 
-/* Side by side where there is room, so that the menu fits on a laptop. */
-@media (min-width: 860px) {
-  #menu {
-    width: 800px;
-  }
-  #menu .columns {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0 34px;
-  }
+#menu {
+  width: min(664px, calc(100vw - 32px));
 }
 
-/* As tall as its longest text, so the menu does not jump when the gearbox changes. */
+/* As tall as its longest page, so that the tabs stay where they are. */
+#menu .page {
+  min-height: 428px;
+  margin: 18px 0 4px;
+}
+
+/* As tall as its longest text, for the same reason. */
 #menu .help {
-  min-height: 3em;
-  margin: 10px 0 8px;
+  min-height: 1.5em;
+  margin: 9px 0 15px;
+}
+
+#menu h3 + .pick + .check,
+#menu .pick:last-child {
+  margin-bottom: 18px;
+}
+
+#menu .actions {
+  gap: 8px;
+}
+
+#menu .actions button {
+  padding-inline: 14px;
+}
+
+#menu .check {
+  margin-bottom: 15px;
+}
+
+#menu .check kbd {
+  font-size: 13px;
+}
+
+/* Every key and what it does, in two columns. */
+#keys {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 30px;
+  margin-bottom: 8px;
+}
+
+#keys p {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0;
+}
+
+.key {
+  min-width: 34px;
+  min-height: 27px;
+  padding: 3px 9px 1px;
+  border-radius: 5px;
+  background: var(--line);
+  color: var(--face);
+  font-weight: 750;
+}
+
+.key.asked {
+  background: var(--warning);
+  color: var(--ink);
+}
+
+/* A sentence, and the button for it at its end. */
+.beside {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.beside p {
+  flex: 1;
+  margin: 0;
+}
+
+.quiet {
+  flex: none;
+  min-height: 34px;
+  padding: 6px 14px 4px;
+}
+
+#wheel-live {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+
+#wheel-live i {
+  flex: 1;
+  height: 8px;
+  margin-right: 10px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--line) calc(var(--share) * 100%), rgb(0 0 0 / 0.25) 0);
+}
+
+/* The wheel is a mark that moves, not a bar that fills. */
+#wheel-live [data-axis='steer'] {
+  background: linear-gradient(90deg, transparent calc(var(--share) * 96%), var(--line) 0 calc(var(--share) * 96% + 4%), transparent 0), rgb(0 0 0 / 0.25);
 }
 
 .slides {
@@ -294,6 +382,64 @@ kbd {
 #street.up {
   opacity: 1;
   transform: translate(-50%, 0);
+}
+
+/* The radio has a dial, and a needle that runs to the station. */
+
+#radio {
+  --line: var(--paint);
+  --face: var(--service);
+  --at: 0.5;
+  position: absolute;
+  top: 66px;
+  right: 14px;
+  width: 262px;
+  padding: 14px 18px 13px;
+  border-radius: 9px;
+  box-shadow:
+    inset 0 0 0 3px var(--service),
+    inset 0 0 0 5px var(--paint);
+  background: var(--service);
+  pointer-events: none;
+}
+
+#radio p {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0;
+  font-weight: 550;
+}
+
+#radio b {
+  font-size: 21px;
+  font-weight: 700;
+}
+
+#radio kbd {
+  font-size: 13px;
+}
+
+#radio-dial {
+  position: relative;
+  height: 17px;
+  margin-top: 8px;
+  background: repeating-linear-gradient(90deg, var(--paint) 0 2px, transparent 0 calc((100% - 2px) / 11)) 0 100% / 100% 9px no-repeat;
+}
+
+#radio-dial i {
+  position: absolute;
+  bottom: -2px;
+  left: calc(var(--at) * (100% - 4px));
+  width: 4px;
+  height: 20px;
+  border-radius: 1px;
+  background: var(--slow);
+  transition: left 0.45s cubic-bezier(0.3, 0.9, 0.35, 1);
+}
+
+#radio.off :is(#radio-dial, #radio-station) {
+  display: none;
 }
 
 /* Instruments for the view from outside: a small paper map, and the speed on a speed limit sign. */
@@ -1262,7 +1408,7 @@ button:focus-visible {
 
 /* Photos: a brown sign for a viewpoint, and the print on its own. */
 
-.photographing :is(#hud, #race, #lights, #notice, #score, #outcome, #hint, #offer, #street, #readout, #menu-button) {
+.photographing :is(#hud, #radio, #race, #lights, #notice, #score, #outcome, #hint, #offer, #street, #readout, #menu-button) {
   display: none !important;
 }
 

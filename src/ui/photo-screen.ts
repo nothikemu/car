@@ -9,6 +9,11 @@ interface Actions {
   close(): void;
 }
 
+/** Where a page is not allowed to save files by itself, the one around it may do so, and asks the player first. */
+interface Store {
+  save(file: { filename: string; data: Blob }): Promise<unknown>;
+}
+
 const input = (name: string) => byId<HTMLInputElement>(`photo-${name}`);
 
 /** Each slider: how it reads the camera, how it sets it, and what it says. Some run in powers, as a photographer's rings do. */
@@ -21,6 +26,8 @@ const SLIDES: Record<'lens' | 'aperture' | 'focus' | 'shutter' | 'light' | 'tilt
   tilt: { get: (c) => c.settings.tilt, set: (c, v) => c.set({ tilt: v }), say: (c) => `${c.settings.tilt.toFixed(0)}°` },
 };
 
+const BY_HAND = 'If nothing happens when you save it, press the picture for a while, or click it with the right button, and save it from there.';
+
 export const clock = (hour: number): string => {
   const minutes = Math.round(hour * 60);
   return `${((Math.floor(minutes / 60) + 11) % 12) + 1}:${String(minutes % 60).padStart(2, '0')} ${minutes >= 720 ? 'pm' : 'am'}`;
@@ -32,7 +39,10 @@ export class PhotoScreen {
   private readonly print = byId('print');
   private readonly picture = byId<HTMLImageElement>('print-picture');
   private readonly button = byId<HTMLButtonElement>('photo-take');
+  private readonly note = byId('print-note');
   private url = '';
+  private blob: Blob | null = null;
+  private store: Store | null = null;
   private on = false;
 
   constructor(
@@ -62,6 +72,20 @@ export class PhotoScreen {
     byId('photo-close').addEventListener('click', actions.close);
     byId('print-close').addEventListener('click', actions.close);
     byId('print-again').addEventListener('click', () => this.putAway());
+    const around = (window as { claude?: { use?(what: string): Promise<unknown> } }).claude;
+    around?.use?.('downloads').then(
+      (store) => (this.store = store as Store | null),
+      () => {},
+    );
+    byId('print-save').addEventListener('click', (event) => {
+      const { store, blob } = this;
+      if (!store || !blob) return;
+      event.preventDefault();
+      store.save({ filename: 'vesper.png', data: blob }).then(
+        () => (this.note.textContent = 'Saved.'),
+        ({ code }: { code?: string }) => (this.note.textContent = code === 'declined' ? 'Not saved.' : BY_HAND),
+      );
+    });
   }
 
   get visible(): boolean {
@@ -113,6 +137,8 @@ export class PhotoScreen {
   /** Shows the finished picture. */
   finish(picture: Blob): void {
     this.forget();
+    this.note.textContent = this.store ? '' : BY_HAND;
+    this.blob = picture;
     this.url = URL.createObjectURL(picture);
     this.picture.src = this.url;
     byId<HTMLAnchorElement>('print-save').href = this.url;
@@ -131,6 +157,7 @@ export class PhotoScreen {
   private forget(): void {
     if (this.url) URL.revokeObjectURL(this.url);
     this.url = '';
+    this.blob = null;
     this.picture.removeAttribute('src');
   }
 

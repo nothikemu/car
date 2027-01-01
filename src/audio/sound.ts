@@ -1,4 +1,8 @@
 import { headingOf } from '../core/math';
+import { Horn } from './horn';
+import { Gathering, REACH, seenFrom, type Murmur, type StageSpot } from './gathering';
+import { Music } from './music';
+import { STAGE, stationOf, type OnAir } from './radio';
 import type { CarSpec, VoiceSpec } from '../sim/car-spec';
 import type { VehicleState } from '../sim/vehicle-state';
 import type { Land } from '../world/island/land';
@@ -36,6 +40,11 @@ export interface Hearing {
   from?: Ear;
   /** How fast time goes by: in slow motion everything sounds lower. */
   pace?: number;
+  /** The festival's stage, and the people around. */
+  stage?: StageSpot;
+  murmur?: Murmur;
+  /** Whether the player is on the horn. */
+  horn?: boolean;
   /** How present the world is: 1 while driving, less while time runs backward, 0 behind a menu. */
   present: number;
 }
@@ -158,7 +167,11 @@ export class Sound {
   private mixer: Mixer | null = null;
   private tell: ((message: Message) => void) | null = null;
   private readonly listener: Listener;
-  private volumes: Volumes = { all: 1, engine: 1, around: 1 };
+  private volumes: Volumes = { all: 1, engine: 1, around: 1, music: 1 };
+  private music: Music | null = null;
+  private gathering: Gathering | null = null;
+  private station = 'off';
+  private horn: Horn | null = null;
   private failed = false;
 
   constructor(
@@ -196,6 +209,14 @@ export class Sound {
     const { tap, tell } = await orchestraFor(context, this.voice);
     const mixer = new Mixer(context, tap, this.voice);
     mixer.set(this.volumes);
+    const fetched = (folder: string) => async (name: string) => {
+      const answer = await fetch(`${import.meta.env.BASE_URL}${folder}/${name}.mp3`);
+      if (!answer.ok) throw new Error(`${name}: ${answer.status}`);
+      return context.decodeAudioData(await answer.arrayBuffer());
+    };
+    this.gathering = new Gathering(context, mixer.around, fetched('sounds'));
+    this.horn = new Horn(context, mixer.around);
+    this.music = new Music(context, mixer.radio, this.gathering.stage, fetched('music'));
     [this.mixer, this.tell] = [mixer, tell];
   }
 
@@ -211,11 +232,43 @@ export class Sound {
     this.mixer?.set(volumes);
   }
 
+  /** Turns the radio to a station, or off. */
+  tune(station: string): void {
+    this.station = station;
+  }
+
+  /** What the radio plays. */
+  get radio(): OnAir | null {
+    return this.music?.radio ?? null;
+  }
+
+  /** Beats since the song on the stage began, as they arrive at the ears, or null if nothing plays there. */
+  get beat(): number | null {
+    const live = this.music?.live;
+    return live && this.playing ? ((live.at - ((this.context as { outputLatency?: number }).outputLatency ?? 0)) * live.song.bpm) / 60 : null;
+  }
+
+  /** The people around have seen something worth a shout. */
+  cheer(): void {
+    this.gathering?.cheer();
+  }
+
+  bang(x: number, y: number, z: number): void {
+    if (this.playing) this.gathering?.bang(x, y, z);
+  }
+
   update(dt: number, hearing: Hearing): void {
-    const { mixer, tell } = this;
+    const { mixer, tell, music, gathering } = this;
     if (!mixer || !tell || dt <= 0) return;
     mixer.attend(hearing.present);
+    this.horn?.press((hearing.horn ?? false) && hearing.present === 1, hearing.spec.massKg, hearing.inside);
+    const { state, from, stage, murmur = { loud: 0, x: 0, z: 0 } } = hearing;
+    const at = from?.position ?? state.position;
+    const here = { x: at.x, z: at.z, heading: from?.heading ?? headingOf(state.orientation) };
+    music?.update(stationOf(this.station), stage && seenFrom(here, stage.x, stage.z).away < REACH ? STAGE : null);
     if (hearing.present === 0) return;
+    gathering?.update(dt, here, hearing.inside, Math.abs(state.speed), stage ?? null, murmur);
+    mixer.drown(gathering?.drowns ?? 0);
     const score = this.listener.hear(dt, hearing);
     mixer.sit(hearing.inside);
     mixer.surround(this.listener.echoes);

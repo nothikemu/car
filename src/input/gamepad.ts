@@ -2,7 +2,7 @@ import { clamp } from '../core/math';
 import type { Wishes } from './driver-controls';
 
 /** Buttons of the standard layout, by the names on the most common pads. */
-export const PAD = { a: 0, b: 1, x: 2, y: 3, left: 4, right: 5, brake: 6, gas: 7, view: 8, menu: 9, up: 12, down: 13 } as const;
+export const PAD = { a: 0, b: 1, x: 2, y: 3, left: 4, right: 5, brake: 6, gas: 7, view: 8, menu: 9, horn: 10, up: 12, down: 13, west: 14, east: 15 } as const;
 
 /** Sticks never rest exactly in the middle. */
 const DEAD = 0.09;
@@ -21,7 +21,15 @@ export class GamepadInput {
   readonly look = { x: 0, y: 0 };
   readonly move = { x: 0, y: 0 };
 
+  /** What a steering wheel calls itself, which is no gamepad even if the browser says so. */
+  not: string | null = null;
+
   constructor(private readonly pads: () => (Gamepad | null)[] = () => [...(navigator.getGamepads?.() ?? [])]) {}
+
+  /** The pad itself, or null. */
+  get device(): Gamepad | null {
+    return this.pads().find((p) => p?.connected && p.mapping === 'standard' && p.id !== this.not) ?? null;
+  }
 
   /** Calls `action` once each time the button goes down. */
   onPress(button: number, action: () => void): void {
@@ -30,12 +38,12 @@ export class GamepadInput {
 
   /** Whether a button is down right now. */
   holds(button: number): boolean {
-    return this.pads().some((p) => p?.connected && p.mapping === 'standard' && p.buttons[button]?.pressed);
+    return this.device?.buttons[button]?.pressed ?? false;
   }
 
   /** Reads the pad into `out`. Returns false, and leaves `out` alone, when there is no pad or nobody touches it. */
   read(out: Wishes): boolean {
-    const pad = this.pads().find((p) => p?.connected && p.mapping === 'standard');
+    const pad = this.device;
     if (!pad) {
       this.held.clear();
       this.look.x = this.look.y = this.move.x = this.move.y = 0;

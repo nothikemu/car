@@ -10,6 +10,8 @@ import type { VehicleState } from '../sim/vehicle-state';
 import { IslandView } from '../world/island/island-view';
 import { LAMP_LIGHT, passingLight } from '../world/island/lamps';
 import type { Land } from '../world/island/land';
+import type { Murmur, StageSpot } from '../audio/gathering';
+import type { Screens } from './cockpit/screens';
 import { FairView } from '../world/fair/fair-view';
 import { Site } from '../world/fair/site';
 import { spectators } from '../world/fair/spectators';
@@ -273,6 +275,26 @@ export class GameScene {
     land.solid.push((x, z, radius, out) => {
       for (const one of solid) if (one.kind === 'wall' && reaches(one, x, z, radius)) out.push(one);
     });
+  }
+
+  /** What there is to hear of the festival and of the people around a place. */
+  heard(here: { x: number; z: number }): { stage?: StageSpot; murmur?: Murmur } {
+    return this.fair ? { stage: this.fair.loudspeakers, murmur: this.fair.murmur(here) } : {};
+  }
+
+  /** Where fireworks have burst since somebody asked last. */
+  bangs(): { x: number; y: number; z: number }[] {
+    return this.fair?.bangs() ?? [];
+  }
+
+  /** The festival dances to the music, `beats` after it began, or to its own if there is none. */
+  dance(dt: number, beats: number | null): void {
+    this.fair?.dance(dt, beats);
+  }
+
+  /** What the cockpit's screen says about the radio. */
+  setRadio(radio: Screens['radio']): void {
+    this.cockpit.radio = radio;
   }
 
   /** Cars on show at the festival, if it is near enough to see them. */

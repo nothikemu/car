@@ -78,7 +78,11 @@ export class Fireworks {
     this.data.needsUpdate = true;
   }
 
+  /** Where shells have burst that nobody has heard yet. */
+  readonly heard: { x: number; y: number; z: number }[] = [];
+
   private burst(x: number, y: number, z: number, color: Triple): void {
+    this.heard.push({ x, y, z });
     const second = COLORS[Math.floor(Math.random() * COLORS.length)]!;
     const ring = Math.random() < 0.3;
     for (let i = 0; i < SHELL.stars; i++) {

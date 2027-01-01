@@ -2,7 +2,7 @@
  * Plays the built game with real key presses and clicks, and checks that it does what it is told.
  *
  *     npm run build
- *     node tests/visual/play.mjs [drive|cockpit|garage|map|race|roam|photo|replay|gamepad|benchmark|sound|plainsound ...]
+ *     node tests/visual/play.mjs [drive|cockpit|controls|garage|map|race|roam|photo|replay|gamepad|benchmark|sound|plainsound ...]
  *
  * Without a graphics card a frame takes a good part of a second, and the game never runs more than a tenth of a second per
  * frame. So the page draws its picture small, and each part still needs about a minute. Two at a time are faster.
@@ -22,6 +22,9 @@ async function open(page, url) {
   await page.goto(url);
   await page.locator('#drive:not([disabled])').waitFor({ timeout: 90000 });
 }
+
+/** Opens a page of the menu, which has to be up. */
+const turnTo = (page, tab) => page.locator('#menu').getByText(tab, { exact: true }).first().click();
 
 async function drive(page, url) {
   await open(page, url);
@@ -83,6 +86,11 @@ async function drive(page, url) {
   assert.deepEqual([later.rpm, later.position], [rpm, position]);
   step('Esc opens the menu, and the world stands still behind it');
 
+  await turnTo(page, 'Picture');
+  await page.locator('#full-screen').check();
+  await page.waitForFunction(() => document.fullscreenElement !== null);
+  await page.locator('#full-screen').uncheck();
+  await page.waitForFunction(() => document.fullscreenElement === null);
   await page.locator('#show-readout').check();
   await page.keyboard.press('Escape');
   await page.locator('#menu').waitFor({ state: 'hidden' });
@@ -106,15 +114,17 @@ async function cockpit(page, url) {
   step('dragging looks around');
 
   await page.locator('#menu-button').click();
+  await turnTo(page, 'World');
   await page.getByText('Night', { exact: true }).click();
   await page.getByText('Rain', { exact: true }).click();
   await page.getByText('Time passes', { exact: true }).click();
+  await turnTo(page, 'Driving');
   await page.getByText('Lever', { exact: true }).click();
   await page.getByText('None', { exact: true }).click();
   await page.locator('#seat-height').fill('0.03');
   assert.match(await page.locator('#menu').innerText(), /E shifts up, Q down/);
   assert.match(await page.locator('#menu').innerText(), /Easy on the gas/);
-  const wanted = { hour: 22.5, passing: true, sky: 'rain', changing: false, inside: true, gearbox: 'manual', help: 'none', level: 'medium', line: true, traffic: true, detail: 'auto', seat: { height: 0.03, reach: 0, fov: 0 }, readout: false, blur: true, volume: { all: 0.8, engine: 0.9, around: 0.9 } };
+  const wanted = { hour: 22.5, passing: true, sky: 'rain', changing: false, inside: true, gearbox: 'manual', help: 'none', level: 'medium', line: true, traffic: true, detail: 'auto', seat: { height: 0.03, reach: 0, fov: 0 }, readout: false, blur: true, keys: {}, wheel: null, rumble: 0.8, radio: 'vesper', volume: { all: 0.8, engine: 0.9, music: 0.7, around: 0.9 } };
   assert.deepEqual(await settings(page), wanted);
   assert.deepEqual(await page.evaluate(() => [drivingSim.weather.sky, drivingSim.weather.wet]), ['rain', 1]);
   assert.deepEqual(await page.evaluate(() => ({ ...drivingSim.drive.vehicle.aids })), { antiLock: false, traction: false, stability: false });
@@ -141,6 +151,89 @@ async function cockpit(page, url) {
   assert.ok(hour >= 8.1 && hour < 9, `it is ${hour}`);
   assert.deepEqual(others, (({ hour: _, ...rest }) => ({ ...rest, inside: false }))(wanted));
   step('settings are still there after the page was closed');
+}
+
+async function controls(page, url) {
+  // A wheel whose pedals rest at 1, and a pad that counts how often it is shaken.
+  await page.addInitScript(() => {
+    const button = () => ({ pressed: false, value: 0 });
+    window.shakes = [];
+    window.pad = { id: 'Pad', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, button), vibrationActuator: { playEffect: async (kind, effect) => void window.shakes.push(effect) } };
+    window.wheel = { id: 'Test Wheel (Vendor: 1234 Product: 5678)', connected: true, mapping: '', axes: [0, 0, 1, 1], buttons: Array.from({ length: 12 }, button) };
+    navigator.getGamepads = () => [window.pad, window.wheel];
+  });
+  await open(page, url);
+  await page.locator('#drive').click();
+  await page.keyboard.press('KeyC');
+  await page.keyboard.press('Escape');
+  await turnTo(page, 'Controls');
+  const key = (name) => page.locator('#keys p').filter({ hasText: name }).locator('button');
+  assert.equal(await key('Rewind').innerText(), 'B');
+  await key('Go').click();
+  assert.equal(await key('Go').innerText(), 'Press a key');
+  await page.keyboard.press('KeyI');
+  assert.equal(await key('Go').innerText(), 'I');
+  await key('Rewind').click();
+  await page.keyboard.press('KeyC');
+  assert.deepEqual([await key('Rewind').innerText(), await key('Inside, outside').innerText()], ['C', 'B']);
+  assert.match(await page.locator('#keys-note').innerText(), /Inside, outside is on B now/);
+  await key('Map').click();
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#menu').isVisible(), true);
+  assert.equal(await key('Map').innerText(), 'M');
+  step('keys can be changed, two trade places, and Esc leaves one as it was');
+
+  await page.locator('#menu-close').click();
+  await page.keyboard.down('KeyI');
+  await until(page, 's.speed > 4');
+  await page.keyboard.up('KeyI');
+  await page.keyboard.down('KeyW');
+  await until(page, 's.throttle < 0.05');
+  await page.keyboard.up('KeyW');
+  step('the new key drives, and the old one does nothing');
+
+  await page.evaluate(() => Object.assign(pad.buttons[7], { pressed: true, value: 1 }));
+  await until(page, 's.speed > 6');
+  await page.evaluate(() => Object.assign(pad.buttons[0], { pressed: true, value: 1 }));
+  await page.waitForFunction('shakes.some((one) => one.weakMagnitude > 0.05)', null, { timeout: 60000 });
+  await page.evaluate(() => [0, 7].forEach((i) => Object.assign(pad.buttons[i], { pressed: false, value: 0 })));
+  step('the gamepad shakes when the handbrake locks the wheels');
+
+  await page.locator('#menu-button').click();
+  await page.locator('#wheel-set').click();
+  const tells = (words) => page.waitForFunction((w) => document.querySelector('#wheel-text').textContent.includes(w), words, { timeout: 60000 });
+  await tells('to the left');
+  await page.waitForTimeout(1500);
+  const turn = (axis, value) => page.evaluate(([a, v]) => (wheel.axes[a] = v), [axis, value]);
+  await turn(0, -1);
+  await tells('to the right');
+  await turn(0, 1);
+  await tells('Press the gas');
+  await turn(0, 0);
+  for (const [axis, next] of [[2, 'brake'], [3, 'next gear']]) {
+    await turn(axis, -1);
+    await page.waitForTimeout(1200);
+    await turn(axis, 1);
+    await tells(next);
+  }
+  for (const [button, next] of [[4, 'gear below'], [5, 'handbrake']]) {
+    await page.evaluate((b) => (wheel.buttons[b].pressed = true), button);
+    await tells(next);
+    await page.evaluate((b) => (wheel.buttons[b].pressed = false), button);
+  }
+  await page.locator('#wheel-skip').click();
+  await tells('Test Wheel');
+  assert.deepEqual((await settings(page)).wheel, { id: 'Test Wheel (Vendor: 1234 Product: 5678)', steer: { axis: 0, from: -1, to: 1 }, gas: { axis: 2, from: 1, to: -1 }, brake: { axis: 3, from: 1, to: -1 }, up: 4, down: 5 });
+  await page.locator('#menu-close').click();
+  await turn(0, 0.5);
+  await turn(2, -1);
+  await until(page, 's.throttle > 0.9 && s.steeringWheel < -1');
+  step('a steering wheel is set up by moving it, and drives the car');
+
+  await open(page, url);
+  assert.deepEqual([(await settings(page)).keys, (await settings(page)).wheel.up], [{ go: 'KeyI', rewind: 'KeyC', view: 'KeyB' }, 4]);
+  assert.match(await page.locator('#start .keys').innerText(), /I\s*S\s*Go, brake/);
+  step('all of it is still there on the next visit, and the first sign shows the new keys');
 }
 
 async function garage(page, url) {
@@ -292,6 +385,7 @@ async function roam(page, url) {
   step('there is traffic on the roads');
 
   await page.locator('#menu-button').click();
+  await turnTo(page, 'World');
   await page.locator('#with-traffic').uncheck();
   await page.locator('#menu-close').click();
   await page.waitForFunction('drivingSim.drive.traffic.cars.length === 0', null, { timeout: 60000 });
@@ -328,6 +422,10 @@ async function roam(page, url) {
 }
 
 async function photo(page, url) {
+  // Claude's pages save files only through the page around them, which asks the player first.
+  await page.addInitScript(() => {
+    window.claude = { use: async (what) => (what === 'downloads' ? { save: async (file) => ((window.saved = file), { status: 'saved' }) } : null) };
+  });
   await open(page, url);
   await page.locator('#drive').click();
   await page.keyboard.press('KeyC');
@@ -375,6 +473,13 @@ async function photo(page, url) {
   assert.ok(size.width >= 300 && size.high - size.low > 100, `a picture with something on it: ${JSON.stringify(size)}`);
   assert.ok(size.colored < 12, `in black and white: ${size.colored}`);
   step('the print is a real picture, in black and white');
+
+  await page.locator('#print-save').click();
+  await page.waitForFunction(() => document.querySelector('#print-note').textContent === 'Saved.');
+  const saved = await page.evaluate(() => ({ name: saved.filename, type: saved.data.type, size: saved.data.size }));
+  assert.deepEqual([saved.name, saved.type], ['vesper.png', 'image/png']);
+  assert.ok(saved.size > 5000, `${saved.size} bytes`);
+  step('and can be saved through the page around the game');
 
   await page.locator('#print-close').click();
   await page.locator('#print').waitFor({ state: 'hidden' });
@@ -529,6 +634,33 @@ async function sound(page, url) {
     mixer.all.disconnect(meter);
     return Math.sqrt(data.reduce((sum, v) => sum + v * v, 0) / data.length);
   });
+  // First the radio. The engine is turned down, so that there is nothing else.
+  const radio = () => page.evaluate(() => drivingSim.sound.radio && `${drivingSim.sound.radio.station.name}: ${drivingSim.sound.radio.song.name}`);
+  await page.evaluate(() => Object.assign(drivingSim.settings.volume, { engine: 0, around: 0, music: 1 }));
+  await page.keyboard.press('KeyN');
+  await page.waitForFunction("drivingSim.sound.radio?.station.id === 'undertow' && drivingSim.sound.music.car.song === 'cinder'", null, { timeout: 60000 });
+  await page.waitForFunction(() => /Cinder[\s\S]*Undertow 101\.7/.test(document.querySelector('#radio').innerText), null, { timeout: 30000 });
+  await page.waitForTimeout(2500);
+  const music = await loud();
+  assert.ok(music > 0.01, `music can be heard: ${music}`);
+  for (let i = 0; i < 3; i++) await page.keyboard.press('KeyN');
+  assert.equal(await page.evaluate(() => drivingSim.settings.radio), 'off');
+  await page.waitForTimeout(1500);
+  const off = await loud();
+  assert.ok(off < music * 0.02, `silent without it: ${off} after ${music}`);
+  assert.equal(await radio(), null);
+  await page.evaluate(() => Object.assign(drivingSim.settings.volume, { engine: 0, around: 0.9, music: 0.7 }));
+  await page.keyboard.press('KeyT');
+  await page.waitForTimeout(1000);
+  const street = await loud();
+  await page.keyboard.down('KeyH');
+  const horn = await loud();
+  await page.keyboard.up('KeyH');
+  assert.ok(horn > street * 2 && horn > 0.01, `H is the horn: ${horn} in a street of ${street}`);
+  await page.evaluate(() => Object.assign(drivingSim.settings.volume, { engine: 0.9 }));
+  await page.keyboard.press('KeyT');
+  step('N turns the dial, the sign names the song, after the last station comes silence, and H is the horn');
+
   await page.keyboard.down('KeyW');
   await until(page, 's.speed > 6');
   const driving = await loud();
@@ -540,6 +672,7 @@ async function sound(page, url) {
   await page.waitForTimeout(2500);
   const reading = await loud();
   assert.ok(reading < driving * 0.05, `quiet behind the menu: ${reading} after ${driving}`);
+  await turnTo(page, 'Sound');
   await page.locator('#volume-all').fill('0');
   await page.locator('#menu-close').click();
   await page.waitForTimeout(2500);
@@ -559,7 +692,7 @@ async function plainsound(page, url) {
   step('plays without a thread of its own too');
 }
 
-const parts = { drive, cockpit, garage, map, race, roam, photo, replay, gamepad, benchmark, sound, plainsound };
+const parts = { drive, cockpit, controls, garage, map, race, roam, photo, replay, gamepad, benchmark, sound, plainsound };
 const wanted = process.argv.slice(2);
 for (const name of wanted.length ? wanted : Object.keys(parts)) {
   const { page, url, errors, close } = await openGame({ width: 1100, height: 620 });
