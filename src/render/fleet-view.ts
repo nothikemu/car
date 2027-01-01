@@ -4,7 +4,8 @@ import { headingOf, type Quat, type Vec3 } from '../core/math';
 import type { VehicleState } from '../sim/vehicle-state';
 import { CATALOG, type CarId } from '../garage/catalog';
 import type { FleetModel, FleetModels, FleetShape, ModelName } from './fleet-model';
-import { createFleetMaterial } from './materials/fleet';
+import { createFleetMaterial, createSpokeHazeMaterial } from './materials/fleet';
+import { bowl, dissolved, hazeOf } from './spokes';
 import type { NightLights } from './night';
 import { SHADOW_LAYER } from '../world/sky';
 import type { WorldOrigin } from './world-origin';
@@ -95,12 +96,13 @@ class Crowd {
     this.mesh.visible = false;
   }
 
-  add({ elements: m }: Matrix4, { model, paint, flakes, stripe, number, pose, left, right, who = 1, off }: Stranger, lights: number): void {
+  /** `rim` is how large the rim is, for a wheel, whose `lights` tell how much of its spokes has become a haze. */
+  add({ elements: m }: Matrix4, { model, paint, flakes, stripe, number, pose, left, right, who = 1, off }: Stranger, lights: number, rim = 0): void {
     if (this.count >= this.most) return;
     const { array } = this.cars;
     let k = this.count++ * STRIDE;
     for (let row = 0; row < 3; row++) for (let column = 0; column < 4; column++) array[k++] = m[column * 4 + row]!;
-    for (const value of [...paint, flakes, ...stripe, number, pose.brake, left, right, off ? -1 : lights, ...(NUMBERS[model] ?? NOWHERE), ...ROOMS[model]]) array[k++] = value;
+    for (const value of [...paint, flakes, ...stripe, number, pose.brake, left, right, off ? -1 : lights, ...(rim ? [rim, 0, 0, 1e3] : (NUMBERS[model] ?? NOWHERE)), ...ROOMS[model]]) array[k++] = value;
     array[k - 1]! += who * 2;
   }
 
@@ -119,7 +121,7 @@ class Crowd {
 export class FleetView {
   readonly group = new Group();
   /** For each model its levels of detail, and a lighter one of those that throw shadows close by. */
-  private readonly crowds: Record<string, { model: FleetModel; body: Crowd[]; wheel: Crowd[]; shadow: Crowd }> = {};
+  private readonly crowds: Record<string, { model: FleetModel; body: Crowd[]; wheel: Crowd[]; shadow: Crowd; haze: Crowd; rim: number }> = {};
   private readonly shades: Crowd;
   private readonly glows: Glows;
   private readonly car = new Matrix4();
@@ -128,6 +130,8 @@ export class FleetView {
   constructor(models: FleetModels, occlusion: Texture, night: NightLights) {
     this.group.name = 'fleet';
     const material = createFleetMaterial(models.kinds, night);
+    const spinning = createSpokeHazeMaterial();
+    const isRim = models.kinds.indexOf('rim');
     for (const [name, model] of Object.entries(models.models)) {
       const crowd = (shape: FleetShape, most: number, shadow: 'yes' | 'no' | 'only') => {
         const one = new Crowd(shape, material, most, shadow);
@@ -135,7 +139,12 @@ export class FleetView {
         return one;
       };
       const all = (shapes: FleetShape[], most: number, near: 'yes' | 'no') => shapes.map((shape, level) => crowd(shape, most, level < 2 ? near : 'yes'));
-      this.crowds[name] = { model, body: all(model.body, MOST, 'no'), wheel: all(model.wheel, MOST * 4, 'no'), shadow: crowd(model.body[2]!, MOST, 'only') };
+      const { vertices: v, index } = model.wheel[0]!;
+      const spokes = hazeOf((i) => [v[i * 8]!, v[i * 8 + 1]!, v[i * 8 + 2]!], (index as Uint16Array).filter((_, k) => v[index[k - (k % 3)]! * 8 + 7] === isRim));
+      const haze = new Crowd(bowl(spokes, 1), spinning, MOST * 4, 'no');
+      haze.mesh.renderOrder = 2;
+      this.group.add(haze.mesh);
+      this.crowds[name] = { model, body: all(model.body, MOST, 'no'), wheel: all(model.wheel, MOST * 4, 'no'), shadow: crowd(model.body[2]!, MOST, 'only'), haze, rim: spokes.radius };
     }
     this.shades = new Crowd(ground(), createShadeMaterial(occlusion), MOST * 2, 'no');
     this.shades.mesh.renderOrder = 1;
@@ -143,29 +152,30 @@ export class FleetView {
     this.group.add(this.shades.mesh, this.glows.mesh);
   }
 
-  /** `eye` is the camera in world meters. `lights` is 1 when cars have their lights on. */
-  update(cars: readonly Stranger[], eye: Vec3, origin: WorldOrigin, lights: number): void {
+  /** `eye` is the camera in world meters. `lights` is 1 when cars have their lights on. `smears` is false while the shutter itself catches how wheels turn. */
+  update(cars: readonly Stranger[], eye: Vec3, origin: WorldOrigin, lights: number, smears = true): void {
     for (const stranger of cars) {
       const { pose } = stranger;
       const { position: p, orientation: q } = pose;
       const away = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z);
       const level = LEVELS.findIndex((far) => away < far);
       if (level < 0) continue;
-      const { model, body, wheel, shadow } = this.crowds[stranger.model]!;
-      const at = place.set(p.x - origin.x, p.y, p.z - origin.z);
-      this.car.compose(at, turn.set(q.x, q.y, q.z, q.w), ONE);
+      const { model, body, wheel, shadow, haze, rim } = this.crowds[stranger.model]!;
+      if (away < 260) this.addShade(stranger, model, origin);
+      this.car.compose(place.set(p.x - origin.x, p.y, p.z - origin.z), turn.set(q.x, q.y, q.z, q.w), ONE);
       body[level]!.add(this.car, stranger, lights);
       if (level < 2) shadow.add(this.car, stranger, 0);
-      this.addWheels(stranger, model, wheel[level]!);
-      if (away < 260) this.addShade(stranger, model, at);
+      const { going } = stranger;
+      const spun = smears && going && level < 2 ? dissolved(Math.hypot(going.x, going.z) / model.radius) : 0;
+      this.addWheels(stranger, model, wheel[level]!, haze, spun, rim);
       if (lights > 0 && !stranger.off) this.glows.add(this.car, model, pose.brake, eye, origin);
     }
-    for (const { body, wheel, shadow } of Object.values(this.crowds)) for (const crowd of [...body, ...wheel, shadow]) crowd.send();
+    for (const { body, wheel, shadow, haze } of Object.values(this.crowds)) for (const crowd of [...body, ...wheel, shadow, haze]) crowd.send();
     this.shades.send();
     this.glows.send();
   }
 
-  private addWheels(stranger: Stranger, { wheelbase, track, radius }: FleetModel, crowd: Crowd): void {
+  private addWheels(stranger: Stranger, { wheelbase, track, radius }: FleetModel, crowd: Crowd, haze: Crowd, spun: number, rim: number): void {
     for (let i = 0; i < 4; i++) {
       const { steer, spin, travel } = stranger.pose.wheels[i]!;
       const front = i < 2;
@@ -173,15 +183,17 @@ export class FleetView {
       // The left wheels are right ones turned around, so they spin the other way.
       turn.setFromAxisAngle(UP, steer + (side < 0 ? Math.PI : 0)).multiply(other.setFromAxisAngle(RIGHT, -spin * side));
       place.set((side * track[front ? 0 : 1]) / 2, radius + travel, (front ? -0.5 : 0.5) * wheelbase);
-      crowd.add(this.part.compose(place, turn, ONE).premultiply(this.car), stranger, 0);
+      this.part.compose(place, turn, ONE).premultiply(this.car);
+      crowd.add(this.part, stranger, spun, rim);
+      if (spun > 0) haze.add(this.part, stranger, spun, rim);
     }
   }
 
-  private addShade(stranger: Stranger, { size }: FleetModel, at: Vector3): void {
-    const { slope, orientation } = stranger.pose;
+  private addShade(stranger: Stranger, { size }: FleetModel, origin: WorldOrigin): void {
+    const { position: p, slope, orientation } = stranger.pose;
     up.set(slope.x, slope.y, slope.z);
     turn.setFromUnitVectors(UP, up).multiply(other.setFromAxisAngle(UP, headingOf(orientation as Quat)));
-    this.part.compose(place.copy(at).addScaledVector(up, 0.012), turn, scale.set(size[1] / COUPE.halfWidth, 1, size[0] / COUPE.halfLength));
+    this.part.compose(place.set(p.x - origin.x, p.y, p.z - origin.z).addScaledVector(up, 0.012), turn, scale.set(size[1] / COUPE.halfWidth, 1, size[0] / COUPE.halfLength));
     this.shades.add(this.part, stranger, 0);
   }
 }

@@ -43,6 +43,8 @@
       </div>
     </section>
 
+    <div id="tags" aria-hidden="true"></div>
+
     <button id="menu-button" hidden>Menu</button>
 
     <p id="street" role="status"></p>
@@ -146,6 +148,7 @@
         <p id="garage-note" role="status" hidden></p>
         <div class="actions">
           <button id="garage-go" class="main"></button>
+          <button id="garage-sell" hidden></button>
           <button id="garage-close">Leave</button>
         </div>
       </div>
@@ -241,6 +244,7 @@
             <label><input type="radio" name="level" value="hard" /><span>Hard</span></label>
           </div>
         </div>
+        <label class="check"><input id="show-names" type="checkbox" /><span>Names above rivals</span></label>
         <label class="check"><input id="with-traffic" type="checkbox" /><span>Traffic on the roads</span></label>
       </div>
       <div id="menu-controls" class="page" hidden>

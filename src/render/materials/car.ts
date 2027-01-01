@@ -4,6 +4,7 @@ import { COLORS, FINISHES, RIMS, type Look } from '../../garage/paint';
 import type { DentedBody } from '../dents';
 import { MOVES } from '../motion-blur';
 import type { NightLights } from '../night';
+import { isGone, SpokeHaze } from '../spokes';
 import { throughGlass } from './through-glass';
 import { beads, wetness } from './wet';
 
@@ -28,6 +29,8 @@ const FLAKES = 720;
 const STRIPE = { from: 0.055, to: 0.255 };
 
 export interface CarMaterials {
+  /** What becomes of the spokes at speed. */
+  haze: SpokeHaze;
   /** By the names used in models/coupe.py and models/bodywork.py. */
   byName: Record<string, Material>;
   setBrake(amount: number): void;
@@ -82,9 +85,12 @@ export function createCarMaterials(night: NightLights, body: DentedBody): CarMat
     plate: new MeshStandardNodeMaterial({ roughness: 0.42 }),
     taillight,
   };
+  const haze = new SpokeHaze(rim.color, rim.metal);
   const { rim: wheel, carbon, mesh, plate } = byName as Record<'rim' | 'carbon' | 'mesh' | 'plate', MeshPhysicalNodeMaterial>;
   wheel.metalnessNode = rim.metal;
   wheel.roughnessNode = rim.rough;
+  // Spokes that have become a haze are left out.
+  wheel.maskNode = isGone(haze.share, haze.radius).lessThan(0.5);
   carbon.colorNode = twill();
   const net = honeycomb();
   mesh.colorNode = mix(vec3(0.0025), vec3(0.02), net);
@@ -130,6 +136,7 @@ export function createCarMaterials(night: NightLights, body: DentedBody): CarMat
   for (const material of Object.values(byName)) material.outputNode = vec4(output.rgb, MOVES);
 
   return {
+    haze,
     byName: { ...byName, lens },
     setDirt(amount, [r, g, b]) {
       dirt.amount.value = amount;

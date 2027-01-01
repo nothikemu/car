@@ -71,8 +71,8 @@ export function createTreeMaterial(maps: TreeTextures, night: NightLights, level
 
   const away = varying(place.xyz.sub(eyeOnMap).length());
   const [near, middle] = [treeLimits.near, treeLimits.middle];
-  const nearly = smoothstep(near.sub(5), near.add(3), away);
-  const share = level === 0 ? nearly.oneMinus() : nearly.mul(smoothstep(middle, middle.sub(16), away));
+  // The next form is there before the last one goes. Fading both at once would let one see through the tree.
+  const share = level === 0 ? smoothstep(near.add(3), near.sub(1), away) : smoothstep(near.sub(5), near.sub(1), away).mul(smoothstep(middle, middle.sub(8), away));
 
   const layer = varying(extra.x);
   const picture = texture(maps.color, uv()).depth(int(layer.add(0.5)) as never) as unknown as Vec4;
@@ -112,7 +112,7 @@ export function createTreeCardMaterial(maps: TreeTextures, night: NightLights, k
   const up = normalize(cross(way, right as unknown as Vec3Node));
   const corner = positionGeometry.xy;
   const size = half.mul(place.w);
-  const share = forShadow ? float(1) : smoothstep(treeLimits.middle.sub(16), treeLimits.middle, away);
+  const share = forShadow ? float(1) : smoothstep(treeLimits.middle.sub(17), treeLimits.middle.sub(9), away);
   // Trees that stand closer are drawn as models, so their pictures shrink to nothing.
   const shown = forShadow ? float(1) : smoothstep(0, 0.02, share);
 

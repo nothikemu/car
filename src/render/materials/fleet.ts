@@ -1,7 +1,8 @@
-import { CanvasTexture, FrontSide, MeshPhysicalNodeMaterial, SRGBColorSpace, Vector4, type Node } from 'three/webgpu';
+import { CanvasTexture, FrontSide, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, SRGBColorSpace, Vector4, type Node } from 'three/webgpu';
 import { abs, attribute, cameraPosition, clamp, float, floor, Fn, If, max, mix, mod, normalize, normalWorldGeometry, output, positionGeometry, positionWorld, select, smoothstep, step, texture, transformNormalToView, uniformArray, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { MOVES } from '../motion-blur';
 import type { NightLights } from '../night';
+import { isGone, throughHaze } from '../spokes';
 import { throughGlass } from './through-glass';
 
 type Vec4 = readonly [number, number, number, number];
@@ -101,6 +102,9 @@ export function createFleetMaterial(kinds: readonly string[], night: NightLights
   material.aoNode = sky;
   material.shadowSide = FrontSide;
 
+  // On wheels the same number says how many of the spokes have become a haze, and the place of the number how large the rim is.
+  material.maskNode = is('rim').and(isGone(signal.w as unknown as Node<'float'>, spots.x as unknown as Node<'float'>).greaterThan(0.5)).not();
+
   // Lamps that burn, and what street lamps and the player's headlights leave on the rest.
   const [brake, left, right, lights] = [signal.x, signal.y, signal.z, signal.w];
   const toEye = normalize(cameraPosition.sub(positionWorld));
@@ -120,6 +124,20 @@ export function createFleetMaterial(kinds: readonly string[], night: NightLights
   })() as unknown as Node<'vec3'>;
   material.emissiveNode = glow.add(matte).add(inside).add(night.glints(normalWorldGeometry as Node<'vec3'>).mul(surface.y).mul(sky));
   material.outputNode = vec4(output.rgb, MOVES);
+  return material;
+}
+
+/** Spokes that spin too fast to be seen one by one. Takes the same cars as `createFleetMaterial`. */
+export function createSpokeHazeMaterial(): MeshStandardNodeMaterial {
+  const [row0, row1, row2] = ['row0', 'row1', 'row2'].map((name) => attribute<'vec4'>(name, 'vec4')) as unknown as [Node<'vec4'>, Node<'vec4'>, Node<'vec4'>];
+  const material = new MeshStandardNodeMaterial({ roughness: 0.42 });
+  throughHaze(material);
+  const [at, n] = [positionGeometry, attribute<'vec3'>('normal', 'vec3')];
+  material.positionNode = vec3(row0.xyz.dot(at).add(row0.w), row1.xyz.dot(at).add(row1.w), row2.xyz.dot(at).add(row2.w));
+  material.normalNode = transformNormalToView(normalize(varying(vec3(row0.xyz.dot(n), row1.xyz.dot(n), row2.xyz.dot(n)))));
+  material.colorNode = vec3(...(LOOKS.rim!.color.slice(0, 3) as [number, number, number]));
+  material.metalnessNode = float(LOOKS.rim!.color[3]);
+  material.opacityNode = varying(attribute<'vec2'>('look', 'vec2').x).mul(varying(attribute<'vec4'>('signal', 'vec4').w));
   return material;
 }
 

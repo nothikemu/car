@@ -124,7 +124,7 @@ async function cockpit(page, url) {
   await page.locator('#seat-height').fill('0.03');
   assert.match(await page.locator('#menu').innerText(), /E shifts up, Q down/);
   assert.match(await page.locator('#menu').innerText(), /Easy on the gas/);
-  const wanted = { hour: 22.5, passing: true, sky: 'rain', changing: false, inside: true, gearbox: 'manual', help: 'none', level: 'medium', line: true, traffic: true, detail: 'auto', seat: { height: 0.03, reach: 0, fov: 0 }, readout: false, blur: true, keys: {}, wheel: null, rumble: 0.8, radio: 'vesper', volume: { all: 0.8, engine: 0.9, music: 0.7, around: 0.9 } };
+  const wanted = { hour: 22.5, passing: true, sky: 'rain', changing: false, inside: true, gearbox: 'manual', help: 'none', level: 'medium', line: true, names: true, traffic: true, detail: 'auto', seat: { height: 0.03, reach: 0, fov: 0 }, readout: false, blur: true, keys: {}, wheel: null, rumble: 0.8, radio: 'vesper', volume: { all: 0.8, engine: 0.9, music: 0.7, around: 0.9 } };
   assert.deepEqual(await settings(page), wanted);
   assert.deepEqual(await page.evaluate(() => [drivingSim.weather.sky, drivingSim.weather.wet]), ['rain', 1]);
   assert.deepEqual(await page.evaluate(() => ({ ...drivingSim.drive.vehicle.aids })), { antiLock: false, traction: false, stability: false });
@@ -300,6 +300,17 @@ async function garage(page, url) {
   assert.equal(await page.evaluate(() => drivingSim.drive.vehicle.car.id), 'finch');
   assert.ok(await page.evaluate(() => drivingSim.drive.vehicle.car.gearbox.final > 4.4));
   step('the car, its parts and its set-up are still there after the page was closed');
+
+  await page.locator('#pick-car').click();
+  const sell = page.locator('#garage-sell');
+  assert.match(await sell.innerText(), /Sell for 9,\d00/);
+  await sell.click();
+  assert.match(await sell.innerText(), /Yes, sell the/);
+  await sell.click();
+  assert.match(await money(), /^10,\d00 credits/);
+  assert.equal(await page.evaluate(() => drivingSim.garage.chosen.id), 'coupe');
+  assert.equal(await page.locator('#garage-sell').isVisible(), false);
+  step('a car can be sold, after a second click, and the last one cannot');
 }
 
 async function map(page, url) {
@@ -339,6 +350,8 @@ async function race(page, url) {
   await until(page, 'drivingSim.festival.race.time > 0.5 && s.speed > 3');
   await page.keyboard.up('KeyW');
   step('held on the grid with the engine up, and off when the light turns green');
+  await page.waitForFunction(() => [...document.querySelectorAll('#tags p:not([hidden])')].some((tag) => /^[1-6]\S+/.test(tag.textContent)), null, { timeout: 60000 });
+  step(`names hang above the rivals: ${await page.evaluate(() => document.querySelector('#tags p:not([hidden]) span').textContent)}`);
 
   // The rest of the race in fast motion, with someone else at the wheel.
   const fast = (seconds) => page.evaluate((seconds) => {

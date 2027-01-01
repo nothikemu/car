@@ -76,6 +76,25 @@ export class Garage {
     return true;
   }
 
+  /** What a dealer gives for a car: half of what it and its parts cost. */
+  worth(car: Owned): number {
+    const { price } = offerOf(car.id);
+    const parts = SLOTS.flatMap((slot) => (car.bought[slot] ?? []).map((part) => priceOf(slot, part, price)));
+    return Math.round((price + parts.reduce((sum, cost) => sum + cost, 0)) / 200) * 100;
+  }
+
+  /** Sells a car. Not the last one. Whoever was driving it gets into another. */
+  sell(car: Owned): boolean {
+    const { stable } = this;
+    const at = stable.cars.indexOf(car);
+    if (at < 0 || stable.cars.length < 2) return false;
+    const worth = this.worth(car);
+    stable.cars.splice(at, 1);
+    if (stable.chosen === car.id) stable.chosen = stable.cars[0]!.id;
+    this.purse.earn(worth);
+    return true;
+  }
+
   /** What it costs to have a part in the car: nothing once it was bought. */
   costOf(car: Owned, slot: Slot, part: number): number {
     return part === 0 || car.bought[slot]?.includes(part) ? 0 : priceOf(slot, part, offerOf(car.id).price);

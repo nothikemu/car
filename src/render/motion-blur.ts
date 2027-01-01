@@ -5,7 +5,7 @@ type Vec2Node = Node<'vec2'>;
 type Vec4Node = Node<'vec4'>;
 
 /** Seconds that the shutter is open for each picture. */
-const SHUTTER = 1 / 85;
+export const SHUTTER = 1 / 85;
 /** The longest smear, as a share of the picture's width, and how many looks it is made of. */
 const LONGEST = 0.035;
 const LOOKS = 9;

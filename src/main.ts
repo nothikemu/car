@@ -52,6 +52,7 @@ import { ControlsPage } from './ui/controls-page';
 import { Menu, defaultSettings } from './ui/menu';
 import { PaperMap } from './ui/paper-map';
 import { RaceHud } from './ui/race-hud';
+import { NameTags } from './ui/name-tags';
 import { RadioSign } from './ui/radio-sign';
 import { recall, remember } from './ui/remember';
 import { ResultSign, StartSign, showTrouble } from './ui/signs';
@@ -174,6 +175,7 @@ async function start(): Promise<void> {
   const sound = new Sound(land, first.engine.voice);
   const cast = new Cast();
   const radioSign = new RadioSign();
+  const nameTags = new NameTags();
   const bells = new Bells((signal) => {
     sound.signal(signal);
     if (signal === 'go' || signal === 'finish') sound.cheer();
@@ -867,6 +869,16 @@ async function start(): Promise<void> {
         benchmark.addGpuTime(ms);
       });
     } else draw();
+
+    const named = settings.names && festival.racing && !reading() && !film;
+    nameTags.update(
+      named
+        ? festival.race!.runners.slice(1).map(({ name, place, car }) => {
+            const { position: p } = car.state;
+            return { name, place, spot: scene.spotOf(p.x, p.y + car.vehicle.car.size.height + 0.45, p.z) };
+          })
+        : [],
+    );
 
     if (!benchmark.running && !parked && !reading() && picture.update(frameMs)) fit();
     const size = drawnSize(renderer);

@@ -285,6 +285,12 @@ kbd {
   margin: 0;
 }
 
+.danger {
+  border-color: var(--warning);
+  background: var(--warning);
+  color: var(--ink);
+}
+
 .quiet {
   flex: none;
   min-height: 34px;
@@ -382,6 +388,45 @@ kbd {
 #street.up {
   opacity: 1;
   transform: translate(-50%, 0);
+}
+
+/* Names above the rivals, on the plates of route markers. */
+
+#tags {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+#tags p {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  margin: 0;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.62);
+  font-size: 16px;
+  font-weight: 650;
+  white-space: nowrap;
+  transform-origin: 50% 100%;
+  will-change: transform;
+}
+
+#tags b {
+  min-width: 25px;
+  padding: 4px 6px 1px;
+  border-radius: 6px 0 0 6px;
+  background: var(--paint);
+  color: var(--ink);
+  font-weight: 800;
+  text-align: center;
+}
+
+#tags span {
+  padding: 4px 10px 1px 8px;
 }
 
 /* The radio has a dial, and a needle that runs to the station. */
@@ -1408,7 +1453,7 @@ button:focus-visible {
 
 /* Photos: a brown sign for a viewpoint, and the print on its own. */
 
-.photographing :is(#hud, #radio, #race, #lights, #notice, #score, #outcome, #hint, #offer, #street, #readout, #menu-button) {
+.photographing :is(#hud, #radio, #tags, #race, #lights, #notice, #score, #outcome, #hint, #offer, #street, #readout, #menu-button) {
   display: none !important;
 }
 

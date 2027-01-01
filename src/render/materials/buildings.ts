@@ -1,7 +1,8 @@
 import { DoubleSide, MeshStandardNodeMaterial, type Node, type Texture } from 'three/webgpu';
-import { abs, attribute, cameraPosition, clamp, float, floor, fract, fwidth, max, min, mix, normalize, positionWorld, select, sin, smoothstep, step, texture, transformNormalToView, uv, varying, vec2, vec3 } from 'three/tsl';
+import { abs, attribute, cameraPosition, clamp, float, floor, Fn, fract, fwidth, If, max, min, mix, normalize, positionWorld, select, sin, smoothstep, step, texture, transformNormalToView, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { FLOOR, GROUND_FLOOR, PAINTS, WALL } from '../../world/island/mason';
 import type { NightLights } from '../night';
+import { shopWindow } from './shop-window';
 import { wetness } from './wet';
 
 type Float = Node<'float'>;
@@ -23,7 +24,6 @@ const facing = () => varying(attribute<'vec3'>('normal', 'vec3'));
 /** Width, height, seed, and what the wall shows. */
 const about = () => varying(attribute<'vec4'>('data', 'vec4'));
 
-const CLOTHS = [[0.5, 0.08, 0.05], [0.08, 0.2, 0.4], [0.55, 0.42, 0.12], [0.6, 0.56, 0.48], [0.1, 0.3, 0.16], [0.35, 0.16, 0.3]] as const;
 const SHUTTER = [[0.04, 0.13, 0.1], [0.05, 0.12, 0.2], [0.2, 0.09, 0.045], [0.34, 0.33, 0.3], [0.09, 0.2, 0.22]] as const;
 
 /** One of a list of colors. */
@@ -126,14 +126,17 @@ export function createWallMaterial(noise: Texture, night: NightLights): MeshStan
   const hit = vec2(place.add(across.mul(far)), above.add(rise.mul(far)));
   const onBack = f(step(roomDeep - 0.01, far));
   const onFloor = f(step(hit.y, 0.03).mul(onBack.oneMinus()));
-  // Shelves with goods along the back of a shop, a picture or a door in a room upstairs.
-  const goods = choose(CLOTHS, dice(f(floor(hit.x.div(0.23)).add(seed.mul(70))), f(floor(hit.y.div(0.48)))));
-  const shelf = step(0.14, fract(hit.y.div(0.48))).mul(step(hit.y, 2.35)).mul(step(0.12, fract(hit.x.div(0.23))));
   const walls = mix(vec3(0.36, 0.31, 0.23), vec3(0.3, 0.32, 0.3), roll);
-  const back = mix(walls, goods, shelf.mul(isStore));
-  const inside = mix(mix(walls.mul(0.75), back, onBack), vec3(0.17, 0.11, 0.07), onFloor);
+  const room_ = v3(mix(mix(walls.mul(0.75), walls, onBack), vec3(0.17, 0.11, 0.07), onFloor));
+  // A shop is full of things. Only there is it worth the work to look for them.
+  const found = Fn(() => {
+    const out = vec4(room_, far).toVar();
+    If(isStore.mul(pane).greaterThan(0.01), () => void out.assign(shopWindow(place, above, across, rise, far, seed, room_, onBack)));
+    return out;
+  })().toVar();
+  const inside = v3(found.rgb);
   // Daylight only reaches the front of the room.
-  const daylight = f(float(0.42).div(far.mul(far).mul(0.7).add(1)));
+  const daylight = f(float(0.42).div(found.w.mul(found.w).mul(0.7).add(1)));
   const curtain = stripe(f(abs(beside).sub(0.42)), 0.17, px).mul(step(0.4, own)).mul(plainWindow);
   const room = v3(mix(inside.mul(daylight), vec3(0.32, 0.3, 0.26).mul(0.75), curtain));
   // Rain darkens plaster from the ground up and below every sill.
@@ -155,7 +158,7 @@ export function createWallMaterial(noise: Texture, night: NightLights): MeshStan
   const awake = f(step(0.5, dice(f(own.mul(71)), f(seed.add(0.3)))));
   const lamp = mix(vec3(1, 0.62, 0.28), vec3(1, 0.8, 0.55), roll).mul(own.mul(0.6).add(0.5));
   const lit = f(glass.mul(max(max(awake.mul(window), isStore), isGlass.mul(0.35))).mul(curtain.mul(0.45).oneMinus()));
-  material.emissiveNode = night.shine(v3(seen.mul(glass.oneMinus())), { toCar: 0.12 }).add(lamp.mul(lit).mul(night.on).mul(mix(inside.mul(4.2).add(0.25), vec3(1), isGlass)).mul(1.15)).add(v3(inside.mul(vec3(1, 0.8, 0.55))).mul(isStore).mul(glass).mul(0.55));
+  material.emissiveNode = night.shine(v3(seen.mul(glass.oneMinus())), { toCar: 0.12 }).add(lamp.mul(lit).mul(night.on).mul(mix(mix(inside.mul(4.2).add(0.25), inside.mul(2.5).add(0.02), isStore), vec3(1), isGlass)).mul(1.15)).add(v3(inside.mul(vec3(1, 0.8, 0.55))).mul(isStore).mul(glass).mul(0.55));
   return material;
 }
 

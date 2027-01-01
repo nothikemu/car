@@ -11,6 +11,7 @@ import type { Damage } from '../sim/damage';
 import { SHADE_LAYER } from './cockpit/light';
 import { DentedBody } from './dents';
 import type { MirrorPane } from './cockpit/model';
+import { dissolved } from './spokes';
 import { createCarMaterials, createOcclusionMaterial } from './materials/car';
 import type { NightLights } from './night';
 import type { WorldOrigin } from './world-origin';
@@ -34,7 +35,7 @@ export class CarView {
   /** Never seen from the driver's seat: the cabin brings its own windows, doors and roof, and nobody sees the wheels. */
   private hidden: Object3D[] = [];
   private readonly materials;
-  private wheels: { spinning: Object3D; fixed: Object3D; height: number }[] = [];
+  private wheels: { spinning: Object3D; fixed: Object3D; height: number; rims: Mesh[]; spun: number }[] = [];
   private inside = false;
   /** Dents and broken lamps. */
   readonly body = new DentedBody();
@@ -84,12 +85,19 @@ export class CarView {
       if (name === 'glass') this.hidden.push(mesh);
     }
     if (!own) this.hidden.push(nodes.get('body')!);
-    this.wheels = CORNERS.map((corner) => {
+    this.wheels = CORNERS.map((corner, i) => {
       const [spinning, fixed] = [nodes.get(`wheel_${corner}`), nodes.get(`hub_${corner}`)];
       if (!spinning || !fixed) throw new Error(`The car model has no ${corner} wheel`);
       spinning.rotation.order = 'YXZ';
       this.hidden.push(spinning, fixed);
-      return { spinning, fixed, height: spinning.position.y };
+      const rims = spinning.children.filter((part): part is Mesh => part instanceof Mesh && part.material === materials.byName.rim);
+      for (const rim of [...rims]) {
+        const haze = materials.haze.over(rim.geometry, i % 2 ? 1 : -1);
+        rim.userData.rim = haze.userData.rim;
+        fixed.add(haze);
+        rims.push(haze);
+      }
+      return { spinning, fixed, height: spinning.position.y, rims, spun: 0 };
     });
     const { halfLength, halfWidth } = spec.size;
     this.shade.scale.set(halfWidth / OCCLUSION.halfWidth, 1, halfLength / OCCLUSION.halfLength);
@@ -140,7 +148,8 @@ export class CarView {
     return group;
   }
 
-  update(state: VehicleState, origin: WorldOrigin): void {
+  /** `since` is how long ago the last picture was, in seconds, or null for one whose shutter catches the spokes as they are. */
+  update(state: VehicleState, origin: WorldOrigin, since: number | null = null): void {
     const { position: p, orientation: q } = state;
     this.root.position.set(p.x - origin.x, p.y, p.z - origin.z);
     this.root.quaternion.set(q.x, q.y, q.z, q.w);
@@ -151,8 +160,13 @@ export class CarView {
     this.materials.setBrake(state.brake);
     this.materials.setGround(p.y);
 
-    this.wheels.forEach(({ spinning, fixed, height }, i) => {
+    this.wheels.forEach((one, i) => {
+      const { spinning, fixed, height, rims } = one;
       const wheel = state.wheels[i]!;
+      // While time stands still the spokes stay as they were.
+      if (since === null || since > 0) for (const rim of rims) rim.userData.dissolved = since === null ? 0 : dissolved((wheel.spin - one.spun) / since);
+      for (const rim of rims) if (rim.parent === fixed) rim.visible = !this.inside && (rim.userData.dissolved as number) > 0;
+      one.spun = wheel.spin;
       spinning.rotation.set(-wheel.spin, wheel.steer, 0);
       fixed.rotation.y = wheel.steer;
       spinning.position.y = fixed.position.y = height + wheel.travel;

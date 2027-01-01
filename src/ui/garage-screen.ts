@@ -29,6 +29,9 @@ export class GarageScreen {
   private readonly money = byId('garage-credits');
   private readonly go = byId<HTMLButtonElement>('garage-go');
   private readonly note = byId('garage-note');
+  private readonly sell = byId<HTMLButtonElement>('garage-sell');
+  /** Whether the player has asked to sell this car, and only has to say so again. */
+  private sure = false;
   private tab: Tab = 'cars';
   /** The car that stands there now. */
   private offer: Offer = CATALOG[0]!;
@@ -46,6 +49,22 @@ export class GarageScreen {
       if (input.name === 'garage-tab') this.turnTo(input.value as Tab);
     });
     this.go.addEventListener('click', () => this.act());
+    this.sell.addEventListener('click', () => {
+      const { car } = this;
+      if (!car) return;
+      if (!this.sure) {
+        this.sure = true;
+        return this.show();
+      }
+      this.sure = false;
+      if (garage.sell(car)) this.actions.show(this.offer, null);
+      this.show();
+    });
+    this.sell.addEventListener('blur', () => {
+      if (!this.sure) return;
+      this.sure = false;
+      this.show();
+    });
     byId('garage-close').addEventListener('click', actions.close);
     byId('garage-rev').addEventListener('click', actions.rev);
     this.fillCars();
@@ -84,6 +103,7 @@ export class GarageScreen {
     // Paint, parts and set-up are for cars one owns.
     if (tab !== 'cars' && !this.car) this.look(offerOf(this.garage.chosen.id));
     this.tab = tab;
+    this.sure = false;
     for (const name of TABS) {
       this.pages[name].hidden = name !== tab;
       this.screen.querySelector<HTMLInputElement>(`input[name="garage-tab"][value="${name}"]`)!.checked = name === tab;
@@ -95,6 +115,7 @@ export class GarageScreen {
   private look(offer: Offer): void {
     if (offer === this.offer) return;
     this.offer = offer;
+    this.sure = false;
     this.actions.show(offer, this.garage.owned(offer.id) ?? null);
     this.part = this.car?.fitted[this.slot] ?? 0;
     this.show();
@@ -160,6 +181,9 @@ export class GarageScreen {
       parts: car?.fitted[this.slot] === this.part ? 'Fitted' : cost > 0 ? `Buy and fit for ${cost.toLocaleString('en-US')}` : 'Fit',
       setup: 'Back to factory set-up',
     }[tab];
+    this.sell.hidden = tab !== 'cars' || !car || garage.stable.cars.length < 2;
+    if (car) this.sell.textContent = this.sure ? `Yes, sell the ${offer.name}` : `Sell for ${garage.worth(car).toLocaleString('en-US')}`;
+    this.sell.classList.toggle('danger', this.sure);
     note.hidden = missing <= 0;
     note.textContent = `${missing.toLocaleString('en-US')} credits short. Races, drift zones and speed traps pay.`;
     this.showRating();

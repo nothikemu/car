@@ -23,6 +23,8 @@ export interface Settings {
   /** How fast the others in a race are, and whether the road shows the way. */
   level: Level;
   line: boolean;
+  /** Whether the names of the others hang above their cars. */
+  names: boolean;
   /** Whether other cars are on the roads. */
   traffic: boolean;
   detail: Detail | 'auto';
@@ -41,7 +43,7 @@ export interface Settings {
   volume: { all: number; engine: number; music: number; around: number };
 }
 
-export const defaultSettings = (): Settings => ({ hour: HOURS.afternoon, passing: false, sky: 'fair', changing: false, inside: true, gearbox: 'automatic', help: 'full', level: 'medium', line: true, traffic: true, detail: 'auto', seat: { height: 0, reach: 0, fov: 0 }, readout: false, blur: true, keys: {}, wheel: null, rumble: 0.8, radio: 'vesper', volume: { all: 0.8, engine: 0.9, music: 0.7, around: 0.9 } });
+export const defaultSettings = (): Settings => ({ hour: HOURS.afternoon, passing: false, sky: 'fair', changing: false, inside: true, gearbox: 'automatic', help: 'full', level: 'medium', line: true, names: true, traffic: true, detail: 'auto', seat: { height: 0, reach: 0, fov: 0 }, readout: false, blur: true, keys: {}, wheel: null, rumble: 0.8, radio: 'vesper', volume: { all: 0.8, engine: 0.9, music: 0.7, around: 0.9 } });
 
 interface MenuActions {
   /** A setting has changed. */
@@ -64,6 +66,7 @@ export class Menu {
   private readonly readout = byId<HTMLInputElement>('show-readout');
   private readonly blur = byId<HTMLInputElement>('motion-blur');
   private readonly line = byId<HTMLInputElement>('show-line');
+  private readonly names = byId<HTMLInputElement>('show-names');
   private readonly traffic = byId<HTMLInputElement>('with-traffic');
   private readonly passing = byId<HTMLInputElement>('time-passes');
   private readonly changing = byId<HTMLInputElement>('weather-changes');
@@ -128,6 +131,7 @@ export class Menu {
     this.pick('level', settings.level);
     this.pick('radio', settings.radio);
     this.line.checked = settings.line;
+    this.names.checked = settings.names;
     this.traffic.checked = settings.traffic;
     for (const name of ['height', 'reach', 'fov'] as const) this.seat[name].value = String(settings.seat[name]);
     for (const name of ['all', 'engine', 'music', 'around'] as const) this.volume[name].value = String(settings.volume[name]);
@@ -152,6 +156,7 @@ export class Menu {
     settings.level = this.picked('level') as Level;
     settings.radio = this.picked('radio');
     settings.line = this.line.checked;
+    settings.names = this.names.checked;
     settings.traffic = this.traffic.checked;
     for (const name of ['height', 'reach', 'fov'] as const) settings.seat[name] = Number(this.seat[name].value);
     for (const name of ['all', 'engine', 'music', 'around'] as const) settings.volume[name] = Number(this.volume[name].value);

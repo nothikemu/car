@@ -400,7 +400,9 @@ export class GameScene {
     const { origin, camera } = this;
     origin.update(state.position.x, state.position.z);
     this.world.position.set(-origin.x, 0, -origin.z);
-    this.car.update(state, origin);
+    // A photo is made of many moments, and its wheels turn from one to the next.
+    const taken = pipeline === this.raw;
+    this.car.update(state, origin, taken ? null : this.passed);
     this.car.root.updateMatrixWorld();
     const { lamps } = this.light;
     if (lamps > 0) {
@@ -444,7 +446,7 @@ export class GameScene {
     if (this.fair) this.fair.lively = (1 - 0.5 * this.darkness) * (1 - 0.85 * this.weather.now.rain);
     this.props.update(since, eye);
     this.fair?.update(since, eye, this.movers, this.weather.now, this.darkness, origin);
-    this.fleet.update(this.others, { x: ex + origin.x, y: ey, z: ez + origin.z }, origin, lamps);
+    this.fleet.update(this.others, { x: ex + origin.x, y: ey, z: ez + origin.z }, origin, lamps, !taken);
     if (lamps > 0) this.night.setStrangers(this.beamsNear(state));
 
     const { renderer } = this.graphics;
@@ -469,6 +471,19 @@ export class GameScene {
     const { width, height } = darkroom.tray;
     const half = Math.tan((fitFov(photo.fov, camera.aspect) * Math.PI) / 360) * photo.focus;
     camera.setViewOffset(width, height, pixelX - (x * width) / (2 * half * camera.aspect), pixelY + (y * height) / (2 * half), width, height);
+  }
+
+  /** Where a place on the map is in the picture, 0 to 1 from the left and from the top, and how far away. Null if it is out of sight. */
+  spotOf(x: number, y: number, z: number): { x: number; y: number; away: number } | null {
+    const { camera, origin } = this;
+    const at = new Vector3(x - origin.x, y, z - origin.z);
+    const away = at.distanceTo(camera.position);
+    at.project(camera);
+    // Behind the camera everything is upside down.
+    if (at.z > 1 || at.z < -1 || Math.abs(at.x) > 1.1 || Math.abs(at.y) > 1.1) return null;
+    const ahead = camera.getWorldDirection(new Vector3());
+    if (ahead.x * (x - origin.x - camera.position.x) + ahead.y * (y - camera.position.y) + ahead.z * (z - origin.z - camera.position.z) < 1) return null;
+    return { x: at.x / 2 + 0.5, y: 0.5 - at.y / 2, away };
   }
 
   /** How far away something in the picture is, in meters along the way the camera looks. `x` and `y` run from -1 to 1. */

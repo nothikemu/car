@@ -32,6 +32,22 @@ describe('the garage', () => {
     expect(garage.chosen.id).toBe('coupe');
   });
 
+  test('takes a car back for half of what it and its parts cost, but never the last one', () => {
+    const { garage, mine } = open(60_000);
+    expect(garage.sell(garage.chosen)).toBe(false);
+    garage.buy(offerOf('kite'));
+    const kite = garage.chosen;
+    garage.fit(kite, 'tires', 1);
+    const paid = offerOf('kite').price + priceOf('tires', 1, offerOf('kite').price);
+    expect(mine.credits).toBe(60_000 - paid);
+    expect(Math.abs(garage.worth(kite) - paid / 2)).toBeLessThan(101);
+    expect(garage.sell(kite)).toBe(true);
+    expect(mine.credits).toBe(60_000 - paid + Math.round(paid / 200) * 100);
+    expect(garage.chosen.id).toBe('coupe');
+    expect(garage.owned('kite')).toBeUndefined();
+    expect(garage.sell(kite)).toBe(false);
+  });
+
   test('takes money for a part only the first time', () => {
     const { garage, mine } = open(20_000);
     const car = garage.chosen;
