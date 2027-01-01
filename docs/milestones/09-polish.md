@@ -10,8 +10,8 @@ built. The benchmark in the menu tells it for your machine in 22 seconds.
 - **Your own controls.** Every key can be changed. Steering wheels with pedals work after a short set-up that asks you to turn
   and press. Gamepads shake with the curbs, the gravel, the wheels that lock and the crashes. H is the horn, F fills the screen.
 - **A radio** with four stations and eight songs, all written for this game and played by its own instruments, without a single
-  sample. N changes the station. It plays on like a real one while you are away, and the festival has its own on the big stage,
-  where the screens, the lights and the dancers follow the beat.
+  sample. N changes the station. It plays on like a real one while you are away. On the big stage of the festival there is
+  music of its own, and the screens, the lights and the dancers follow its beat.
 - **Life in town.** People stroll on the sidewalks, stand around and talk, sit in the cafe and shop at the market by the harbor.
   They leap aside when you come too close. Cars are parked along the streets, and at night and in the rain hardly anybody is out.
 - **Things that give way.** Chairs, tables, stalls, signs and street lamps fly when you hit them, count as wreckage for your
@@ -42,10 +42,13 @@ On a 2.1 GHz server core, with everything but the drawing itself, at 1280 by 720
 | Objects drawn per frame | 1,536 | 850 |
 | Data sent to the graphics card per frame | 3.6 MB | 0.4 MB |
 | Shaders that are first needed while driving | 16 | 4, three of them before a race starts |
-| Loading, without the download | 7.1 s | 6.2 s |
+| Until the start button works, without the download and the graphics driver | 8.5 s | 7.7 s |
 
-A desktop processor is about twice as fast as this core (an estimate), so about 10 ms of the 16.7 that 60 fps allow. Pictures taken
-before and after all this differ by film grain only.
+A desktop processor is about twice as fast as this core (an estimate), so about 10 ms of the 16.7 that 60 fps allow, and about four
+seconds to start, plus the download of some 38 MB and whatever the graphics driver needs. Pictures taken before and after all
+this differ by film grain only.
+
+649 automated tests pass, and all 13 parts of the browser test, which plays the finished build with real keys and clicks.
 
 The eight songs are at one loudness, −13 LUFS, and none of them clips. 460 people in town cost 0.3 ms per frame, a cafe full of
 flying chairs less than 0.1 ms.
