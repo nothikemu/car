@@ -5,6 +5,7 @@ import { archLegs, createArch, crossingAt, drawBanner, RaceView } from '../rende
 import type { Stranger } from '../render/fleet-view';
 import type { GameScene } from '../render/scene';
 import type { RaceHud } from '../ui/race-hud';
+import type { Sky } from '../world/weather';
 import type { Career } from './career';
 import { RACES, type RaceSpec } from './events';
 import { dress } from './liveries';
@@ -79,9 +80,13 @@ export class Festival {
     return this.race !== null && !this.race.runners[0]!.finished;
   }
 
-  /** The time of day the race wants, or null when it does not mind. */
-  get night(): boolean | null {
-    return this.race?.spec.night ?? null;
+  /** The time of day and the weather the race wants, or null when it does not mind. */
+  get hour(): number | null {
+    return this.race?.spec.hour ?? null;
+  }
+
+  get sky(): Sky | null {
+    return this.race?.spec.sky ?? null;
   }
 
   /** The way of the race on the map, while one is on. */
@@ -132,7 +137,7 @@ export class Festival {
     const [me] = race.runners as [Race['runners'][number]];
     const { line } = this.choices();
     view.showLine = line && !me.finished;
-    view.update(me.s, me.progress, Math.max(drive.state.speed, 0));
+    view.update(me.s, me.progress, Math.max(drive.state.speed, 0), 1 - drive.land.moisture.wet * (1 - drive.vehicle.car.tires.wet));
 
     const turned = Math.abs(wrapAngle(headingOf(drive.state.orientation) - race.route.path.pointAt(me.s).heading));
     this.wrongWay = turned > 1.9 && drive.state.speed > 4 ? this.wrongWay + dt : 0;

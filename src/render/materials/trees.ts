@@ -1,6 +1,7 @@
 import { Color, DoubleSide, MeshStandardNodeMaterial, Vector3, type DataArrayTexture, type Node, type Texture } from 'three/webgpu';
 import { attribute, cameraPosition, cos, cross, dot, float, floor, fract, int, interleavedGradientNoise, max, mix, normalize, positionGeometry, positionWorld, pow, screenCoordinate, sin, smoothstep, texture, transformNormalToView, uniform, uv, varying, vec2, vec3 } from 'three/tsl';
 import type { NightLights } from '../night';
+import { wetness } from './wet';
 
 type Float = Node<'float'>;
 type Vec2 = Node<'vec2'>;
@@ -20,6 +21,8 @@ export const treeLimits = { near: uniform(48), middle: uniform(165) };
 /** The way to the sun and its light, for leaves that it shines through. */
 export const sunThrough = { toward: uniform(new Vector3(0, 1, 0)), light: uniform(new Color(0, 0, 0)) };
 export const windTime = uniform(0);
+/** How hard it blows, 1 being a breeze. */
+export const windForce = uniform(1);
 
 /** Fresh green, dull green and a touch of yellow. */
 const dye = (tint: Float) => mix(vec3(0.6, 0.7, 0.6), vec3(0.95, 0.94, 0.7), tint) as unknown as Vec3Node;
@@ -63,7 +66,7 @@ export function createTreeMaterial(maps: TreeTextures, night: NightLights, level
   // Gusts travel over the land. Tips move more than trunks, and leaves flutter on top of that.
   const gust = sin(windTime.mul(1.1).add(place.x.mul(0.05)).add(place.z.mul(0.037))).mul(0.6).add(sin(windTime.mul(2.3).add(place.x.mul(0.31))).mul(0.4));
   const flutter = sin(windTime.mul(5.3).add(positionGeometry.x.mul(3)).add(positionGeometry.y.mul(2.1)).add(place.z)).mul(0.028);
-  const bend = vec3(gust.mul(0.16).add(0.08), 0, gust.mul(0.09)).add(vec3(flutter, flutter.mul(0.7), flutter)).mul(extra.z);
+  const bend = vec3(gust.mul(0.16).add(0.08), 0, gust.mul(0.09)).mul(windForce).add(vec3(flutter, flutter.mul(0.7), flutter).mul(windForce.sqrt())).mul(extra.z);
   material.positionNode = turned(positionGeometry as unknown as Vec3Node).add(bend).mul(place.w).add(place.xyz);
 
   const away = varying(place.xyz.sub(eyeOnMap).length());
@@ -75,8 +78,9 @@ export function createTreeMaterial(maps: TreeTextures, night: NightLights, level
   const picture = texture(maps.color, uv()).depth(int(layer.add(0.5)) as never) as unknown as Vec4;
   const leaf = smoothstep(5.6, 5.4, layer);
   const open = varying(extra.y);
-  const color = picture.rgb.mul(mix(vec3(0.8), dye(varying(look.z) as unknown as Float), leaf)).mul(open.mul(0.45).add(0.55)).toVar() as unknown as Vec3Node;
+  const color = picture.rgb.mul(mix(vec3(0.8), dye(varying(look.z) as unknown as Float), leaf)).mul(open.mul(0.45).add(0.55)).mul(mix(float(0.5), float(0.16), leaf).mul(wetness).oneMinus()).toVar() as unknown as Vec3Node;
   material.colorNode = color;
+  material.roughnessNode = wetness.mul(-0.34).add(0.82);
   // Bark has no gaps, whatever its picture says.
   material.opacityNode = mix(float(1), picture.a, leaf).mul(sift(share as unknown as Float));
   material.aoNode = open;
@@ -136,7 +140,7 @@ export function createTreeCardMaterial(maps: TreeTextures, night: NightLights, k
   const facing = mix(texture(maps.normals, at(0)), texture(maps.normals, at(1)), blend).rgb.mul(2).sub(1);
   const [s, c] = [varying(sin(look.x)), varying(cos(look.x))];
   const normal = normalize(vec3(facing.x.mul(c).add(facing.z.mul(s)), facing.y, facing.z.mul(c).sub(facing.x.mul(s))));
-  const color = picture.rgb.mul(dye(varying(look.y) as unknown as Float)).toVar() as unknown as Vec3Node;
+  const color = picture.rgb.mul(dye(varying(look.y) as unknown as Float)).mul(wetness.mul(0.16).oneMinus()).toVar() as unknown as Vec3Node;
   material.colorNode = color;
   material.opacityNode = solid.min(1).mul(sift(varying(share) as unknown as Float));
   material.normalNode = transformNormalToView(towardViewer(normal as unknown as Vec3Node));

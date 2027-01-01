@@ -1,3 +1,4 @@
+import type { Sky } from '../world/weather';
 import type { RouteSpec } from './route';
 
 /** A race that can be started from the map or from the road. */
@@ -10,7 +11,9 @@ export interface RaceSpec {
   laps: number;
   /** Cars at the start, the player's included. */
   field: number;
-  night?: boolean;
+  /** When it is held, and in what weather, if that is part of it. */
+  hour?: number;
+  sky?: Sky;
   /** Mostly off the pavement. */
   gravel?: boolean;
   /** Credits for winning. The others get less. */
@@ -49,7 +52,7 @@ export const RACES: readonly RaceSpec[] = [
     route: { legs: [{ road: 'Cinder Track', from: 60, to: 'Valley Highway' }, { road: 'Valley Highway', from: 'Cinder Track', to: 'Windmill Road', way: -1 }] },
   },
   {
-    id: 'east', name: 'East Coast at Night', laps: 1, field: 8, night: true, prize: 8000,
+    id: 'east', name: 'East Coast at Night', laps: 1, field: 8, hour: 22.5, sky: 'clear', prize: 8000,
     about: 'From the north cliffs down the whole east coast, by headlight and moonlight.',
     route: { legs: [{ road: 'Ring Road', from: 11300, to: 17600 }] },
   },

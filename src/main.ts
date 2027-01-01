@@ -42,6 +42,9 @@ import { recall, remember } from './ui/remember';
 import { ResultSign, StartSign, showTrouble } from './ui/signs';
 import { createTestHook } from './test-hook';
 import './ui/ui.css';
+import { lowSpots } from './world/puddles';
+import { HOURS, partOf, type DayPart } from './world/sun';
+import { Weather } from './world/weather';
 import { Land } from './world/island/land';
 import { findSpot, laneOf, SPOTS } from './world/island/spots';
 import { TrafficDress } from './world/traffic/dress';
@@ -54,6 +57,9 @@ const BENCHMARK = { road: 'Ring Road', start: 20_000, lateral: 1.85, speed: 38 }
 const YARD = { road: 'Runway', at: 0.86, way: -1 } as const;
 /** What the right foot does to show off an engine: until when in seconds, and how far down. */
 const SHOW_OFF = [[0.16, 0], [0.34, 0.75], [0.85, 0], [1.06, 0.85], [1.7, 0], [2.75, 1], [4.2, 0]] as const;
+
+/** How much faster than life the day goes by, if it does: once around in 48 minutes. */
+const DAY_SPEED = 30;
 
 /** The longest frame the car, camera and controls react to. After a stall they carry on instead of catching up. */
 const LONGEST_FRAME = 0.1;
@@ -93,6 +99,7 @@ async function start(): Promise<void> {
   const assets = await loadAssets(renderer.getMaxAnisotropy(), (share) => startSign.loading(share));
 
   const land = new Land(assets.island);
+  land.moisture.low = lowSpots(assets.hollows);
   const career = new Career(recall(PROGRESS, newProgress()), (progress) => remember(PROGRESS, progress));
   if (!career.progress.stable) {
     career.progress.stable = newStable();
@@ -152,10 +159,23 @@ async function start(): Promise<void> {
   const reading = () => menu.visible || map.visible || yard.visible;
   const signUp = () => startSign.visible || resultSign.visible || raceHud.visible;
 
+  const weather = new Weather(settings.sky, Date.now() % 1e6);
+  /** What the scene was last lit for. */
+  let [lit, shownSky] = [-1, weather.sky];
+  /** The hour it is, for the eye: paint wants daylight, and some races have an hour of their own. */
+  const clock = () => (yard.visible ? HOURS.afternoon : (festival.hour ?? settings.hour));
+
   /** Makes the game match the settings, whoever changed them. */
   function apply(): void {
-    // Paint wants daylight.
-    scene.setNight(!yard.visible && (festival.night ?? settings.night));
+    const sky = yard.visible ? 'fair' : (festival.sky ?? settings.sky);
+    if (weather.sky !== sky && !weather.free) weather.turn(sky, true);
+    weather.free = settings.changing && !benchmark.running && !yard.visible && !festival.sky;
+    // A jump in time leaves nothing behind.
+    const hour = clock();
+    const jumped = Math.abs(hour - lit) > 0.2;
+    lit = hour;
+    scene.setMoment(hour, weather, jumped || weather.sky !== shownSky);
+    shownSky = weather.sky;
     drive.vehicle.setMode(settings.gearbox);
     Object.assign(drive.vehicle.aids, { antiLock: settings.help !== 'none', traction: settings.help === 'full', stability: settings.help === 'full' });
     controls.helping = settings.help !== 'none';
@@ -379,16 +399,20 @@ async function start(): Promise<void> {
   /** Keys for driving are dead while the menu is open, and while a measurement runs that they would spoil. */
   const free = (action: () => void) => () => void (benchmark.running || reading() || action());
   const onPress = (code: string, action: () => void) => keyboard.onPress(code, free(action));
-  const flip = (name: 'night' | 'inside') => () => {
-    settings[name] = !settings[name];
+  const goInOrOut = () => {
+    settings.inside = !settings.inside;
     changed();
   };
-  onPress('KeyC', flip('inside'));
-  onPress('KeyT', flip('night'));
+  onPress('KeyC', goInOrOut);
+  onPress('KeyT', () => {
+    const parts = Object.keys(HOURS) as DayPart[];
+    settings.hour = HOURS[parts[(parts.indexOf(partOf(settings.hour)) + 1) % parts.length]!];
+    changed();
+  });
   onPress('KeyR', backToRoad);
   const accept = () => void (festival.offer && !signUp() && startRace(festival.offer.id));
   onPress('Enter', accept);
-  player.pad.onPress(PAD.y, free(flip('inside')));
+  player.pad.onPress(PAD.y, free(goInOrOut));
   player.pad.onPress(PAD.x, free(backToRoad));
   player.pad.onPress(PAD.right, free(() => drive.vehicle.requestShift(1)));
   player.pad.onPress(PAD.left, free(() => drive.vehicle.requestShift(-1)));
@@ -506,6 +530,11 @@ async function start(): Promise<void> {
       show.update(seconds, drive.state, drive.vehicle.car.size);
     }
     driver.update(passed, drive.state, { left: down('KeyZ'), right: down('KeyX') });
+    if (settings.passing && !benchmark.running && festival.hour === null) settings.hour = (settings.hour + (passed * DAY_SPEED) / 3600) % 24;
+    weather.step(passed, scene.sunshine);
+    Object.assign(land.moisture, { wet: weather.wet, puddles: weather.puddles });
+    lit = clock();
+    scene.setMoment(lit, weather);
     scene.advance(passed, drive.state);
     if (!benchmark.running && !(startSign.visible || resultSign.visible)) festival.update(passed);
     const watching = !parked && !reading() && !benchmark.running;
@@ -526,10 +555,10 @@ async function start(): Promise<void> {
       spec: drive.vehicle.car,
       under: drive.vehicle.chassis.wheels.map(({ surface }) => surface.name),
       inside: settings.inside && !yard.visible,
-      night: (festival.night ?? settings.night) ? 1 : 0,
-      rain: 0,
-      wet: 0,
-      wind: 3,
+      night: scene.darkness,
+      rain: weather.now.rain,
+      wet: weather.wet,
+      wind: weather.now.wind,
       others: cast.collect(drive),
       present: yard.visible && revving < Infinity ? 1 : reading() ? 0 : rewinding ? 0.4 : 1,
     });
@@ -575,8 +604,10 @@ async function start(): Promise<void> {
   // a browser frame of its own, or three.js skips it.
   driver.update(0, drive.state, { left: false, right: false });
   scene.advance(1, drive.state);
-  for (const [dark, eyes] of [[false, view], [true, driver], [false, driver]] as const) {
-    scene.setNight(dark);
+  for (const [hour, sky, eyes] of [[HOURS.afternoon, 'fair', view], [HOURS.night, 'storm', driver], [HOURS.afternoon, 'fair', driver]] as const) {
+    weather.turn(sky, true);
+    scene.setMoment(hour, weather, true);
+    scene.advance(0.02, drive.state);
     scene.render(drive.state, eyes);
     await nextFrame();
   }
@@ -585,7 +616,7 @@ async function start(): Promise<void> {
   startSign.ready(land.roads.reduce((sum, road) => sum + road.length, 0));
   await renderer.setAnimationLoop(frame);
   // For looking under the hood from the browser's console, and for tests/visual/play.mjs.
-  Object.assign(window, { drivingSim: { state: drive.state, drive, benchmark, driver, picture, settings, festival, career, challenges, skills, sound, garage, yard } });
+  Object.assign(window, { drivingSim: { state: drive.state, drive, benchmark, driver, picture, settings, festival, career, challenges, skills, sound, garage, yard, weather } });
 }
 
 start().catch((error: unknown) => {

@@ -6,6 +6,7 @@ import type { NightLights } from '../night';
 import type { LandTextures } from './land';
 import { LAYER } from './land';
 import { groundPosition, sampleDetail, turnedGroundPosition } from './surface';
+import { hollows, soak, wetness } from './wet';
 import { normalize, transformNormalToView } from 'three/tsl';
 
 type Float = Node<'float'>;
@@ -131,12 +132,17 @@ export function createPavementMaterial(assets: Assets, kind: keyof typeof STYLES
 
   const material = new MeshStandardNodeMaterial();
   material.name = `road ${kind}`;
-  const surface = mix(pavement, paintColor.mul(grime), paint).toVar() as unknown as Vec3Node;
+  const dry = mix(pavement, paintColor.mul(grime), paint) as unknown as Vec3Node;
+  const rough = mix(roughness.sub(tracks.mul(0.07)).sub(drips.mul(0.1)).sub(cracks.mul(0.25)), float(0.58), paint.mul(0.8)) as unknown as Float;
+  // Water stands in the ruts and along the edge, and old roads have more hollows.
+  const low = hollows(assets.noise).mul(0.72 + style.age * 0.1).add(tracks.mul(0.2)).add(smoothstep(0.9, 0.1, edge).mul(0.16)) as unknown as Float;
+  const rained = soak(dry, rough, { low, porous: paint.mul(-0.7).add(1) as unknown as Float });
+  const surface = rained.color.toVar() as unknown as Vec3Node;
   material.colorNode = surface;
   // Glass beads in the paint throw headlights back to the driver.
-  material.emissiveNode = night.shine(surface, { gloss: 1, toCar: mix(float(0.28), float(0.75), paint) as unknown as Float });
-  material.roughnessNode = mix(roughness.sub(tracks.mul(0.07)).sub(drips.mul(0.1)).sub(cracks.mul(0.25)), float(0.58), paint.mul(0.8));
-  material.normalNode = roadNormal(slope.mul(paint.mul(0.6).oneMinus()) as unknown as Node<'vec2'>, roadRight() as unknown as Vec3Node);
+  material.emissiveNode = night.shine(surface, { gloss: 1, toCar: mix(float(0.28), float(0.75), paint) as unknown as Float, smooth: max(wetness.mul(0.82), rained.water) as unknown as Float });
+  material.roughnessNode = rained.rough;
+  material.normalNode = roadNormal(slope.mul(paint.mul(0.6).oneMinus()).mul(rained.relief).add(rained.ripple) as unknown as Node<'vec2'>, roadRight() as unknown as Vec3Node);
   return material;
 }
 
@@ -150,10 +156,11 @@ export function createShoulderMaterial(assets: Assets, night: NightLights): Mesh
 
   const material = new MeshStandardNodeMaterial({ transparent: true, depthWrite: false });
   material.name = 'shoulder';
-  const surface = color.mul(vec3(1.75, 1.5, 1.2)).toVar() as unknown as Vec3Node;
+  const rained = soak(color.mul(vec3(1.75, 1.5, 1.2)) as unknown as Vec3Node, roughness.mul(0.5).add(0.5) as unknown as Float, { film: 0.7 });
+  const surface = rained.color.toVar() as unknown as Vec3Node;
   material.colorNode = surface;
   material.emissiveNode = night.shine(surface, { toCar: 0.4 });
-  material.roughnessNode = roughness.mul(0.5).add(0.5);
+  material.roughnessNode = rained.rough;
   material.normalNode = roadNormal(slope.mul(1.6) as unknown as Node<'vec2'>, roadRight() as unknown as Vec3Node);
   const mouth = select(uv().x.lessThan(0), mark.y, mark.z);
   material.opacityNode = smoothstep(1.7, 0.5, out.add(ragged.mul(1.1))).mul(smoothstep(0.6, 0.4, mouth));
@@ -176,12 +183,15 @@ export function createDirtMaterial(assets: Assets, maps: LandTextures, night: Ni
   const material = new MeshStandardNodeMaterial({ transparent: true, depthWrite: false });
   material.name = 'dirt road';
   const packed = soil.mul(tracks.mul(0.24).oneMinus().mul(noise(24).mul(0.5).add(noise(120).mul(0.4)).add(1.02)));
-  const surface = mix(packed, grass.mul(vec3(0.62, 0.72, 0.5)), middle.mul(smoothstep(0.35, 0.6, shape.b.add(0.25)))).toVar() as unknown as Vec3Node;
+  const dry = mix(packed, grass.mul(vec3(0.62, 0.72, 0.5)), middle.mul(smoothstep(0.35, 0.6, shape.b.add(0.25)))) as unknown as Vec3Node;
+  const low = hollows(assets.noise).mul(0.66).add(tracks.mul(0.36)).sub(shape.b.mul(0.12)) as unknown as Float;
+  const rained = soak(dry, float(0.93) as unknown as Float, { low, film: 0.55 });
+  const surface = rained.color.toVar() as unknown as Vec3Node;
   material.colorNode = surface;
-  material.emissiveNode = night.shine(surface, { toCar: 0.45 });
-  material.roughnessNode = float(0.93);
+  material.emissiveNode = night.shine(surface, { toCar: 0.45, gloss: 0.4, smooth: rained.water });
+  material.roughnessNode = rained.rough;
   const slope = shape.rg.mul(2).sub(1);
-  material.normalNode = roadNormal(slope.mul(tracks.mul(0.5).oneMinus()) as unknown as Node<'vec2'>, vec3(1, 0, 0) as unknown as Vec3Node);
+  material.normalNode = roadNormal(slope.mul(tracks.mul(0.5).oneMinus()).mul(rained.relief).add(rained.ripple) as unknown as Node<'vec2'>, vec3(1, 0, 0) as unknown as Vec3Node);
   material.opacityNode = smoothstep(-0.35, 0.6, edge.add(noise(8).mul(1.5)).add(shape.b.sub(0.4).mul(0.5)));
   return material;
 }
@@ -200,11 +210,17 @@ export function createSlabMaterial(assets: Assets, night: NightLights, slab = 1.
   );
   const material = new MeshStandardNodeMaterial();
   material.name = 'slabs';
-  const surface = vec3(0.33, 0.315, 0.285).mul(tone.mul(0.4).add(own.mul(0.12)).add(1)).mul(joint.mul(0.55).oneMinus()).toVar() as unknown as Vec3Node;
+  const dry = vec3(0.33, 0.315, 0.285).mul(tone.mul(0.4).add(own.mul(0.12)).add(1)).mul(joint.mul(0.55).oneMinus()) as unknown as Vec3Node;
+  const facing = varying(attribute<'vec3'>('normal', 'vec3'));
+  // Only what lies flat holds water.
+  const low = hollows(assets.noise).mul(0.82).add(own.mul(0.16)).mul(smoothstep(0.9, 0.98, facing.y)) as unknown as Float;
+  const rained = soak(dry, grain.roughness.mul(0.35).add(0.6) as unknown as Float, { low, porous: 0.85 });
+  const surface = rained.color.toVar() as unknown as Vec3Node;
   material.colorNode = surface;
-  material.emissiveNode = night.shine(surface, { toCar: 0.25 });
-  material.roughnessNode = grain.roughness.mul(0.35).add(0.6);
-  material.normalNode = transformNormalToView(normalize(varying(attribute<'vec3'>('normal', 'vec3')).add(vec3(grain.slope.x, 0, grain.slope.y).mul(0.35))));
+  material.emissiveNode = night.shine(surface, { toCar: 0.25, gloss: 0.7, smooth: max(wetness.mul(0.7), rained.water) as unknown as Float });
+  material.roughnessNode = rained.rough;
+  const tipped = grain.slope.mul(0.35).mul(rained.relief).add(rained.ripple);
+  material.normalNode = transformNormalToView(normalize(facing.add(vec3(tipped.x, 0, tipped.y))));
   return material;
 }
 
@@ -232,10 +248,13 @@ export function createRunwayMaterial(assets: Assets, night: NightLights, long: n
 
   const material = new MeshStandardNodeMaterial();
   material.name = 'runway';
-  const surface = mix(base.mul(tone).mul(joints.mul(0.5).oneMinus()).mul(rubber.mul(0.72).oneMinus()), vec3(...WHITE), paint).toVar() as unknown as Vec3Node;
+  const dry = mix(base.mul(tone).mul(joints.mul(0.5).oneMinus()).mul(rubber.mul(0.72).oneMinus()), vec3(...WHITE), paint) as unknown as Vec3Node;
+  const rough = mix(grain.roughness.sub(rubber.mul(0.2)), float(0.6), paint.mul(0.7)) as unknown as Float;
+  const rained = soak(dry, rough, { low: hollows(assets.noise).mul(0.86) as unknown as Float, porous: paint.mul(-0.7).add(1) as unknown as Float });
+  const surface = rained.color.toVar() as unknown as Vec3Node;
   material.colorNode = surface;
-  material.emissiveNode = night.shine(surface, { gloss: 0.6, toCar: mix(float(0.28), float(0.7), paint) as unknown as Float });
-  material.roughnessNode = mix(grain.roughness.sub(rubber.mul(0.2)), float(0.6), paint.mul(0.7));
-  material.normalNode = roadNormal(grain.slope, roadRight() as unknown as Vec3Node);
+  material.emissiveNode = night.shine(surface, { gloss: 0.6, toCar: mix(float(0.28), float(0.7), paint) as unknown as Float, smooth: max(wetness.mul(0.82), rained.water) as unknown as Float });
+  material.roughnessNode = rained.rough;
+  material.normalNode = roadNormal(grain.slope.mul(rained.relief).add(rained.ripple) as unknown as Node<'vec2'>, roadRight() as unknown as Vec3Node);
   return material;
 }

@@ -17,6 +17,8 @@ import { RACES } from './race/events';
 import { dress } from './race/liveries';
 import { Race } from './race/race';
 import { RaceView } from './render/race-view';
+import { HOURS, type DayPart } from './world/sun';
+import { SKIES, Weather, type Sky } from './world/weather';
 import { createVehicleState } from './sim/vehicle-state';
 import type { ModelName } from './render/fleet-model';
 import type { Stranger } from './render/fleet-view';
@@ -30,6 +32,7 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
   let inside = true;
   let raceView: RaceView | null = null;
   const look = { left: false, right: false };
+  const weather = new Weather();
   let controls = new DriverControls(coupe);
   return {
     look,
@@ -38,8 +41,20 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
       return drive.vehicle;
     },
     night(yes: boolean) {
-      scene.setNight(yes);
+      this.moment(yes ? 'night' : '');
     },
+    /** Sets the time and the weather: a part of the day or an hour, and a kind of sky, as in `dusk rain` or `7.5 fog`. */
+    moment(words = '') {
+      let [hour, sky]: [number, Sky] = [HOURS.afternoon, 'fair'];
+      for (const word of words.split(' ').filter(Boolean)) {
+        if (word in SKIES) sky = word as Sky;
+        else hour = word in HOURS ? HOURS[word as DayPart] : Number(word);
+      }
+      weather.turn(sky, true);
+      Object.assign(drive.land.moisture, { wet: weather.wet, puddles: weather.puddles });
+      scene.setMoment(hour, weather, true);
+    },
+    weather,
     /** Looks from the driver's seat, or from behind the car. */
     sit(yes: boolean) {
       inside = yes;

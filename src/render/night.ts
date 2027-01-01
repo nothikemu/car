@@ -1,5 +1,5 @@
 import { Color, Vector3, Vector4, type Node, type Object3D } from 'three/webgpu';
-import { Fn, If, Loop, abs, cameraPosition, clamp, cross, dot, exp, float, max, min, normalWorld, positionWorld, pow, smoothstep, uniform, uniformArray, vec3 } from 'three/tsl';
+import { Fn, If, Loop, abs, cameraPosition, clamp, cross, dot, exp, float, max, min, mix, normalWorld, positionWorld, pow, smoothstep, uniform, uniformArray, vec3 } from 'three/tsl';
 import { LAMP_HEIGHT, LAMP_LIGHT, type Lamp } from '../world/island/lamps';
 import type { WorldOrigin } from './world-origin';
 
@@ -25,7 +25,7 @@ const LENS = 26;
  * street lamps that moves along with the car, and the car's own headlights. By day they cost one comparison.
  */
 export class NightLights {
-  /** 1 at night, 0 by day. */
+  /** Share of the lamps that burn: 1 at night, 0 by day, and between while it gets dark. */
   readonly on = uniform(0);
   readonly headlights = uniform(1);
   /** Middle of the car's headlights, in its own frame. */
@@ -78,7 +78,7 @@ export class NightLights {
    * Street light leaving a surface toward the eye. `gloss` adds the long bright patch that a lamp ahead leaves on a
    * road: tiny facets of the stones, all tipped the right way, seen at a low angle.
    */
-  private lampLight(albedo: Vec3Node, normal: Vec3Node, gloss: number): Vec3Node {
+  private lampLight(albedo: Vec3Node, normal: Vec3Node, gloss: number, smooth: FloatNode): Vec3Node {
     return Fn(() => {
       const sum = vec3(0).toVar();
       const view = cameraPosition.sub(positionWorld).normalize().toConst();
@@ -93,10 +93,11 @@ export class NightLights {
         const facing = max(dot(normal, toward), 0);
         const half = toward.add(view).normalize();
         const alike = max(dot(normal, half), 0);
-        // Trowbridge-Reitz facets at a roughness of about 0.62, seen and lit at low angles.
-        const a2 = 0.148;
-        const d = alike.mul(alike).mul(a2 - 1).add(1);
-        const facets = float(a2 / Math.PI).div(d.mul(d));
+        // Trowbridge-Reitz facets at a roughness of about 0.62 on dry ground, seen and lit at low angles. Water fills the
+        // gaps between the stones, and the lamps become long streaks.
+        const a2 = mix(float(0.148), float(0.0045), smooth);
+        const d = alike.mul(alike).mul(a2.sub(1)).add(1);
+        const facets = a2.div(Math.PI).div(d.mul(d));
         const fresnel = pow(max(dot(view, half), 0).oneMinus(), 5).mul(0.96).add(0.04);
         const sheen = facets.mul(fresnel).div(max(dot(normal, view).mul(facing).mul(4), 0.05)).mul(gloss);
         sum.addAssign(albedo.div(Math.PI).add(sheen).mul(facing).mul(strength));
@@ -145,15 +146,16 @@ export class NightLights {
 
   /**
    * What a surface adds to the picture at night. `toCar` is the share of headlight it sends straight back whatever
-   * way it faces: rough stone some, paint with glass beads a lot, a reflector nearly all.
+   * way it faces: rough stone some, paint with glass beads a lot, a reflector nearly all. `smooth` is 1 under water.
    */
-  shine(albedo: Vec3Node, { gloss = 0, toCar = 0.28, normal = normalWorld as Vec3Node }: { gloss?: number; toCar?: number | FloatNode; normal?: Vec3Node } = {}): Vec3Node {
+  shine(albedo: Vec3Node, { gloss = 0, toCar = 0.28, normal = normalWorld as Vec3Node, smooth = float(0) as unknown as FloatNode }: { gloss?: number; toCar?: number | FloatNode; normal?: Vec3Node; smooth?: FloatNode } = {}): Vec3Node {
     return Fn(() => {
       const out = vec3(0).toVar();
-      If(this.on.greaterThan(0.5), () => {
+      If(this.on.greaterThan(0.004), () => {
         const facing = max(dot(normal, this.beamFrom.sub(positionWorld).normalize()), 0);
-        const back = this.beam().mul(albedo).div(Math.PI).mul(facing.add(toCar));
-        out.assign(this.lampLight(albedo, normal, gloss).add(back).add(this.strangers(albedo, normal)));
+        // A wet road throws the car's own light onward, away from the driver.
+        const back = this.beam().mul(albedo).div(Math.PI).mul(facing.add(toCar)).mul(smooth.mul(0.45).oneMinus());
+        out.assign(this.lampLight(albedo, normal, gloss, smooth).add(back).add(this.strangers(albedo, normal)).mul(this.on));
       });
       return out;
     })() as unknown as Vec3Node;
@@ -163,7 +165,7 @@ export class NightLights {
   glints(normal: Vec3Node): Vec3Node {
     return Fn(() => {
       const out = vec3(0).toVar();
-      If(this.on.greaterThan(0.5), () => {
+      If(this.on.greaterThan(0.004), () => {
         const view = positionWorld.sub(cameraPosition).normalize().toConst();
         const ray = view.reflect(normal).normalize().toConst();
         const fresnel = pow(max(dot(view.negate(), normal), 0).oneMinus(), 5).mul(0.96).add(0.04);
@@ -175,7 +177,7 @@ export class NightLights {
           // A tight glint, and the haze that wax and dust spread around it.
           sum.addAssign(exp(near.sub(1).mul(2600)).add(exp(near.sub(1).mul(130)).mul(0.012)).mul(lamp.w));
         });
-        out.assign(vec3(LAMP_COLOR.r, LAMP_COLOR.g, LAMP_COLOR.b).mul(min(sum.mul(fresnel).mul(LENS), 8)));
+        out.assign(vec3(LAMP_COLOR.r, LAMP_COLOR.g, LAMP_COLOR.b).mul(min(sum.mul(fresnel).mul(LENS), 8)).mul(this.on));
       });
       return out;
     })() as unknown as Vec3Node;

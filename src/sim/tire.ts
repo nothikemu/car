@@ -53,9 +53,10 @@ export class Tire {
 
   /**
    * Advances by `dt` seconds. `rolling` is the speed of the tread over the wheel's middle, `ahead` and `sideways` the
-   * speed of the wheel over the ground, forward and to the right, all in m/s.
+   * speed of the wheel over the ground, forward and to the right, all in m/s. `hold` is the share of its grip that water
+   * leaves it.
    */
-  step(dt: number, load: number, rolling: number, ahead: number, sideways: number, surface: Surface): void {
+  step(dt: number, load: number, rolling: number, ahead: number, sideways: number, surface: Surface, hold = 1): void {
     const { spec, shape } = this;
     const pace = Math.max(Math.abs(ahead), Math.abs(rolling));
     const [slipAlong, slipAcross] = [rolling - ahead, -sideways];
@@ -77,7 +78,7 @@ export class Tire {
       [x, y, strain] = [x * cut, y * cut, MOST_SLIP];
     }
 
-    const friction = spec.grip * surface.grip * clamp(1 - (spec.loadLoss * (load - spec.ratedLoad)) / spec.ratedLoad, 0.5, 1.25);
+    const friction = spec.grip * surface.grip * hold * clamp(1 - (spec.loadLoss * (load - spec.ratedLoad)) / spec.ratedLoad, 0.5, 1.25);
     this.most = friction * load;
     const share = strain < 1e-6 ? shape.stiff * shape.bend : Math.sin(shape.bend * Math.atan(shape.stiff * strain)) / strain;
     this.forward = this.most * share * x;

@@ -6,17 +6,8 @@ import { Fn, clamp, dot, hash, log2, mat3, max, mix, pow, sRGBTransferOETF, scre
  * with contrast and color put back in afterwards. Plain AgX is flat and turns bright reds salmon.
  */
 
-/** Brings sunlit asphalt to a middle gray. The sky and sun set the units, see world/sky.ts. */
-const DAY = 0.42;
-/** Eyes used to the dark, but not so much that night looks like day. */
-const NIGHT = 1.9;
-
-/** How long the film is exposed. */
-export const exposure = uniform(DAY);
-
-export function exposeForNight(night: boolean): void {
-  exposure.value = night ? NIGHT : DAY;
-}
+/** How long the film is exposed. world/daylight.ts says how long for each moment: 0.42 brings asphalt in the afternoon sun to a middle gray. */
+export const exposure = uniform(0.42);
 
 const CONTRAST = 1.22;
 const SATURATION = 1.28;

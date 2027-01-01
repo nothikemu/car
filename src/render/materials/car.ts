@@ -1,8 +1,9 @@
 import { CanvasTexture, Color, FrontSide, MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, SRGBColorSpace, Vector4, type Material, type Node, type Texture } from 'three/webgpu';
-import { abs, attribute, cameraPosition, clamp, dot, float, floor, fract, fwidth, max, mix, modelWorldMatrixInverse, normalGeometry, normalView, normalWorldGeometry, positionGeometry, positionViewDirection, positionWorld, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, attribute, cameraPosition, clamp, dFdx, dFdy, dot, float, floor, fract, fwidth, max, mix, modelWorldMatrixInverse, normalGeometry, normalView, normalWorldGeometry, positionGeometry, positionView, positionViewDirection, positionWorld, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { COLORS, FINISHES, RIMS, type Look } from '../../garage/paint';
 import type { NightLights } from '../night';
 import { throughGlass } from './through-glass';
+import { beads, wetness } from './wet';
 
 type FloatNode = Node<'float'>;
 type Vec2Node = Node<'vec2'>;
@@ -98,6 +99,7 @@ export function createCarMaterials(night: NightLights): CarMaterials {
   const { glass } = byName as Record<'glass', MeshPhysicalNodeMaterial>;
   // The glass has the car's own frame: its eye is the camera, brought into it.
   const eye = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz;
+  glass.normalNode = rained(0.009);
   glass.emissiveNode = (glass.emissiveNode as Vec3Node).add(throughGlass(positionGeometry, positionGeometry.sub(eye) as unknown as Vec3Node, room as unknown as Node<'vec4'>));
 
   const lit = night.on.mul(night.headlights);
@@ -151,7 +153,7 @@ function createPaint(): { material: MeshPhysicalNodeMaterial; set(look: Look): v
   const spread = fract(sin(vec3(dot(seed, vec3(127.1, 311.7, 74.7)), dot(seed, vec3(269.5, 183.3, 246.1)), dot(seed, vec3(113.5, 271.9, 124.6)))).mul(43758.5453)).sub(0.5);
   const near = smoothstep(1.6, 0.35, max(max(fwidth(cell.x), fwidth(cell.y)), fwidth(cell.z)));
   material.normalNode = normalView.add(spread.mul(flakes).mul(near).mul(0.55)).normalize();
-  material.clearcoatNormalNode = normalView;
+  material.clearcoatNormalNode = rained();
 
   return {
     material,
@@ -167,6 +169,21 @@ function createPaint(): { material: MeshPhysicalNodeMaterial; set(look: Look): v
       [metal.value, rough.value, coat.value, flakes.value, shift.value] = [finish.metal, finish.rough, finish.coat, finish.flakes, finish.shift];
     },
   };
+}
+
+/** The smooth surface of lacquer or glass, with drops of rain standing on it. */
+function rained(size = 0.012): Vec3Node {
+  const { slope } = beads(flat(), size);
+  // Which way across and up lie on the picture follows from how the pattern runs over it.
+  const at = flat();
+  const [dx, dy] = [dFdx(positionView), dFdy(positionView)];
+  const [ux, uy] = [dFdx(at), dFdy(at)];
+  const turn = ux.x.mul(uy.y).sub(ux.y.mul(uy.x));
+  const flip = turn.sign().div(max(turn.abs(), 1e-9));
+  const across = dx.mul(uy.y).sub(dy.mul(ux.y)).mul(flip);
+  const along = dy.mul(ux.x).sub(dx.mul(uy.x)).mul(flip);
+  const tipped = normalView.add(across.normalize().mul(slope.x).add(along.normalize().mul(slope.y)).mul(wetness.greaterThan(0.01).select(float(0.85), float(0))));
+  return tipped.normalize() as unknown as Vec3Node;
 }
 
 /** Where a flat pattern lies on a part: across and up for what faces ahead or back, along and up for the flanks, across and along for what faces up. */

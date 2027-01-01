@@ -66,6 +66,7 @@ export const gheppio: CarSpec = {
     front: { grip: 1.42, ratedLoad: 4000, loadLoss: 0.08, peakAlong: 0.105, peakAcross: 0.135, slide: 0.8, stretchAlong: 0.18, stretchAcross: 0.4 },
     rear: { grip: 1.52, ratedLoad: 4000, loadLoss: 0.07, peakAlong: 0.105, peakAcross: 0.125, slide: 0.81, stretchAlong: 0.18, stretchAcross: 0.4 },
     loose: -0.6,
+    wet: 0.66,
   },
   wheelInertia: { front: 1.4, rear: 2 },
   suspension: {

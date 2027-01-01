@@ -82,6 +82,8 @@ const SHADOW_TAPS = 12;
 const GLASS = 0.8;
 /** Glints are cut to this, like those outside, see world/sky.ts. */
 const BRIGHTEST = 9;
+/** What opaque parts of the cabin leave in the picture's unused fourth channel. Drops on the glass must not show them. */
+export const INSIDE = 0;
 
 /**
  * Light inside the car.
@@ -179,7 +181,7 @@ export class CabinLight {
     material.cabinLight = new CabinLightNode(this, moving, held);
     material.fog = false;
     // A mirrored sun is thousands of times brighter than anything around it and would flood the picture with glare.
-    material.outputNode = vec4(min(output.rgb, vec3(BRIGHTEST)), output.a);
+    material.outputNode = vec4(min(output.rgb, vec3(BRIGHTEST)), material.transparent ? output.a : INSIDE);
     material.shadowSide = FrontSide;
   }
 

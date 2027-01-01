@@ -1,5 +1,5 @@
 import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, Color, ConeGeometry, DoubleSide, Group, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, SphereGeometry, type Material, type Texture } from 'three/webgpu';
-import { smoothstep, uniform, uv, vec3 } from 'three/tsl';
+import { cameraPosition, float, max, positionWorld, smoothstep, uniform, uv, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Vec3 } from '../../core/math';
 import { createPaintedMaterial, createRoofMaterial, createWallMaterial } from '../../render/materials/buildings';
@@ -107,13 +107,14 @@ export class TownView {
     glow.colorNode = vec3(1, 0.86, 0.62).mul(this.night.on.mul(60).add(2));
     const lamp = new Mesh(new SphereGeometry(0.55, 14, 10), glow);
     const air = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide });
-    air.colorNode = vec3(1, 0.86, 0.62).mul(0.05);
+    // From afar the beam is a faint brush over the sky, not a line.
+    air.colorNode = vec3(1, 0.86, 0.62).mul(0.016).mul(float(500).div(max(positionWorld.sub(cameraPosition).length(), 500)));
     air.opacityNode = smoothstep(0, 1, uv().y).pow(2.2);
     const beams = new Group();
     for (const side of [0, Math.PI]) {
       const cone = new Mesh(new ConeGeometry(16, 420, 20, 1, true).translate(0, -210, 0).rotateX(-Math.PI / 2 - 0.012), air);
       cone.rotation.y = side;
-      cone.renderOrder = 5;
+      cone.renderOrder = 1;
       beams.add(cone);
     }
     this.beams.push(beams);

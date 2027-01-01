@@ -22,12 +22,12 @@ export class SunShadows extends CSMShadowNode {
     this.fade = true;
   }
 
-  /** What the mountains leave of the sun, 0 to 1, for shadows from farther away than the maps reach. */
-  mountains: Node<'float'> | null = null;
+  /** What mountains and clouds leave of the sun, 0 to 1, for shadows from farther away than the maps reach. */
+  beyond: Node<'float'> | null = null;
 
   override setup(builder: NodeBuilder): Node {
     const near = super.setup(builder) as Node<'float'>;
-    return this.mountains ? near.mul(this.mountains) : near;
+    return this.beyond ? near.mul(this.beyond) : near;
   }
 
   override updateFrustums(): void {

@@ -19,6 +19,8 @@ export interface Ability {
   top: number;
   /** How much better than on road tires it copes with loose ground, up to 1. Below 0 for tires that are worse at it. */
   loose: number;
+  /** Share of its grip that it keeps on a soaked road. */
+  wet: number;
 }
 
 /** Shares of what the numbers promise that a driver gets out of a car on a real road. Measured with the first car. */
@@ -48,5 +50,6 @@ export function abilityOf(car: CarSpec): Ability {
     wind: (0.5 * AIR * dragArea) / massKg,
     top: Math.min(geared, windy) * 0.99,
     loose: clamp(tires.loose, -1, 1),
+    wet: tires.wet,
   };
 }

@@ -14,7 +14,7 @@ import { openGame, out } from './browser.mjs';
 
 /**
  * Where to put the car (road, meters or share of the road, meters right of its middle, m/s, way), what to run before the
- * picture, for how long, where to sit and look, time of day, and what the hands do. A seat given as six numbers is a camera
+ * picture, for how long, where to sit and look, time of day and weather as in `dusk rain` or `7.5 fog`, and what the hands do. A seat given as six numbers is a camera
  * of its own: meters right, up and back from the car, and the spot it looks at in the same way.
  */
 const AUTO = 'auto';
@@ -86,7 +86,7 @@ try {
     turn++;
     const shot = await page.evaluate(async ([place, inputs, seconds, seat, look, time, move]) => {
       drivingSim.sit(seat === 'inside');
-      drivingSim.night(time === 'night');
+      drivingSim.moment(time || '');
       Object.assign(drivingSim.look, { left: look === 'left', right: look === 'right' });
       drivingSim.driver.letGo();
       if (Array.isArray(look)) {

@@ -1,8 +1,9 @@
 import { BufferAttribute, DoubleSide, DynamicDrawUsage, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { abs, attribute, float, max, mix, normalize, positionGeometry, select, sin, smoothstep, texture, transformNormalToView, varying, vec2, vec3 } from 'three/tsl';
+import { wetness } from '../../render/materials/wet';
 import type { Vec3 } from '../../core/math';
 import type { LandTextures } from '../../render/materials/land';
-import { eyeOnMap, sunThrough, windTime } from '../../render/materials/trees';
+import { eyeOnMap, sunThrough, windForce, windTime } from '../../render/materials/trees';
 import { NEAR_LAYER } from '../../render/world-place';
 import type { NightLights } from '../../render/night';
 import { plantBed, STRIDE, type Beds } from './grass';
@@ -103,7 +104,7 @@ export class GrassView {
     const limit = float(this.beds.reach * this.beds.size - 1).mul(look.w.mul(0.7).add(0.3));
     const size = place.w.mul(smoothstep(limit, limit.mul(0.82), away));
     const gust = sin(windTime.mul(1.7).add(place.x.mul(0.21)).add(place.z.mul(0.16))).mul(0.6).add(sin(windTime.mul(3.9).add(place.x.mul(0.9)).add(blade.y)).mul(0.4));
-    const lean = vec3(gust.add(0.5).mul(0.11), 0, gust.mul(0.05)).mul(blade.x.mul(blade.x));
+    const lean = vec3(gust.add(0.5).mul(0.11), 0, gust.mul(0.05)).mul(windForce.min(2.6)).mul(blade.x.mul(blade.x));
     material.positionNode = turned.add(lean).mul(size).add(place.xyz);
 
     const root = [[0.022, 0.042, 0.01], [0.1, 0.074, 0.032], [0.17, 0.12, 0.04], [0.05, 0.062, 0.03], [0.02, 0.034, 0.012], [0.03, 0.045, 0.012], [0.032, 0.058, 0.014]] as const;
@@ -121,8 +122,9 @@ export class GrassView {
     const bloom = varying(select(look.w.lessThan(0.33), vec3(0.62, 0.05, 0.02), select(look.w.lessThan(0.66), vec3(0.62, 0.44, 0.04), vec3(0.6, 0.6, 0.56))));
     const patch = texture(maps.noise, varying(place.xz.add(0.5)).div(48)).r.sub(0.5).mul(0.7).add(1);
     const green = mix(low, high, smoothstep(0, 0.95, up)).mul(shadeOf).mul(patch);
-    const color = mix(green, bloom as unknown as Vec3Node, petal.mul(smoothstep(0.72, 0.8, up))).toVar() as unknown as Vec3Node;
+    const color = mix(green, bloom as unknown as Vec3Node, petal.mul(smoothstep(0.72, 0.8, up))).mul(wetness.mul(0.2).oneMinus()).toVar() as unknown as Vec3Node;
     material.colorNode = color;
+    material.roughnessNode = wetness.mul(-0.4).add(0.85);
     material.aoNode = smoothstep(-0.2, 0.7, up);
     // Lit like the ground it stands on, so that a meadow has one tone and not a thousand.
     const side = varying(vec3(look.y, 0, look.x.negate()));

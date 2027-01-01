@@ -2,7 +2,7 @@ import { Group, type PerspectiveCamera } from 'three/webgpu';
 import type { Vec3 } from '../../core/math';
 import type { Assets } from '../../render/assets';
 import { createLandMaterial, eyePlace, type LandTextures } from '../../render/materials/land';
-import { eyeOnMap, windTime } from '../../render/materials/trees';
+import { eyeOnMap, windForce, windTime } from '../../render/materials/trees';
 import type { NightLights } from '../../render/night';
 import type { WorldOrigin } from '../../render/world-origin';
 import { originPlace } from '../../render/world-place';
@@ -33,6 +33,7 @@ export class IslandView {
   private readonly trees: ForestView;
   private readonly town: TownView;
   readonly grass: GrassView[];
+  private wind = 4;
 
   constructor(
     readonly land: Land,
@@ -52,6 +53,13 @@ export class IslandView {
     this.group.add(this.patches.group, this.roads.group, this.trees.group, this.town.group, ...this.grass.map(({ mesh }) => mesh), createLampsView(this.lamps, night), createSignsView(land, night));
   }
 
+  /** Lets the trees and the sea feel the wind, in m/s. */
+  setWind(wind: number): void {
+    this.wind = wind;
+    windForce.value = wind / 4;
+    this.sea.rough.value = 0.72 + wind / 14;
+  }
+
   /** Share of the grass, and how far away trees stay models and stay visible at all, compared to the full picture. */
   setDetail(grass: number, trees: number, forest: number): void {
     for (const view of this.grass) view.thin(grass);
@@ -66,7 +74,7 @@ export class IslandView {
     this.patches.update(eye, BUDGET);
     eyeOnMap.value.set(eye.x, eye.y, eye.z);
     for (const grass of this.grass) grass.update(eye);
-    windTime.value += dt;
+    windTime.value += dt * (0.55 + this.wind / 9);
     camera.updateMatrixWorld();
     this.trees.update(eye, camera, { x: -origin.x, z: -origin.z });
     this.town.update(eye, dt);

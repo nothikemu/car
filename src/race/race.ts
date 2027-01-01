@@ -55,6 +55,8 @@ export class Race {
   readonly startAt: number;
   /** The player's, once the race is over for them. It drives the car while they read the results. */
   private readonly standIn: Racer;
+  /** The way around for each kind of car in the field. */
+  private readonly lines = new Map<CarSpec, RacingLine>();
   private count = 0;
 
   constructor(
@@ -69,7 +71,8 @@ export class Race {
     this.route = new Route(drive.land, spec.route);
     const mine = drive.vehicle.car;
     this.line = new RacingLine(this.route, abilityOf(mine));
-    const lines = new Map([[mine, this.line]]);
+    const { lines } = this;
+    lines.set(mine, this.line);
     const lineFor = (car: CarSpec) => {
       const known = lines.get(car) ?? new RacingLine(this.route, abilityOf(car), this.line);
       lines.set(car, known);
@@ -166,6 +169,8 @@ export class Race {
       for (const { car } of runners) car.vehicle.held = false;
     }
     if (this.count++ % LOOK_EVERY) return;
+    const { wet } = this.drive.land.moisture;
+    for (const line of this.lines.values()) line.wet = wet;
 
     for (const runner of runners) {
       const before = runner.progress;

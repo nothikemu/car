@@ -246,21 +246,6 @@ def belts():
     return parts
 
 
-def wipers():
-    """Resting along the bottom of the windshield, outside. The driver sees their backs through the glass."""
-    parts = []
-    glass = lambda x, t: np.array([x * (1 - 0.07 * t), 0.640 - 0.330 * t, 0.9450 - 0.062 * abs(x / 0.675) ** 2.2 + 0.158 * t])
-    up = unit([0, 0.44, 0.90])
-    for x0, x1 in ((-0.455, 0.085), (0.115, 0.625)):
-        line = np.array([glass(x, 0.020 + 0.055 * (x - x0) / (x1 - x0)) for x in np.linspace(x0, x1, 24)])
-        parts.append(sweep("rubber", line + up * 0.004, np.array([(-0.0012, -0.0040), (0.0012, -0.0040), (0.0016, 0.0020), (-0.0016, 0.0020)])))
-        parts.append(sweep("plastic_black", line + up * 0.0085, rounded_rect(0.0090, 0.0060, 0.0022, 3), scale=np.interp(np.linspace(0, 1, 24), [0, 0.15, 0.5, 0.85, 1], [0.55, 0.85, 1.25, 0.85, 0.55])))
-        middle = line[12] + up * 0.014
-        pivot = np.array([x0 + 0.010, 0.690, 0.9130])
-        parts.append(sweep("plastic_black", smooth_path([pivot, pivot + (middle - pivot) * [0.25, 0.75, 0.95] + [0, 0, 0.012], pivot + (middle - pivot) * 0.7 + [0, 0, 0.010], middle], count=26), rounded_rect(0.0150, 0.0070, 0.0025, 3), scale=np.linspace(1.15, 0.7, 26)))
-    return parts
-
-
 def floor():
     parts = []
     xs = np.linspace(-0.745, 0.745, 9)
@@ -328,5 +313,5 @@ def windshield():
 def build():
     # The driver sits closer to the wheel than the empty seat stands.
     driving = [m.moved((0, 0.08, 0)) for m in flatten(seat(-0.37))]
-    parts = [door(1), door(-1), pillar_a(1), pillar_a(-1), roof(), mirror(), door_mirror(1), door_mirror(-1), driving, seat(0.37), belts(), wipers(), floor()]
+    parts = [door(1), door(-1), pillar_a(1), pillar_a(-1), roof(), mirror(), door_mirror(1), door_mirror(-1), driving, seat(0.37), belts(), floor()]
     return parts

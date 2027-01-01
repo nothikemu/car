@@ -21,6 +21,8 @@ const TRAINS = [
 export class SeaView {
   readonly mesh: Mesh;
   private readonly time = uniform(0);
+  /** Height of the waves, 1 being a breezy day. */
+  readonly rough = uniform(1);
 
   constructor(waves: Texture, maps: LandTextures, night: NightLights) {
     this.mesh = new Mesh(rings(), this.createMaterial(waves, maps, night));
@@ -37,14 +39,14 @@ export class SeaView {
   }
 
   private createMaterial(waves: Texture, maps: LandTextures, night: NightLights): MeshStandardNodeMaterial {
-    const { time } = this;
+    const { time, rough } = this;
     const material = new MeshStandardNodeMaterial({ transparent: true });
     material.name = 'sea';
     const place = (train: (typeof TRAINS)[number]) => groundPosition.div(train.size).add(vec2(train.x, train.y).mul(time)) as unknown as Node<'vec2'>;
 
     const swell = textureLevel(waves, place(TRAINS[0]), float(0)).b.sub(0.42).mul(0.85).add(textureLevel(waves, place(TRAINS[1]), float(1)).b.sub(0.42).mul(0.32));
     const near = smoothstep(420, 60, positionGeometry.xz.length());
-    material.positionNode = positionGeometry.add(vec3(0, swell.mul(near), 0));
+    material.positionNode = positionGeometry.add(vec3(0, swell.mul(near).mul(rough), 0));
 
     const away = positionWorld.sub(eyePlace).length();
     const inside = mapUv(maps);
@@ -54,7 +56,7 @@ export class SeaView {
     let slope: Node<'vec2'> = vec2(0) as unknown as Node<'vec2'>;
     for (const train of TRAINS) slope = slope.add(texture(waves, place(train)).rg.mul(2).sub(1).mul(train.steep)) as unknown as Node<'vec2'>;
     // Calmer in the shallows. From far away single waves melt into a dull shine.
-    const calm = smoothstep(0, 5, deep).mul(0.6).add(0.4).mul(mix(1, 0.45, smoothstep(300, 5000, away)));
+    const calm = smoothstep(0, 5, deep).mul(0.6).add(0.4).mul(mix(1, 0.45, smoothstep(300, 5000, away))).mul(rough.min(1.5));
     material.normalNode = transformNormalToView(normalize(vec3(slope.x.mul(calm), 1, slope.y.negate().mul(calm))));
     material.roughnessNode = mix(float(0.075), float(0.3), smoothstep(60, 4000, away));
 
@@ -68,7 +70,8 @@ export class SeaView {
     const lace = texture(maps.noise, groundPosition.div(6).add(vec2(0.012, -0.017).mul(time))).g.mul(0.65).add(texture(maps.noise, groundPosition.div(1.6)).g.mul(0.35));
     const surge = deep.sub(texture(maps.noise, groundPosition.div(30)).r.mul(0.9)).add(time.mul(0.35).add(texture(maps.noise, groundPosition.div(96)).r.mul(9)).sin().mul(0.32));
     const line = smoothstep(0.62, 0.1, surge).mul(smoothstep(0.42, 0.62, lace.add(smoothstep(0.45, 0, surge).mul(0.25))));
-    const caps = smoothstep(1.06, 1.22, crest).mul(smoothstep(0.42, 0.6, lace)).mul(smoothstep(3, 14, deep)).mul(0.55).mul(smoothstep(1500, 300, away));
+    // White horses, more of them the harder it blows.
+    const caps = smoothstep(1.06, 1.22, crest.add(rough.sub(1).mul(0.34))).mul(smoothstep(0.42, 0.6, lace)).mul(smoothstep(3, 14, deep)).mul(0.55).mul(smoothstep(1500, 300, away));
     const foam = max(line, caps).clamp(0, 1);
     const seen = mix(body, vec3(0.72, 0.75, 0.75), foam).toVar();
     material.colorNode = seen;

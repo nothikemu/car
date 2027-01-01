@@ -132,10 +132,11 @@ export class Commuter implements Mover {
   private limit(): number {
     const { road, s, way, point, turn } = this;
     if (turn) return TURNING;
-    let most = USE[road.kind]!.speed * this.eager;
+    const { care } = this.network;
+    let most = USE[road.kind]!.speed * this.eager * care;
     for (const ahead of [0, 10, 24, 42, 64]) {
       const { curvature } = road.pointAt(s + way * ahead, point);
-      const bend = Math.sqrt(CORNERING / Math.max(Math.abs(curvature), 1e-5));
+      const bend = care * Math.sqrt(CORNERING / Math.max(Math.abs(curvature), 1e-5));
       most = Math.min(most, Math.sqrt(bend * bend + 2 * 1.6 * ahead));
     }
     const end = this.toEnd();

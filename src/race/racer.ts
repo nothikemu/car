@@ -28,6 +28,8 @@ const SLIP = 0.0078;
 /** How firmly a turn of the car that nobody asked for is steered against, in seconds, and how far ahead the eyes are: on asphalt and on gravel. */
 const CALM = { firm: 0.07, loose: 0.2 };
 const EYES = { firm: { seconds: 0.42, least: 6, most: 34 }, loose: { seconds: 0.85, least: 9, most: 36 } };
+/** In the rain a car answers later, so the eyes go farther ahead: this power of the grip that is left. Without it they weave. */
+const EYES_IN_RAIN = 1.5;
 /** On gravel the right foot keeps the rear tires at this share of what they can hold, so that they still steer. */
 const FOOTING = 0.62;
 /** The most cornering anyone asks for, as a share of what the car can do, and from where on they slow down instead. */
@@ -153,12 +155,16 @@ export class Racer implements Pilot {
   }
 
   private isLoose(s: number): boolean {
-    return this.gripAt(s) < 0.9;
+    return this.line.gripOn(this.pointAt(s), 0) < 0.9;
   }
 
   private gripAt(s: number): number {
+    return this.line.gripOn(this.pointAt(s));
+  }
+
+  private pointAt(s: number): number {
     const { route } = this.line;
-    return this.line.gripOn(Math.round(route.path.wrap(s) / STEP) % route.count);
+    return Math.round(route.path.wrap(s) / STEP) % route.count;
   }
 
   /**
@@ -170,6 +176,7 @@ export class Racer implements Pilot {
     let [offset, hold, from, to] = [0, Infinity, -Infinity, Infinity];
     let nearest = Infinity;
     const [left, right] = this.room(me.s);
+    const stop = this.able.stop * line.holdOn(this.pointAt(me.s));
     for (const other of field) {
       if (other === me) continue;
       const gap = me.gapTo(other);
@@ -200,7 +207,7 @@ export class Racer implements Pilot {
       const clear = gap - length;
       // Until the nose is clear of their tail, no faster than there is room to stop.
       const passing = this.side !== 0 ? 0.4 : 1;
-      if (between < abreast - 0.1) hold = Math.min(hold, behind(theirs, clear - FOLLOW.least - passing * FOLLOW.seconds * speed, this.able.stop));
+      if (between < abreast - 0.1) hold = Math.min(hold, behind(theirs, clear - FOLLOW.least - passing * FOLLOW.seconds * speed, stop));
       if (gap > nearest) continue;
       const sees = Math.max(10 + 6 * (1 - temper.nerve), closing * 2.8);
       const planned = line.lateralAt(other.s) + this.offset;
@@ -265,7 +272,9 @@ export class Racer implements Pilot {
     const [sin, cos] = [Math.sin(nose + travel), Math.cos(nose + travel)];
     const loose = this.isLoose(me.s);
     const eyes = loose ? EYES.loose : EYES.firm;
-    const ahead = me.s + clamp(speed * eyes.seconds, eyes.least, eyes.most);
+    const hold = line.holdOn(this.pointAt(me.s));
+    const farther = 1 / hold ** EYES_IN_RAIN;
+    const ahead = me.s + clamp(speed * eyes.seconds * farther, eyes.least, eyes.most * farther);
     const [left, right] = this.room(ahead);
     const wanted = clamp(line.lateralAt(ahead) + this.offset, Math.min(left, right) - 0.3, Math.max(left, right) + 0.3);
     // A car that was thrown off its path comes back to it no harder than its tires allow.
@@ -280,7 +289,8 @@ export class Racer implements Pilot {
     const most = (CORNERING * this.able.corner * grip) / Math.max(speed * speed, 1);
     this.demand = (2 * toLeft) / (dx * dx + dz * dz);
     const curvature = clamp(this.demand, -Math.max(most, 0.02), Math.max(most, 0.02));
-    const angle = travel + Math.atan(curvature * wheelbase) + ((SLIP * this.able.slip) / grip ** 1.7) * curvature * speed * speed + (loose ? CALM.loose : CALM.firm) * (curvature * speed - state.yawRate);
+    // Rain takes grip, but a tire still has it at the same angles. On loose ground it has to slip more.
+    const angle = travel + Math.atan(curvature * wheelbase) + ((SLIP * this.able.slip) / ((grip / hold) ** 1.7 * hold)) * curvature * speed * speed + (loose ? CALM.loose : CALM.firm) * (curvature * speed - state.yawRate);
     const front = Math.atan2(-state.sideways + (state.yawRate * wheelbase) / 2, Math.max(speed, 3));
     const bite = (loose ? BITE.loose : BITE.firm) * this.able.bite;
     out.steer = clamp((-clamp(angle, front - bite, front + bite) * spec.steeringRatio) / spec.steeringLock, -1, 1);

@@ -166,6 +166,8 @@ export class RaceView {
   readonly solid: Obstacle[];
   private readonly here = uniform(0);
   private readonly speed = uniform(0);
+  /** Share of the speeds on a dry road that rain leaves. */
+  private readonly rained = uniform(1);
   private readonly line: Mesh;
   private readonly gates: { progress: number; crossing: Crossing; turn: number }[] = [];
   private readonly flags: Flags[];
@@ -199,10 +201,11 @@ export class RaceView {
     this.line.visible = yes;
   }
 
-  /** `s` is the player's place on the route and `progress` the way since the start. */
-  update(s: number, progress: number, speed: number): void {
+  /** `s` is the player's place on the route and `progress` the way since the start. `hold` is the share of its grip that rain leaves the car. */
+  update(s: number, progress: number, speed: number, hold = 1): void {
     this.here.value = s;
     this.speed.value = speed;
+    this.rained.value = Math.sqrt(hold);
     const next = this.gates.findIndex((gate) => gate.progress > progress);
     this.flags.forEach((flags, i) => flags.stand(next < 0 ? undefined : this.gates[next + i], i === 0));
   }
@@ -224,7 +227,9 @@ export class RaceView {
     const gap = spot.y.sub(this.here);
     const ahead = closed ? gap.sub(floor(gap.div(length)).mul(length)) : gap;
     const { speed } = this;
-    const brake = speed.mul(speed).sub(spot.z.mul(spot.z)).div(max(ahead, 6).mul(2));
+    const there = spot.z.mul(this.rained);
+    // The same hard pedal slows less on a wet road.
+    const brake = speed.mul(speed).sub(there.mul(there)).div(this.rained.mul(this.rained)).div(max(ahead, 6).mul(2));
     const [easy, mind, hard] = [vec3(0.05, 0.42, 0.95), vec3(1, 0.72, 0.03), vec3(1, 0.06, 0.02)];
     const color = mix(mix(easy, mind, smoothstep(0.8, 3.4, brake)), hard, smoothstep(4.6, 8.2, brake));
     material.colorNode = color.mul(mix(float(1.7), float(0.34), night.on));

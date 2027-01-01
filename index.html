@@ -153,20 +153,36 @@
       <h2 id="menu-title">Menu</h2>
       <div class="columns">
         <div>
-          <div class="pair">
-            <div role="radiogroup" aria-labelledby="menu-time">
-              <h3 id="menu-time">Time <kbd>T</kbd></h3>
-              <div class="pick">
-                <label><input type="radio" name="time" value="day" /><span>Day</span></label>
-                <label><input type="radio" name="time" value="night" /><span>Night</span></label>
-              </div>
+          <div role="radiogroup" aria-labelledby="menu-time" class="spaced">
+            <h3 id="menu-time">Time <kbd>T</kbd></h3>
+            <div class="pick small">
+              <label><input type="radio" name="time" value="morning" /><span>Morning</span></label>
+              <label><input type="radio" name="time" value="noon" /><span>Noon</span></label>
+              <label><input type="radio" name="time" value="afternoon" /><span>Afternoon</span></label>
+              <label><input type="radio" name="time" value="dusk" /><span>Dusk</span></label>
+              <label><input type="radio" name="time" value="night" /><span>Night</span></label>
             </div>
-            <div role="radiogroup" aria-labelledby="menu-view">
-              <h3 id="menu-view">View <kbd>C</kbd></h3>
-              <div class="pick">
-                <label><input type="radio" name="view" value="inside" /><span>Inside</span></label>
-                <label><input type="radio" name="view" value="outside" /><span>Outside</span></label>
-              </div>
+          </div>
+          <div role="radiogroup" aria-labelledby="menu-sky">
+            <h3 id="menu-sky">Weather</h3>
+            <div class="pick small">
+              <label><input type="radio" name="sky" value="clear" /><span>Clear</span></label>
+              <label><input type="radio" name="sky" value="fair" /><span>Clouds</span></label>
+              <label><input type="radio" name="sky" value="overcast" /><span>Gray</span></label>
+              <label><input type="radio" name="sky" value="rain" /><span>Rain</span></label>
+              <label><input type="radio" name="sky" value="storm" /><span>Storm</span></label>
+              <label><input type="radio" name="sky" value="fog" /><span>Fog</span></label>
+            </div>
+          </div>
+          <div class="checks">
+            <label class="check"><input id="time-passes" type="checkbox" /><span>Time passes</span></label>
+            <label class="check"><input id="weather-changes" type="checkbox" /><span>Weather changes</span></label>
+          </div>
+          <div role="radiogroup" aria-labelledby="menu-view" class="spaced">
+            <h3 id="menu-view">View <kbd>C</kbd></h3>
+            <div class="pick">
+              <label><input type="radio" name="view" value="inside" /><span>Inside</span></label>
+              <label><input type="radio" name="view" value="outside" /><span>Outside</span></label>
             </div>
           </div>
           <div role="radiogroup" aria-labelledby="menu-gearbox">
@@ -192,15 +208,6 @@
             <p class="help" data-help="full">The car catches slides and saves grip. You can still drift.</p>
             <p class="help" data-help="some">Anti-lock brakes and steering help stay on. Wheelspin and spins are yours.</p>
             <p class="help" data-help="none">Nothing helps. Easy on the gas.</p>
-          </div>
-          <h3>Sound</h3>
-          <div class="slides">
-            <label for="volume-all">Loudness</label>
-            <input id="volume-all" type="range" min="0" max="1" step="0.05" />
-            <label for="volume-engine">Your engine</label>
-            <input id="volume-engine" type="range" min="0" max="1" step="0.05" />
-            <label for="volume-around">Everything else</label>
-            <input id="volume-around" type="range" min="0" max="1" step="0.05" />
           </div>
         </div>
         <div>
@@ -230,6 +237,15 @@
             <input id="seat-reach" type="range" min="-0.09" max="0.12" step="0.01" />
             <label for="seat-fov">Field of view</label>
             <input id="seat-fov" type="range" min="-16" max="12" step="1" />
+          </div>
+          <h3>Sound</h3>
+          <div class="slides">
+            <label for="volume-all">Loudness</label>
+            <input id="volume-all" type="range" min="0" max="1" step="0.05" />
+            <label for="volume-engine">Your engine</label>
+            <input id="volume-engine" type="range" min="0" max="1" step="0.05" />
+            <label for="volume-around">Everything else</label>
+            <input id="volume-around" type="range" min="0" max="1" step="0.05" />
           </div>
           <label class="check"><input id="show-readout" type="checkbox" /><span>Show frame rate and engine figures</span></label>
         </div>

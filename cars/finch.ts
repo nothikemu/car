@@ -67,6 +67,7 @@ export const finch: CarSpec = {
     front: { grip: 1.27, ratedLoad: 4000, loadLoss: 0.08, peakAlong: 0.115, peakAcross: 0.15, slide: 0.84, stretchAlong: 0.18, stretchAcross: 0.4 },
     rear: { grip: 1.24, ratedLoad: 4000, loadLoss: 0.08, peakAlong: 0.115, peakAcross: 0.135, slide: 0.84, stretchAlong: 0.18, stretchAcross: 0.38 },
     loose: 0.1,
+    wet: 0.75,
   },
   wheelInertia: { front: 1.25, rear: 1.2 },
   // Stiff at the back, so that the tail helps to turn.

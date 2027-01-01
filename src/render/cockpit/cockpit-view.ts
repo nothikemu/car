@@ -21,7 +21,7 @@ import {
   type WebGPURenderer,
 } from 'three/webgpu';
 import { texture, uv } from 'three/tsl';
-import { clamp, smoothstep } from '../../core/math';
+import { clamp, lerp, smoothstep } from '../../core/math';
 import { Spring } from '../../core/spring';
 import { HAND_STAYS } from '../../sim/gearbox';
 import type { VehicleState } from '../../sim/vehicle-state';
@@ -36,7 +36,9 @@ import { dialsFor, type GaugeName } from './gauges';
 import type { HandsModel } from './hands-model';
 import { HandsView } from './hands-view';
 import { LegsView, type LegPart } from './legs-view';
-import { createGlass } from './glass';
+import { createGlass, type Panes, type Water } from './glass';
+import { WiperMotion } from './wiper-motion';
+import { Wipers } from './wipers';
 import { CABIN_LAYER, CabinLight, LIGHT_ATTRIBUTES, SHADE_LAYER } from './light';
 import { createCockpitMaterials, type CockpitMaterials, type CockpitTextures } from './materials';
 import { Mirrors, REAR_LAYER } from './mirrors';
@@ -97,12 +99,20 @@ export class CockpitView {
   private readonly faces: Faces;
   private trimmed: CarId = 'coupe';
   private redline = 7500;
+  /** The glass when it is dry and when it rains, and the meshes that wear it. */
+  private readonly glass: { dry: Panes; wet: Panes; water: Water };
+  private readonly panes: { mesh: Mesh; kind: keyof Panes }[] = [];
+  private readonly wipers: Wipers;
+  readonly wiping = new WiperMotion();
   private readonly lever: Object3D;
   private readonly paddles: { left: Object3D; right: Object3D };
   /** Seconds since each paddle was last pulled. */
   private readonly pulled = { left: 10, right: 10 };
   private shifting = false;
-  private night = false;
+  /** Share of the lamps that burn: 0 by day, 1 at night. */
+  private lamplit = 0;
+  /** Whether the one light that shines straight in is a street lamp. */
+  sunIsLamp = false;
   /** Seconds since the dash came on, or -1 while it sleeps. */
   private awake = -1;
   private looked = false;
@@ -152,7 +162,7 @@ export class CockpitView {
       roundScreen: this.screens.round,
       labels: paintLabels(anisotropy),
     });
-    const glass = createGlass(this.light, textures);
+    const glass = (this.glass = createGlass(this.light, textures));
     this.mirrors = new Mirrors(renderer, model, this.light, texture(textures.wear, uv().mul(0.6)));
 
     const parts = new Map<string, Object3D>();
@@ -173,9 +183,9 @@ export class CockpitView {
       for (const part of object.parts) {
         const material: Material =
           part.material === 'glass_windshield'
-            ? glass.windshield
+            ? glass.dry.windshield
             : part.material === 'windows'
-              ? glass.windows
+              ? glass.dry.windows
               : (this.mirrors.materials[part.material as MirrorName] ?? this.materials.get(part.material, object.moving));
         const mesh = new Mesh(geometryOf(part), material);
         mesh.name = `${object.name} ${part.material} ${part.zone}`;
@@ -188,6 +198,8 @@ export class CockpitView {
         mesh.frustumCulled = part.zone === 'rear';
         turning.add(mesh);
         if (object.name === 'cabin' && part.material === 'carbon') this.panels.push(mesh);
+        if (material === glass.dry.windshield) this.panes.push({ mesh, kind: 'windshield' });
+        if (material === glass.dry.windows) this.panes.push({ mesh, kind: 'windows' });
       }
       const solid = object.parts.filter((part) => !SHADOWLESS.test(part.material));
       if (solid.length && !object.name.startsWith('needle')) turning.add(silhouetteOf(solid));
@@ -219,7 +231,8 @@ export class CockpitView {
     this.hands = new HandsView(hands, { glove: worn('glove'), snap: worn('snap'), sleeve: worn('jacket'), sewing: worn('jacket_thread') });
     this.legs = new LegsView(legs);
     this.pads = { throttle: find('pedal_throttle'), brake: find('pedal_brake'), clutch: find('pedal_clutch') };
-    this.root.add(this.hands.root, this.legs.root, headShadow());
+    this.wipers = new Wipers(model.objects.find(({ name }) => name === 'windshield')!.parts[0]!);
+    this.root.add(this.hands.root, this.legs.root, this.wipers.root, headShadow());
     for (const name of ['speed', 'tach', 'boost', 'fuel', 'oil', 'pressure', 'water'] as const) this.pointers.push([name, find(`needle_${name}`)]);
   }
 
@@ -261,26 +274,34 @@ export class CockpitView {
     this.redline = this.screens.redline = dials.redline;
   }
 
-  /** Turns the dials' own light on for the night, and shows the cabin the sky it is under. */
-  setNight(night: boolean, sky: Texture): void {
-    this.night = night;
-    this.light.setSky(sky);
-    this.light.gain.value = night ? NIGHT_GAIN : DAY_GAIN;
-    this.light.sunGain = night ? LAMP_GAIN : SUN_GAIN;
+  /** Turns the dials' own light on as it gets dark. */
+  setLamps(share: number): void {
+    this.lamplit = share;
+    this.light.gain.value = lerp(DAY_GAIN, NIGHT_GAIN, share);
     this.shine();
+  }
+
+  /** Rain on the glass, and wipers against it. `wet` is how much water the last rain left. */
+  setRain(dt: number, rain: number, wet: number, speed: number): void {
+    const { glass, wiping } = this;
+    wiping.update(dt, rain);
+    this.wipers.set(wiping.share);
+    glass.water.update(dt, rain, wet, speed, wiping);
+    const look = rain > 0 || wet > 0.04 ? glass.wet : glass.dry;
+    for (const { mesh, kind } of this.panes) mesh.material = look[kind];
   }
 
   /** Dials, screens and strips, as bright as the time of day asks for, once the dash has come on. */
   private shine(): void {
-    const { light, materials, night, awake } = this;
+    const { light, materials, lamplit, awake } = this;
     const [dials, screens, strips] = [smoothstep(0, 0.25, awake), smoothstep(0.05, 0.2, awake), smoothstep(0.3, 1.2, awake)];
-    materials.backlight.value = dials * (night ? 0.2 : 0.55);
-    materials.screens.value = screens * (night ? 0.13 : 1);
-    materials.strip.value.setRGB(1, 0.5, 0.2).multiplyScalar(night ? strips * 0.55 : 0);
+    materials.backlight.value = dials * lerp(0.55, 0.2, lamplit);
+    materials.screens.value = screens * lerp(1, 0.13, lamplit);
+    materials.strip.value.setRGB(1, 0.5, 0.2).multiplyScalar(lamplit * strips * 0.55);
     // What those lights throw on the cabin around them, helped a little: eyes adapt to the dark, film does not.
-    light.glow[0].value.setRGB(1, 0.84, 0.6).multiplyScalar(night ? dials * 0.75 : 0);
-    light.glow[1].value.setRGB(1, 0.8, 0.66).multiplyScalar(night ? screens * 0.8 : 0);
-    light.glow[2].value.setRGB(1, 0.5, 0.2).multiplyScalar(night ? strips * 7 : 0);
+    light.glow[0].value.setRGB(1, 0.84, 0.6).multiplyScalar(lamplit * dials * 0.75);
+    light.glow[1].value.setRGB(1, 0.8, 0.66).multiplyScalar(lamplit * screens * 0.8);
+    light.glow[2].value.setRGB(1, 0.5, 0.2).multiplyScalar(lamplit * strips * 7);
   }
 
   /** Moves needles, screens and lamps on by `dt` seconds. */
@@ -363,6 +384,7 @@ export class CockpitView {
     this.hands.update(this.late, right, left, flick, angle, this.wheelFrame, scratch.multiplyMatrices(this.leverFrame, this.lever.matrix));
     this.late = 0;
     this.light.grips.value.set(right.angle - angle, 1 - Math.max(right.lift, right.away), left.angle - angle, 1 - left.lift);
+    this.light.sunGain = this.sunIsLamp ? LAMP_GAIN : SUN_GAIN;
     this.light.update(car, toSun, sunlight);
   }
 

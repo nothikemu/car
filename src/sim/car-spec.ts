@@ -92,6 +92,8 @@ export interface CarSpec {
     rear: TireSpec;
     /** How well they cope with gravel, dirt and grass: 0 like road tires, 1 as if it were nearly a road, less than 0 even worse. */
     loose: number;
+    /** Share of their grip that stays on a soaked road. Less tread, less of it. */
+    wet: number;
   };
   /** Turning mass of one wheel with its tire and brake disc, in kg m². */
   wheelInertia: { front: number; rear: number };

@@ -48,9 +48,9 @@ const exhaust = (more: number, kilograms: number, open: number) => (car: CarSpec
   };
 };
 
-const tires = (grip: number, { loose = 0, stiff = 1 }: { loose?: number; stiff?: number } = {}) => (car: CarSpec): CarSpec => {
+const tires = (grip: number, { loose = 0, stiff = 1, wet = 0 }: { loose?: number; stiff?: number; wet?: number } = {}) => (car: CarSpec): CarSpec => {
   const better = (tire: CarSpec['tires']['front']) => ({ ...tire, grip: tire.grip * grip, peakAlong: tire.peakAlong / stiff, peakAcross: tire.peakAcross / stiff });
-  return { ...car, tires: { front: better(car.tires.front), rear: better(car.tires.rear), loose: Math.min(car.tires.loose + loose, 1) } };
+  return { ...car, tires: { front: better(car.tires.front), rear: better(car.tires.rear), loose: Math.min(car.tires.loose + loose, 1), wet: car.tires.wet + wet } };
 };
 
 const suspension = (stiff: number, lower: number) => (car: CarSpec): CarSpec => {
@@ -94,10 +94,10 @@ export const PARTS: Record<Slot, { name: string; parts: readonly Part[] }> = {
     name: 'Tires',
     parts: [
       STOCK,
-      { name: 'Sport', about: '5% more grip on roads', cost: 0.04, fit: tires(1.05, { stiff: 1.03 }) },
-      { name: 'Semi-slick', about: '10% more grip, poor on gravel', cost: 0.08, fit: tires(1.1, { loose: -0.2, stiff: 1.06 }) },
-      { name: 'Slick', about: '15% more grip, hopeless on gravel', cost: 0.14, fit: tires(1.15, { loose: -0.45, stiff: 1.1 }) },
-      { name: 'Gravel', about: 'Bite on dirt and grass, give up 5% on roads', cost: 0.06, fit: tires(0.95, { loose: 0.8, stiff: 0.94 }) },
+      { name: 'Sport', about: '5% more grip on roads', cost: 0.04, fit: tires(1.05, { stiff: 1.03, wet: 0.02 }) },
+      { name: 'Semi-slick', about: '10% more grip, poor on gravel and in rain', cost: 0.08, fit: tires(1.1, { loose: -0.2, stiff: 1.06, wet: -0.12 }) },
+      { name: 'Slick', about: '15% more grip, hopeless on gravel and in rain', cost: 0.14, fit: tires(1.15, { loose: -0.45, stiff: 1.1, wet: -0.26 }) },
+      { name: 'Gravel', about: 'Bite on dirt and grass, give up 5% on roads', cost: 0.06, fit: tires(0.95, { loose: 0.8, stiff: 0.94, wet: 0.03 }) },
     ],
   },
   suspension: {

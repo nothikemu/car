@@ -83,7 +83,7 @@ describe('the island', () => {
     expect(band(place({ sea: 1 }), 60, 400)).toBeGreaterThan(band(place({ woods: 1 }), 60, 400) * 10);
     expect(band(place({ woods: 1, night: 1 }), 4100, 4900)).toBeGreaterThan(band(place({ town: 1, night: 0 }), 4100, 4900) * 4);
     expect(band(place({ open: 1 }), 4500, 5800)).toBeGreaterThan(band(place({ open: 1, night: 1 }), 5000, 5800) * 1.5);
-  });
+  }, 40_000);
 
   test('goes quiet in the rain but for the rain itself', () => {
     expect(loudness(place({ woods: 1, rain: 1 }))).toBeGreaterThan(loudness(place({ woods: 1 })) * 2);

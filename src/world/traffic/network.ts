@@ -22,6 +22,8 @@ export interface Crossroad {
 
 /** What everyday drivers know about the roads. */
 export class Network {
+  /** Share of their usual speed that everyone drives. Less in rain. */
+  care = 1;
   /** For each road by its index: where others branch off, in the order along it. */
   readonly crossroads: Crossroad[][];
   /** Where a road that ends leads: at its start and at its end. */

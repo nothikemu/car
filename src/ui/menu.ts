@@ -1,11 +1,18 @@
 import type { Detail } from '../render/picture-scale';
 import type { Level } from '../race/race';
 import type { ShiftMode } from '../sim/gearbox';
+import { HOURS, partOf, type DayPart } from '../world/sun';
+import type { Sky } from '../world/weather';
 import { byId } from './dom';
 
 /** Everything the player can choose. The menu, the keys and the game all look at the same one. */
 export interface Settings {
-  night: boolean;
+  /** Hour of the day, and whether it moves on. */
+  hour: number;
+  passing: boolean;
+  /** The weather, and whether it changes by itself. */
+  sky: Sky;
+  changing: boolean;
   inside: boolean;
   gearbox: ShiftMode;
   /** How much the car looks after itself. */
@@ -23,7 +30,7 @@ export interface Settings {
   volume: { all: number; engine: number; around: number };
 }
 
-export const defaultSettings = (): Settings => ({ night: false, inside: true, gearbox: 'automatic', help: 'full', level: 'medium', line: true, traffic: true, detail: 'auto', seat: { height: 0, reach: 0, fov: 0 }, readout: false, volume: { all: 0.8, engine: 0.9, around: 0.9 } });
+export const defaultSettings = (): Settings => ({ hour: HOURS.afternoon, passing: false, sky: 'fair', changing: false, inside: true, gearbox: 'automatic', help: 'full', level: 'medium', line: true, traffic: true, detail: 'auto', seat: { height: 0, reach: 0, fov: 0 }, readout: false, volume: { all: 0.8, engine: 0.9, around: 0.9 } });
 
 interface MenuActions {
   /** A setting has changed. */
@@ -44,6 +51,8 @@ export class Menu {
   private readonly readout = byId<HTMLInputElement>('show-readout');
   private readonly line = byId<HTMLInputElement>('show-line');
   private readonly traffic = byId<HTMLInputElement>('with-traffic');
+  private readonly passing = byId<HTMLInputElement>('time-passes');
+  private readonly changing = byId<HTMLInputElement>('weather-changes');
 
   constructor(
     private readonly settings: Settings,
@@ -82,7 +91,10 @@ export class Menu {
   /** Brings the switches in line with the settings, which keys can change too. */
   show(): void {
     const { settings } = this;
-    this.pick('time', settings.night ? 'night' : 'day');
+    this.pick('time', partOf(settings.hour));
+    this.pick('sky', settings.sky);
+    this.passing.checked = settings.passing;
+    this.changing.checked = settings.changing;
     this.pick('view', settings.inside ? 'inside' : 'outside');
     this.pick('gearbox', settings.gearbox);
     this.pick('help', settings.help);
@@ -100,7 +112,11 @@ export class Menu {
 
   private read(): void {
     const { settings } = this;
-    settings.night = this.picked('time') === 'night';
+    const part = this.picked('time') as DayPart;
+    if (part !== partOf(settings.hour)) settings.hour = HOURS[part];
+    settings.sky = this.picked('sky') as Sky;
+    settings.passing = this.passing.checked;
+    settings.changing = this.changing.checked;
     settings.inside = this.picked('view') === 'inside';
     settings.gearbox = this.picked('gearbox') as ShiftMode;
     settings.help = this.picked('help') as Settings['help'];

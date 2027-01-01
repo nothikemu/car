@@ -64,6 +64,7 @@ export const osprey: CarSpec = {
     front: { grip: 1.02, ratedLoad: 5600, loadLoss: 0.08, peakAlong: 0.15, peakAcross: 0.19, slide: 0.88, stretchAlong: 0.3, stretchAcross: 0.7 },
     rear: { grip: 1.04, ratedLoad: 5600, loadLoss: 0.08, peakAlong: 0.15, peakAcross: 0.18, slide: 0.88, stretchAlong: 0.3, stretchAcross: 0.7 },
     loose: 1,
+    wet: 0.76,
   },
   wheelInertia: { front: 4, rear: 4 },
   suspension: {

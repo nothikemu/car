@@ -11,6 +11,8 @@ import { Network, USE } from './network';
 
 /** Drivers think and move this often, in physics steps. */
 const EVERY = 10;
+/** How much slower everyone drives on a soaked road. */
+const CAREFUL = 0.17;
 /** Whoever is new appears between these distances from the player, and leaves beyond the last one, in meters. */
 const APPEAR = { ahead: 370, behind: 170, far: 480 };
 const LEAVE = 560;
@@ -158,6 +160,7 @@ export class Traffic {
   }
 
   private tick(dt: number, cars: readonly RoadCar[]): void {
+    this.network.care = 1 - CAREFUL * this.land.moisture.wet;
     const { state } = cars[0]!.vehicle;
     if (this.count % (EVERY * 10) === 0) this.populate(state.position, headingOf(state.orientation));
     this.gather(cars);

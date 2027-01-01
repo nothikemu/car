@@ -3,6 +3,7 @@ import { Fn, abs, attribute, clamp, dFdx, dFdy, float, floor, int, max, mix, mod
 import type { NightLights } from '../night';
 import { mapPosition } from '../world-place';
 import { groundPosition, turnedGroundPosition } from './surface';
+import { soak } from './wet';
 
 type Float = Node<'float'>;
 type Vec2 = Node<'vec2'>;
@@ -21,7 +22,7 @@ export interface LandTextures {
   color: DataArrayTexture;
   shape: DataArrayTexture;
   noise: Texture;
-  /** The whole island: trees, green, sun past the mountains, open sky. */
+  /** The whole island: trees, green, nothing, open sky. */
   cover: Texture;
   /** The whole island: lean of the ground east and south, depth of the sea. */
   lean: Texture;
@@ -160,12 +161,20 @@ export function createLandMaterial(maps: LandTextures, night: NightLights, { pat
   const canopy = vec3(0.022, 0.04, 0.012).mul(middle.mul(1.1).add(small.mul(0.9)).add(1));
   const hidden = smoothstep(900, 1700, away).mul(smoothstep(0.25, 0.55, cover.r)).mul(rocky.oneMinus());
   // Wet sand is darker.
-  const seen = mix(ground, canopy, hidden).mul(mix(1, 0.55, smoothstep(0.75, 0.15, height))).toVar();
+  const dry = mix(ground, canopy, hidden).mul(mix(1, 0.55, smoothstep(0.75, 0.15, height)));
+  const relief = mix(two.height, one.height, share);
+  // Bare, level ground holds puddles between its stones. Grass hides them, and rock sheds them.
+  const bareGround = clamp(smoothstep(4.5, 5.5, mix(picked.w, picked.y, share)).add(sandy.mul(0.4)), 0, 1);
+  const level = smoothstep(0.985, 0.998, base.y).mul(bareGround).mul(far.oneMinus());
+  const low = level.mul(middle.add(0.5).mul(0.7).add(small.add(0.5).mul(0.3)).add(0.12).sub(relief.mul(0.2))) as unknown as Float;
+  const rained = soak(dry as unknown as Vec3Node, mix(float(0.95), float(0.5), smoothstep(0.7, 0.1, height)) as unknown as Float, { low, porous: mix(float(0.62), float(0.9), max(rocky, bareGround)) as unknown as Float, film: 1.1 });
+  const seen = rained.color.toVar();
 
   material.colorNode = seen;
-  material.aoNode = mix(two.height, one.height, share).mul(0.4).add(0.62).mul(cover.a);
-  material.roughnessNode = mix(float(0.95), float(0.5), smoothstep(0.7, 0.1, height));
-  material.normalNode = transformNormalToView(normalize(base.add(mix(two.slope, one.slope, share))));
+  material.aoNode = relief.mul(0.4).add(0.62).mul(cover.a);
+  material.roughnessNode = rained.rough;
+  const tips = mix(two.slope, one.slope, share).mul(rained.water.oneMinus()).add(vec3(rained.ripple.x, 0, rained.ripple.y.negate()));
+  material.normalNode = transformNormalToView(normalize(base.add(tips)));
   material.emissiveNode = night.shine(seen as unknown as Vec3Node, { toCar: 0.5 });
   return material;
 }

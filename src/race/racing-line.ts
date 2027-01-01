@@ -8,6 +8,9 @@ const G = 9.80665;
 const EDGE = 0.45;
 const HALF_CAR = 0.95;
 
+/** On a soaked road fast bends may hide puddles: this much less speed there, from the first speed on and fully at the second, in m/s. */
+const PUDDLES = { less: 0.07, from: 20, full: 42 };
+
 /** How much of its weight a crest may take away. */
 const LIGHTEST = 0.75;
 
@@ -21,8 +24,13 @@ export class RacingLine {
   readonly speed: Float32Array;
   /** The same for a car that has to keep to its lane, on the middle of the route. */
   readonly laneSpeed: Float32Array;
-  /** What a perfect lap takes, in seconds, from a rolling start. */
+  /** What a perfect lap takes, in seconds, from a rolling start on a dry road. */
   readonly time: number;
+  /** How wet the road is right now, 0 to 1. Whoever runs the race keeps it up to date. */
+  wet = 0;
+  /** Both speeds on a soaked road, worked out when it first rains. */
+  private soaked: { speed: Float32Array; laneSpeed: Float32Array } | null = null;
+  private readonly laneBends: Float32Array;
 
   /** `known` is the line of another car on the same route. The way is the same, only the speed is not. */
   constructor(
@@ -33,7 +41,8 @@ export class RacingLine {
     this.lateral = known?.lateral ?? straighten(route);
     this.curvature = known?.curvature ?? bends(route, this.lateral);
     this.speed = this.limits(this.curvature);
-    this.laneSpeed = this.limits(bends(route, new Float32Array(route.count)));
+    this.laneBends = known?.laneBends ?? bends(route, new Float32Array(route.count));
+    this.laneSpeed = this.limits(this.laneBends);
     this.time = this.lap();
   }
 
@@ -59,7 +68,15 @@ export class RacingLine {
   }
 
   speedAt(s: number): number {
-    return this.read(this.speed, s);
+    return this.now(s, 'speed');
+  }
+
+  /** A speed for the road as it is now. */
+  private now(s: number, which: 'speed' | 'laneSpeed'): number {
+    const dry = this.read(this[which], s);
+    if (this.wet === 0) return dry;
+    this.soaked ??= { speed: this.limits(this.curvature, 1), laneSpeed: this.limits(this.laneBends, 1) };
+    return dry + (this.read(this.soaked[which], s) - dry) * this.wet;
   }
 
   /**
@@ -71,28 +88,35 @@ export class RacingLine {
     const best = this.speedAt(s);
     if (aside < 0.4) return best;
     const bend = this.route.path.pointAt(s).curvature;
-    const lane = this.read(this.laneSpeed, s) * Math.sqrt(clamp(1 + bend * lateral, 0.5, 1.4));
+    const lane = this.now(s, 'laneSpeed') * Math.sqrt(clamp(1 + bend * lateral, 0.5, 1.4));
     return best + (Math.min(lane, best) - best) * smoothstep(0.4, 2.2, aside);
   }
 
-  /** Share of a road's grip that this car finds at a point of the route. */
-  gripOn(k: number): number {
+  /** Share of a dry road's grip that this car finds at a point of the route. */
+  gripOn(k: number, wet = this.wet): number {
     const grip = this.route.grip[k]!;
-    return grip < 0.9 ? grip + (1 - grip) * 0.5 * this.ability.loose : grip;
+    const own = grip < 0.9 ? grip + (1 - grip) * 0.5 * this.ability.loose : grip;
+    return own * this.holdOn(k, wet);
   }
 
-  private limits(curvature: Float32Array): Float32Array {
+  /** What the rain leaves of it. Gravel minds less. */
+  holdOn(k: number, wet = this.wet): number {
+    return 1 - wet * (1 - this.ability.wet) * (this.route.grip[k]! < 0.9 ? 0.6 : 1.06);
+  }
+
+  private limits(curvature: Float32Array, wet = 0): Float32Array {
     const { route, ability } = this;
     const { count, closed } = route;
     const { y } = route.path.record;
     const out = new Float32Array(count);
     for (let k = 0; k < count; k++) {
-      const mu = ability.cornering * this.gripOn(k);
+      const mu = ability.cornering * this.gripOn(k, wet);
       // How sharply the road goes over a crest (negative) or through a dip, over 24 meters.
       const [a, b, c] = [y[this.index(k - 3)]!, y[k]!, y[this.index(k + 3)]!];
       const bow = (a - 2 * b + c) / (3 * STEP) ** 2;
       const corner = Math.abs(curvature[k]!) - mu * (Math.min(bow, 0.004) + ability.downforce);
       let most = corner > 1e-6 ? Math.sqrt((mu * G) / corner) : ability.top;
+      if (wet > 0 && most < ability.top) most *= 1 - wet * PUDDLES.less * smoothstep(PUDDLES.from, PUDDLES.full, most);
       if (bow < 0) most = Math.min(most, Math.sqrt((LIGHTEST * G) / -bow));
       out[k] = Math.min(most, ability.top);
     }
@@ -101,9 +125,9 @@ export class RacingLine {
     for (let k = rounds * count - 2; k >= 0; k--) {
       const [here, next] = [this.index(k), this.index(k + 1)];
       const v = out[next]!;
-      const used = Math.min((v * v * Math.abs(curvature[here]!)) / (ability.cornering * this.gripOn(here) * G), 1);
+      const used = Math.min((v * v * Math.abs(curvature[here]!)) / (ability.cornering * this.gripOn(here, wet) * G), 1);
       const slope = (y[next]! - y[here]!) / STEP;
-      const brake = G * (ability.braking * this.gripOn(here) * Math.sqrt(1 - used * used) + slope) + ability.wind * v * v;
+      const brake = G * (ability.braking * this.gripOn(here, wet) * Math.sqrt(1 - used * used) + slope) + ability.wind * v * v;
       out[here] = Math.min(out[here]!, Math.sqrt(v * v + 2 * Math.max(brake, 0.5) * STEP));
     }
     return out;
@@ -116,7 +140,7 @@ export class RacingLine {
     let time = 0;
     for (let k = 1; k < route.count; k++) {
       const slope = (y[k]! - y[k - 1]!) / STEP;
-      const pull = Math.min(ability.pull * this.gripOn(k), ability.power / Math.max(v, 5)) - ability.wind * v * v - G * slope;
+      const pull = Math.min(ability.pull * this.gripOn(k, 0), ability.power / Math.max(v, 5)) - ability.wind * v * v - G * slope;
       const next = Math.min(Math.sqrt(Math.max(v * v + 2 * pull * STEP, 9)), speed[k]!);
       time += (2 * STEP) / (v + next);
       v = next;

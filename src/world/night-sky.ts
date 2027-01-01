@@ -1,21 +1,18 @@
-import { BackSide, CircleGeometry, Color, Mesh, MeshBasicNodeMaterial, PMREMGenerator, Scene, SphereGeometry, Vector3, type Node, type Texture, type WebGPURenderer } from 'three/webgpu';
-import { cameraPosition, clamp, dot, exp, float, floor, fract, fwidth, hash, max, mix, positionWorld, pow, smoothstep, vec3 } from 'three/tsl';
+import type { Node, Texture } from 'three/webgpu';
+import { clamp, dot, exp, float, floor, fract, fwidth, hash, max, mix, pow, smoothstep, texture, vec2, vec3 } from 'three/tsl';
+import { Vector3 } from 'three/webgpu';
+import { TO_MOON } from './daylight';
 
+type FloatNode = Node<'float'>;
+type Vec2Node = Node<'vec2'>;
 type Vec3Node = Node<'vec3'>;
 
-/** A bright moon over the northern sea, high enough to light the slopes. */
-const ELEVATION = 27;
-const AZIMUTH = -24;
-export const MOON = new Vector3().setFromSphericalCoords(1, ((90 - ELEVATION) * Math.PI) / 180, Math.PI + (AZIMUTH * Math.PI) / 180);
-/** What it puts on a surface facing it, in the scene's units. */
-export const MOONLIGHT = new Color().setRGB(0.62, 0.78, 1).multiplyScalar(0.2);
-
 const HORIZON = vec3(0.0165, 0.0196, 0.0275);
-const ZENITH = vec3(0.0030, 0.0043, 0.0085);
+const ZENITH = vec3(0.003, 0.0043, 0.0085);
 /** Glow of a town beyond the hills. */
 const TOWN = new Vector3(-0.75, 0, -0.66).normalize();
 
-/** Brightness of the empty sky in a direction. Also the color distant things fade into. */
+/** Brightness of the empty sky in a direction. */
 export function nightAir(direction: Vec3Node): Vec3Node {
   const up = clamp(direction.y, 0, 1);
   const base = mix(HORIZON, ZENITH, pow(up, float(0.42)));
@@ -24,10 +21,8 @@ export function nightAir(direction: Vec3Node): Vec3Node {
   return base.add(vec3(0.046, 0.026, 0.012).mul(town));
 }
 
-/** Stars, a moon with a soft halo, and dark air that is a little lighter toward the ground. */
-export function createNightSky(): Mesh {
-  const direction = positionWorld.sub(cameraPosition).normalize();
-
+/** Stars and a moon with a soft halo. `clouds` hides stars where clouds stand, and lets the moon light their edges. */
+export function starsAndMoon(direction: Vec3Node, cover: FloatNode): Vec3Node {
   const stars = (cells: number, share: number, brightness: number) => {
     const at = direction.mul(cells);
     // Hashes take whole numbers from zero up.
@@ -43,35 +38,22 @@ export function createNightSky(): Mesh {
   const faded = smoothstep(0.01, 0.2, direction.y);
   const field = stars(70, 0.06, 1.6).add(stars(150, 0.06, 0.6)).mul(faded);
 
-  const near = dot(direction, vec3(MOON.x, MOON.y, MOON.z));
+  const near = dot(direction, vec3(TO_MOON.x, TO_MOON.y, TO_MOON.z));
   const spots = hash(floor(direction.mul(520)).add(600).dot(vec3(1, 1301, 1692601))).mul(0.12).add(0.88);
   const disc = smoothstep(0.99993, 0.999945, near).mul(spots).mul(2.2);
   const halo = pow(max(near, 0), 1500).mul(0.06).add(pow(max(near, 0), 60).mul(0.007));
-
-  const material = new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false });
-  material.colorNode = nightAir(direction).add(vec3(0.95, 0.97, 1).mul(field)).add(vec3(1, 0.96, 0.88).mul(disc)).add(vec3(0.7, 0.8, 1).mul(halo));
-  material.fog = false;
-  const dome = new Mesh(new SphereGeometry(100, 32, 20), material);
-  dome.name = 'night sky';
-  dome.frustumCulled = false;
-  dome.renderOrder = 2;
-  return dome;
+  const open = cover.oneMinus();
+  const edge = cover.mul(open).mul(4).mul(pow(max(near, 0), 24)).mul(0.1);
+  return vec3(0.95, 0.97, 1)
+    .mul(field)
+    .mul(open.mul(open))
+    .add(vec3(1, 0.96, 0.88).mul(disc).mul(open))
+    .add(vec3(0.7, 0.8, 1).mul(halo.mul(open.mul(0.7).add(0.3)).add(edge))) as unknown as Vec3Node;
 }
 
-/** The night sky and dark land as light and reflections. */
-export function createNightEnvironment(renderer: WebGPURenderer): Texture {
-  const scene = new Scene();
-  const dome = createNightSky();
-  const ground = new MeshBasicNodeMaterial({ color: new Color().setRGB(0.0016, 0.0017, 0.002) });
-  const land = new Mesh(new CircleGeometry(90, 32), ground);
-  land.rotation.x = -Math.PI / 2;
-  land.position.y = -1;
-  scene.add(dome, land);
-  const generator = new PMREMGenerator(renderer);
-  const { texture } = generator.fromScene(scene, 0, 0.1, 500, { size: 256 });
-  generator.dispose();
-  dome.geometry.dispose();
-  land.geometry.dispose();
-  ground.dispose();
-  return texture;
+/** Share of the sky that clouds cover in a direction, from the map of where they stand. Cheap, for where nobody looks closely. */
+export function coverAt(map: Texture, direction: Vec3Node, clouds: FloatNode, drift: Vec2Node): FloatNode {
+  const at = direction.xz.div(direction.y.add(0.09)).mul(0.09).add(drift) as unknown as Vec2Node;
+  const where = texture(map, at).r.mul(0.82).add(texture(map, vec2(at.y, at.x).mul(3.7)).g.mul(0.18));
+  return smoothstep(0, 0.22, where.sub(clouds.oneMinus())).mul(smoothstep(0.0, 0.12, direction.y)) as unknown as FloatNode;
 }

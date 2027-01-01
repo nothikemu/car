@@ -1,6 +1,6 @@
 import { HalfFloatType, MeshBasicNodeMaterial, PerspectiveCamera, RenderTarget, Vector3, type Camera, type Node, type Object3D, type Scene, type WebGPURenderer } from 'three/webgpu';
-import { dot, normalView, positionViewDirection, pow, texture, uv, vec2, vec3 } from 'three/tsl';
-import type { CabinLight } from './light';
+import { dot, normalView, output, positionViewDirection, pow, texture, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { INSIDE, type CabinLight } from './light';
 import { mirrorView, type MirrorView } from './mirror-view';
 import type { CockpitModel, MirrorName } from './model';
 
@@ -67,6 +67,7 @@ export class Mirrors {
         // Silvered glass loses a little light. Its front face mirrors the cabin faintly on top, more at a slant.
         const front = light.reflection(positionViewDirection.negate().reflect(normalView) as Node<'vec3'>, wear.r.mul(0.3).add(0.03) as Node<'float'>).div(light.gain);
         material.colorNode = seen.mul(vec3(0.83, 0.86, 0.845)).mul(film.oneMinus()).add(front.mul(pow(slant, 5).mul(0.9).add(0.01))).add(light.sunOutside.mul(film).mul(0.02));
+        if (name === 'mirror_center') material.outputNode = vec4(output.rgb, INSIDE);
         material.fog = false;
         this.materials[name as MirrorName] = material;
         return [name, { camera, target }];

@@ -1,5 +1,5 @@
 import { clamp, lerp, smoothstep } from '../../core/math';
-import { SURFACES, type Ground, type GroundPoint, type Obstacle, type Surface } from '../../sim/ground';
+import { type Ground, type GroundPoint, Moisture, type Obstacle, type Surface, SURFACES } from '../../sim/ground';
 import { readMap, type IslandData } from './data';
 import { CORNER, findMouths, isMouth, openedHalf, type Mouth } from './ribbons';
 import { createRoadPoint, Road, STEP, type Joint, type RoadPoint } from './road';
@@ -50,6 +50,7 @@ export function isSquare({ record, count }: Road, s: number): boolean {
 
 /** The island as something to stand on: its land, cut and filled along the roads, and the roads themselves. */
 export class Land implements Ground {
+  readonly moisture = new Moisture();
   readonly roads: Road[];
   /** Solid things other than the ground, from whoever put them there. */
   readonly solid: ((x: number, z: number, radius: number, out: Obstacle[]) => void)[] = [];

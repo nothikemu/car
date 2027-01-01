@@ -2,6 +2,7 @@ import { DoubleSide, MeshStandardNodeMaterial, type Node, type Texture } from 't
 import { abs, attribute, cameraPosition, clamp, float, floor, fract, fwidth, max, min, mix, normalize, positionWorld, select, sin, smoothstep, step, texture, transformNormalToView, uv, varying, vec2, vec3 } from 'three/tsl';
 import { FLOOR, GROUND_FLOOR, WALL } from '../../world/island/mason';
 import type { NightLights } from '../night';
+import { wetness } from './wet';
 
 type Float = Node<'float'>;
 type Vec3Node = Node<'vec3'>;
@@ -134,6 +135,8 @@ export function createWallMaterial(noise: Texture, night: NightLights): MeshStan
   const daylight = f(float(0.42).div(far.mul(far).mul(0.7).add(1)));
   const curtain = stripe(f(abs(beside).sub(0.42)), 0.17, px).mul(step(0.4, own)).mul(plainWindow);
   const room = v3(mix(inside.mul(daylight), vec3(0.32, 0.3, 0.26).mul(0.75), curtain));
+  // Rain darkens plaster from the ground up and below every sill.
+  color = v3(color.mul(wetness.mul(smoothstep(5, 0, y.add(streak.mul(7))).mul(0.3).add(0.14)).oneMinus()));
   color = v3(mix(color, room, glass));
   const seen = color.toVar() as unknown as Vec3Node;
 

@@ -64,6 +64,7 @@ export const condor: CarSpec = {
     front: { grip: 1.1, ratedLoad: 4000, loadLoss: 0.09, peakAlong: 0.13, peakAcross: 0.175, slide: 0.86, stretchAlong: 0.24, stretchAcross: 0.55 },
     rear: { grip: 1.15, ratedLoad: 4000, loadLoss: 0.08, peakAlong: 0.13, peakAcross: 0.165, slide: 0.87, stretchAlong: 0.24, stretchAcross: 0.55 },
     loose: -0.15,
+    wet: 0.73,
   },
   wheelInertia: { front: 1.9, rear: 2.2 },
   suspension: {

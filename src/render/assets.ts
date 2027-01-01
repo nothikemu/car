@@ -1,4 +1,4 @@
-import { DataArrayTexture, ImageBitmapLoader, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture, TextureLoader } from 'three/webgpu';
+import { DataArrayTexture, DataTexture, ImageBitmapLoader, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture, TextureLoader } from 'three/webgpu';
 import { loadCar, type CarKit } from './car-model';
 import type { CockpitTextures } from './cockpit/materials';
 import { unpackFleet, type FleetModels } from './fleet-model';
@@ -6,6 +6,7 @@ import { unpackHands, type HandsModel } from './cockpit/hands-model';
 import { unpackCockpit, type CockpitModel } from './cockpit/model';
 import { unpackIsland, type IslandData } from '../world/island/data';
 import { unpackTrees, type TreeModels } from '../world/island/trees-model';
+import type { Pattern } from '../world/puddles';
 
 export interface Assets {
   asphaltColor: Texture;
@@ -21,6 +22,10 @@ export interface Assets {
   treeNormals: Texture;
   trees: TreeModels;
   noise: Texture;
+  /** Where clouds stand, and the same numbers for the processor. */
+  clouds: Texture & { pixels?: Pattern };
+  /** The numbers of `noise`, for the tires: puddles stand where it is high. */
+  hollows: Pattern;
   undercarOcclusion: Texture;
   /** The car that the cabin was built into. The others come when someone wants to see them, see car-model.ts. */
   coupe: CarKit;
@@ -117,15 +122,35 @@ export async function loadAssets(maxAnisotropy: number, onProgress: (share: numb
     return texture;
   };
 
+  // Some pictures the processor reads too.
+  const numbers = async (file: string): Promise<Pattern> => {
+    const picture = await new ImageBitmapLoader().setOptions({ premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).loadAsync(`${import.meta.env.BASE_URL}textures/${file}`);
+    const { width: size } = picture;
+    const pen = Object.assign(document.createElement('canvas'), { width: size, height: size }).getContext('2d', { willReadFrequently: true })!;
+    pen.drawImage(picture, 0, 0);
+    return { size, data: pen.getImageData(0, 0, size, size).data };
+  };
+  const loadClouds = async (): Promise<Assets['clouds']> => {
+    const pixels = await numbers('clouds.webp');
+    const map = new DataTexture(new Uint8Array(pixels.data), pixels.size, pixels.size);
+    map.wrapS = map.wrapT = RepeatWrapping;
+    map.minFilter = LinearMipmapLinearFilter;
+    map.magFilter = LinearFilter;
+    map.generateMipmaps = true;
+    map.anisotropy = 4;
+    map.needsUpdate = true;
+    return Object.assign(map, { pixels });
+  };
+
   let arrived = 0;
-  const total = 26;
+  const total = 28;
   const count = <T>(part: Promise<T>): Promise<T> =>
     part.then((value) => {
       onProgress(++arrived / total);
       return value;
     });
 
-  const [asphaltColor, asphaltDetail, landColor, landShape, water, island, treeColor, treeCards, treeNormals, trees, noise, undercarOcclusion, coupe, fleet, cockpit, hands, ...grains] = await Promise.all([
+  const [asphaltColor, asphaltDetail, landColor, landShape, water, island, treeColor, treeCards, treeNormals, trees, noise, clouds, hollows, undercarOcclusion, coupe, fleet, cockpit, hands, ...grains] = await Promise.all([
     count(surface('asphalt_color.webp', true)),
     count(surface('asphalt_detail.webp', false)),
     count(loadLayers('land_color.webp', true, maxAnisotropy)),
@@ -138,6 +163,8 @@ export async function loadAssets(maxAnisotropy: number, onProgress: (share: numb
     count(loadTrees()),
     // Soft patterns gain nothing from sharp filtering at a distance.
     count(surface('noise.webp', false, 2)),
+    count(loadClouds()),
+    count(numbers('noise.webp')),
     count(surface('undercar_ao.png', false, 1)),
     count(loadCar('coupe')),
     count(loadFleet()),
@@ -146,5 +173,5 @@ export async function loadAssets(maxAnisotropy: number, onProgress: (share: numb
     ...COCKPIT_GRAINS.map((name) => count(packed(name))),
   ]);
   const cockpitTextures = Object.fromEntries(COCKPIT_GRAINS.map((name, i) => [name, grains[i]])) as unknown as CockpitTextures;
-  return { asphaltColor, asphaltDetail, landColor, landShape, water, island, treeColor, treeCards, treeNormals, trees, noise, undercarOcclusion, coupe, fleet, cockpit, hands, cockpitTextures };
+  return { asphaltColor, asphaltDetail, landColor, landShape, water, island, treeColor, treeCards, treeNormals, trees, noise, clouds, hollows, undercarOcclusion, coupe, fleet, cockpit, hands, cockpitTextures };
 }

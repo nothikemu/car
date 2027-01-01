@@ -5,7 +5,7 @@ import type { HeightMap } from './data';
 export const LIGHT_POINTS = 1024;
 
 /** Land heights at the light map's points. */
-function thin({ n, heights }: HeightMap): Float32Array {
+export function thinned({ n, heights }: HeightMap): Float32Array {
   const step = n / LIGHT_POINTS;
   const out = new Float32Array(LIGHT_POINTS ** 2);
   for (let j = 0; j < LIGHT_POINTS; j++) for (let i = 0; i < LIGHT_POINTS; i++) out[j * LIGHT_POINTS + i] = Math.max(heights[j * step * n + i * step]!, 0);
@@ -13,46 +13,75 @@ function thin({ n, heights }: HeightMap): Float32Array {
 }
 
 /**
- * How much sun reaches each spot past the mountains, 0 to 1. Walks away from the sun row by row, and carries the edge of
- * the shadow along as it sinks toward the ground.
+ * Works out how much sun reaches each spot past the mountains, 0 to 1. Walks away from the sun row by row, and carries the
+ * edge of the shadow along as it sinks toward the ground. Can be done a few rows at a time.
  */
-export function sunOnLand(land: HeightMap, toSun: Vec3): Float32Array {
-  const n = LIGHT_POINTS;
-  const cell = (land.n * land.cell) / n;
-  const heights = thin(land);
-  const out = new Float32Array(n * n).fill(1);
-  const flat = Math.hypot(toSun.x, toSun.z);
-  if (toSun.y <= 0) return out.fill(0);
-  if (flat < 1e-3) return out;
+export class SunSweep {
+  readonly out = new Float32Array(LIGHT_POINTS ** 2).fill(1);
+  private row = 0;
+  private edge = new Float32Array(LIGHT_POINTS).fill(-1e3);
+  private next = new Float32Array(LIGHT_POINTS);
+  private readonly alongX: boolean;
+  private readonly main: number;
+  private readonly drift: number;
+  private readonly fall: number;
 
-  // Rows run across the direction that the light mostly comes along.
-  const alongX = Math.abs(toSun.x) > Math.abs(toSun.z);
-  const [main, side] = alongX ? [toSun.x, toSun.z] : [toSun.z, toSun.x];
-  const drift = side / Math.abs(main);
-  const fall = (cell * Math.hypot(1, drift) * toSun.y) / flat;
-  const at = (row: number, k: number) => (alongX ? k * n + row : row * n + k);
-  let edge = new Float32Array(n).fill(-1e3);
-  for (let step = 0; step < n; step++) {
-    const row = main > 0 ? n - 1 - step : step;
-    const next = new Float32Array(n);
-    for (let k = 0; k < n; k++) {
-      const from = k + drift;
-      const i = Math.floor(from);
-      const shadow = i >= 0 && i < n - 1 ? edge[i]! + (edge[i + 1]! - edge[i]!) * (from - i) - fall : -1e3;
-      const h = heights[at(row, k)]!;
-      // Soft, because the sun is a disc and not a point.
-      out[at(row, k)] = smoothstep(-7, 5, h - shadow);
-      next[k] = Math.max(h, shadow);
-    }
-    edge = next;
+  /** `heights` are those of `thinned`. */
+  constructor(
+    private readonly heights: Float32Array,
+    { n, cell }: HeightMap,
+    toSun: Vec3,
+  ) {
+    const size = (n * cell) / LIGHT_POINTS;
+    const flat = Math.hypot(toSun.x, toSun.z);
+    // Rows run across the direction that the light mostly comes along.
+    this.alongX = Math.abs(toSun.x) > Math.abs(toSun.z);
+    const [main, side] = this.alongX ? [toSun.x, toSun.z] : [toSun.z, toSun.x];
+    this.main = main;
+    this.drift = side / Math.max(Math.abs(main), 1e-6);
+    this.fall = (size * Math.hypot(1, this.drift) * toSun.y) / Math.max(flat, 1e-6);
+    if (toSun.y <= 0) this.out.fill(0);
+    if (toSun.y <= 0 || flat < 1e-3) this.row = LIGHT_POINTS;
   }
-  return out;
+
+  get done(): boolean {
+    return this.row >= LIGHT_POINTS;
+  }
+
+  /** Does the next rows. */
+  step(rows = LIGHT_POINTS): void {
+    const { heights, out, alongX, drift, fall } = this;
+    const n = LIGHT_POINTS;
+    const [across, down] = alongX ? [n, 1] : [1, n];
+    for (; rows > 0 && !this.done; rows--, this.row++) {
+      const { edge, next } = this;
+      const start = (this.main > 0 ? n - 1 - this.row : this.row) * down;
+      for (let k = 0; k < n; k++) {
+        const from = k + drift;
+        const i = Math.floor(from);
+        const shadow = i >= 0 && i < n - 1 ? edge[i]! + (edge[i + 1]! - edge[i]!) * (from - i) - fall : -1e3;
+        const at = start + k * across;
+        const h = heights[at]!;
+        // Soft, because the sun is a disc and not a point.
+        out[at] = smoothstep(-7, 5, h - shadow);
+        next[k] = Math.max(h, shadow);
+      }
+      [this.edge, this.next] = [next, edge];
+    }
+  }
+}
+
+/** All of it at once. */
+export function sunOnLand(land: HeightMap, toSun: Vec3): Float32Array {
+  const sweep = new SunSweep(thinned(land), land, toSun);
+  sweep.step();
+  return sweep.out;
 }
 
 /** How much of the sky each spot sees, 0 to 1. Valleys and the foot of walls see less. */
 export function skyOverLand(land: HeightMap): Float32Array {
   const n = LIGHT_POINTS;
-  const heights = thin(land);
+  const heights = thinned(land);
   const near = soften(heights, n, 5);
   const far = soften(near, n, 16);
   return near.map((v, k) => clamp(1 - 0.012 * Math.max(near[k]! - heights[k]!, 0) - 0.006 * Math.max(far[k]! - v, 0), 0.35, 1));

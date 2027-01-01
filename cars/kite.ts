@@ -68,6 +68,7 @@ export const kite: CarSpec = {
     front: { grip: 1.28, ratedLoad: 4000, loadLoss: 0.08, peakAlong: 0.115, peakAcross: 0.145, slide: 0.86, stretchAlong: 0.2, stretchAcross: 0.42 },
     rear: { grip: 1.29, ratedLoad: 4000, loadLoss: 0.08, peakAlong: 0.115, peakAcross: 0.14, slide: 0.86, stretchAlong: 0.2, stretchAcross: 0.42 },
     loose: 0.75,
+    wet: 0.77,
   },
   wheelInertia: { front: 1.35, rear: 1.35 },
   // Long travel and firm dampers: made to land.

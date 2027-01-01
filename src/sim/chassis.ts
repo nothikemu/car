@@ -1,7 +1,7 @@
 import { clamp, lerp, quatFromAngles, smoothstep, type Quat, type Vec3 } from '../core/math';
 import type { AxleSpec, CarSpec } from './car-spec';
 import { Crash } from './crash';
-import { bumpAt, createGroundPoint, SURFACES, type Ground, type GroundPoint, type Surface } from './ground';
+import { bumpAt, createGroundPoint, holdOn, SURFACES, type Ground, type GroundPoint, type Surface } from './ground';
 import { RigidBody } from './rigid-body';
 import { Tire } from './tire';
 
@@ -20,6 +20,9 @@ const TRAVEL_LAG = 0.004;
 /** Where the ground rises like a wall, a wheel gives way this far past its stop and presses no harder than this, in newtons. */
 const PAST_STOP = 0.09;
 const HARDEST = 48_000;
+
+/** Rolling resistance of a deep puddle at 30 m/s, as a share of the load. */
+const WADES = 0.05;
 
 /** One wheel: where it hangs, what it stands on, and how it turns. */
 export interface Wheel {
@@ -46,6 +49,9 @@ export interface Wheel {
   drive: number;
   brake: number;
   surface: Surface;
+  /** Share of its grip that water leaves it, and how deep the water is there, 0 to 1. */
+  hold: number;
+  deep: number;
 }
 
 interface Footing extends GroundPoint {
@@ -91,7 +97,7 @@ export class Chassis {
         y: radius - massHeight,
         z: this.middle.z + (front ? -0.5 : 0.5) * wheelbase,
         rest: (massKg * G * (front ? frontWeight : 1 - frontWeight)) / 2,
-        steer: 0, speed: 0, spin: 0, travel: 0, moving: 0, load: 0, drive: 0, brake: 0, surface: SURFACES.asphalt,
+        steer: 0, speed: 0, spin: 0, travel: 0, moving: 0, load: 0, drive: 0, brake: 0, surface: SURFACES.asphalt, hold: 1, deep: 0,
       };
     };
     this.wheels = [wheel(true, -1), wheel(true, 1), wheel(false, -1), wheel(false, 1)];
@@ -179,6 +185,12 @@ export class Chassis {
         foot.x = p.x;
         foot.z = p.z;
         wheel.surface = this.rollOn(foot.surface);
+        const { moisture } = this.ground;
+        if (moisture && moisture.wet > 0) {
+          const { velocity: v } = body;
+          wheel.deep = foot.surface.soaks > 0 ? moisture.depthAt(p.x, p.z) : 0;
+          wheel.hold = holdOn(foot.surface, this.car.tires.wet, moisture.wet, wheel.deep, Math.hypot(v.x, v.z));
+        } else [wheel.hold, wheel.deep] = [1, 0];
       }
       if ((this.count + i) % BUMPS_EVERY === 0 || this.count === 0) foot.bump = bumpAt(p.x, p.z) * foot.surface.rough;
 
@@ -235,7 +247,7 @@ export class Chassis {
       [fx, fy, fz] = [fx * k, fy * k, fz * k];
       const [lx, ly, lz] = [fy * nz - fz * ny, fz * nx - fx * nz, fx * ny - fy * nx];
 
-      tire.step(dt, wheel.load, wheel.speed * radius, v.x * fx + v.y * fy + v.z * fz, v.x * lx + v.y * ly + v.z * lz, surface);
+      tire.step(dt, wheel.load, wheel.speed * radius, v.x * fx + v.y * fy + v.z * fz, v.x * lx + v.y * ly + v.z * lz, surface, wheel.hold);
       // Springs push along the body's own up, the ground along its normal and its surface.
       const lean = Math.max(up.x * nx + up.y * ny + up.z * nz, 0.2);
       const press = Math.min(wheel.load / lean, HARDEST);
@@ -245,7 +257,9 @@ export class Chassis {
     }
 
     // What turns the wheel, and then what holds it back, which can stop it but never turn it the other way.
-    const resistance = wheel.load * radius * (this.car.rollingResistance + surface.drag) + wheel.brake;
+    // Water has to get out of the way, and pulls at the wheel that hits it.
+    const plows = wheel.deep && WADES * wheel.deep * Math.min((wheel.speed * radius) / 30, 1.3) ** 2;
+    const resistance = wheel.load * radius * (this.car.rollingResistance + surface.drag + plows) + wheel.brake;
     const free = wheel.speed + ((wheel.drive - tire.forward * radius) / wheel.inertia) * dt;
     const hold = (resistance / wheel.inertia) * dt;
     wheel.speed = Math.abs(free) <= hold ? 0 : free - Math.sign(free) * hold;
