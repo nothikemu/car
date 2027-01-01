@@ -1,4 +1,5 @@
 import { clamp } from '../core/math';
+import type { Stuff } from '../world/breakables';
 
 /** Somebody who listens: where, and which way they look. */
 export interface Here {
@@ -25,6 +26,8 @@ export interface StageSpot {
 /** How far the stage reaches, in meters. Beyond that nobody has to play its music. */
 export const REACH = 1100;
 const SOUND = 343;
+/** What things made of something sound like when they are hit. */
+const SOUNDS_OF: Record<Stuff, string> = { wood: 'clatter', steel: 'clang', cloth: 'flop' };
 /** People shout when a car comes by this fast, in m/s, and this close, and then not again for so many seconds. */
 const EXCITING = 17;
 const CLOSE = 0.16;
@@ -80,7 +83,7 @@ export class Gathering {
     };
     [this.stage, this.stageTone, this.stagePan] = chain();
     [this.crowd, this.crowdTone, this.crowdPan] = chain();
-    for (const name of ['crowd', 'cheer', 'firework']) {
+    for (const name of ['crowd', 'cheer', 'firework', ...Object.values(SOUNDS_OF)]) {
       load(name).then(
         (buffer) => {
           this.sounds.set(name, buffer);
@@ -139,6 +142,17 @@ export class Gathering {
     const far = Math.hypot(away, y);
     this.once('firework', Math.min(70 / far, 1) * 0.8, pan, 16_000 / (1 + far / 250), far / SOUND, 0.9 + Math.random() * 0.25);
   }
+
+  /** Something falls over, or hits the ground again. */
+  knock(x: number, z: number, stuff: Stuff, hard: number): void {
+    const { away, pan } = seenFrom(this.here, x, z);
+    // A dozen chairs at once are not a dozen times as loud.
+    const now = this.context.currentTime;
+    const crowded = Math.exp(-(now - this.knocked) / 0.05);
+    this.knocked = now;
+    this.once(SOUNDS_OF[stuff], hard ** 1.3 * Math.min(9 / (9 + away), 1) * 0.8 * (1 - 0.7 * crowded), pan, 16_000 / (1 + away / 60), away / SOUND, 0.82 + Math.random() * 0.4);
+  }
+  private knocked = -1;
 
   private once(name: string, loud: number, pan: number, hertz: number, wait: number, pace: number): void {
     const buffer = this.sounds.get(name);

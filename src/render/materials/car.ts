@@ -106,7 +106,8 @@ export function createCarMaterials(night: NightLights, body: DentedBody): CarMat
     material.emissiveNode = LACQUERED.has(name) ? matte.add(night.glints(normalWorldGeometry as Vec3Node).mul(openSky)) : matte;
   }
 
-  const room = uniform(new Vector4(0.88, 1.24, 0.56, 0.72));
+  // The player sits in it, whom `throughGlass` knows as number one.
+  const room = uniform(new Vector4(0.88, 1.24, 0.56, 0.72 + 2));
   const { glass } = byName as Record<'glass', MeshPhysicalNodeMaterial>;
   // The glass has the car's own frame: its eye is the camera, brought into it.
   const eye = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz;
@@ -136,7 +137,7 @@ export function createCarMaterials(night: NightLights, body: DentedBody): CarMat
     },
     setBrake: (amount) => void (brake.value = amount),
     setGround: (height) => void (ground.value = height),
-    setRoom: (values) => void room.value.set(...values),
+    setRoom: ([belt, roof, seat, half]) => void room.value.set(belt, roof, seat, half + 2),
     setLook(look) {
       paint.set(look);
       const { light, metal, rough } = RIMS[look.rims];

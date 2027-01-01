@@ -2,6 +2,7 @@ import { BoxGeometry, CatmullRomCurve3, Color, CylinderGeometry, Group, Instance
 import { uniform, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LAMP_COLOR, type NightLights } from '../../render/night';
+import type { Loose } from '../breakables';
 import { ARM, LAMP_HEIGHT, type Lamp, type Lamps } from './lamps';
 
 const UP = new Vector3(0, 1, 0);
@@ -9,8 +10,8 @@ const LENS_BRIGHTNESS = 60;
 /** Lamps in one square of the map are drawn together. */
 const SQUARE = 420;
 
-/** Galvanized poles with an arm over the road and a flat lamp at its end. */
-export function createLampsView({ all }: Lamps, night: NightLights): Group {
+/** Galvanized poles with an arm over the road and a flat lamp at its end. `loose` gets everything that a car can knock over. */
+export function createLampsView({ all }: Lamps, night: NightLights, loose: Loose[]): Group {
   // Drawn around the light itself: the road runs along z, and the pole stands to the right.
   const tall = LAMP_HEIGHT;
   const pole = new CylinderGeometry(0.055, 0.1, tall - 0.25, 9, 1, true).translate(ARM, -tall / 2 - 0.125, 0);
@@ -37,6 +38,7 @@ export function createLampsView({ all }: Lamps, night: NightLights): Group {
   }
   for (const lamps of squares.values()) {
     const { x: ox, z: oz } = lamps[0]!;
+    const parts = lamps.map((): Loose['parts'] => []);
     for (const [geometry, material] of [[metal, steel], [lens, glass]] as const) {
       const mesh = new InstancedMesh(geometry, material, lamps.length);
       lamps.forEach(({ x, y, z, heading, scale }, i) => mesh.setMatrixAt(i, matrix.compose(new Vector3(x - ox, y, z - oz), turn.setFromAxisAngle(UP, heading), size.setScalar(scale))));
@@ -44,8 +46,15 @@ export function createLampsView({ all }: Lamps, night: NightLights): Group {
       mesh.receiveShadow = true;
       mesh.position.set(ox, 0, oz);
       mesh.computeBoundingSphere();
+      // A lamp that fell may lie outside of where they all stood.
+      mesh.boundingSphere!.radius += LAMP_HEIGHT;
       group.add(mesh);
+      parts.forEach((list, index) => list.push({ mesh, index }));
     }
+    lamps.forEach(({ x, y, z, heading, scale }, i) => {
+      const [out, tall_] = [ARM * scale, LAMP_HEIGHT * scale];
+      loose.push({ thing: { x: x + Math.cos(heading) * out, y: y - tall_, z: z - Math.sin(heading) * out, heading, size: [0.24 * scale, tall_, 0.24 * scale], mass: 150 * scale * scale, holds: 16 * scale, stuff: 'steel' }, parts: parts[i]! });
+    });
   }
   return group;
 }

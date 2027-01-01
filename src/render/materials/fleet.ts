@@ -105,8 +105,10 @@ export function createFleetMaterial(kinds: readonly string[], night: NightLights
   const [brake, left, right, lights] = [signal.x, signal.y, signal.z, signal.w];
   const toEye = normalize(cameraPosition.sub(positionWorld));
   const ahead = max(normal.dot(toEye), 0);
-  const front = is('headlight').select(lights.mul(HEADLIGHT).mul(ahead.mul(ahead)).add(lights.greaterThan(0).select(float(0), float(RUNNING))), 0);
-  const back = is('taillight').select(lights.mul(TAILLIGHT).add(brake.mul(BRAKELIGHT)), 0);
+  // Below zero the whole car is off.
+  const burning = max(lights, 0);
+  const front = is('headlight').select(burning.mul(HEADLIGHT).mul(ahead.mul(ahead)).add(lights.equal(0).select(float(RUNNING), float(0))), 0);
+  const back = is('taillight').select(burning.mul(TAILLIGHT).add(brake.mul(BRAKELIGHT)), 0);
   const blink = is('indicator').select(select(own.x.greaterThan(0), right, left).mul(BLINKER), 0);
   const glow = vec3(0.94, 0.97, 1).mul(front).add(vec3(1, 0.014, 0.008).mul(back)).add(vec3(1, 0.33, 0.02).mul(blink));
   const matte = night.shine(base.mul(metal.mul(0.8).oneMinus()).mul(sky) as unknown as Node<'vec3'>, { toCar: surface.z.add(0.05) as unknown as Node<'float'>, normal: normal as unknown as Node<'vec3'> });

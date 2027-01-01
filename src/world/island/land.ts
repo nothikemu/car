@@ -8,8 +8,8 @@ import { createRoadPoint, Road, STEP, type Joint, type RoadPoint } from './road'
 const REACH = 26;
 /** Size of the squares that remember which roads are near. */
 const SQUARE = 32;
-/** Height of a curb. */
-const CURB = 0.13;
+/** Height of a sidewalk above its road, in meters. */
+export const CURB = 0.13;
 /** The quay: from the coast road to the water, along the front of the town. In meters from the middle of the road. */
 const QUAY = 41.5;
 /** Over this many meters a side road takes up the height and slope of the road it opens into, and how gently it lets go of them. */
@@ -335,7 +335,7 @@ export class Land implements Ground {
       const { lateral, point, road } = hit;
       const [sin, cos] = [Math.sin(point.heading), Math.cos(point.heading)];
       const paved = this.isPaved(hit);
-      const onCurb = !paved && (road.kind === 'street' || (lateral < 0 && isSquare(road, hit.s)));
+      const onCurb = !paved && (road.kind === 'street' || isSquare(road, hit.s));
       const seam = this.seam(road, hit.s, x, z);
       out.height = point.y + lateral * point.bank + seam + (onCurb ? CURB : 0);
       // Ahead is (-sin, -cos) and right is (cos, -sin).

@@ -1,6 +1,7 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshStandardNodeMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3 } from 'three/webgpu';
-import { min, texture, vec3 } from 'three/tsl';
+import { BoxGeometry, CanvasTexture, Color, CylinderGeometry, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardNodeMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3, type BufferGeometry, type Node } from 'three/webgpu';
+import { attribute, min, texture, uv, varying, vec2, vec3 } from 'three/tsl';
 import type { NightLights } from '../../render/night';
+import type { Loose } from '../breakables';
 import type { Land } from './land';
 import type { Road } from './road';
 
@@ -25,11 +26,11 @@ export interface SignSpot {
   heading: number;
 }
 
-/** Signs beside the road: arrows around tight bends, and the names of the roads ahead. */
-export function createSignsView(land: Land, night: NightLights): Group {
+/** Signs beside the road: arrows around tight bends, and the names of the roads ahead. `loose` gets everything that a car can knock over. */
+export function createSignsView(land: Land, night: NightLights, loose: Loose[]): Group {
   const group = new Group();
   group.name = 'signs';
-  group.add(...arrows(land, night), ...names(land, night));
+  group.add(...arrows(land, night, loose), ...names(land, night, loose));
   return group;
 }
 
@@ -52,7 +53,7 @@ export function beside(land: Land, road: Road, s: number, side: 1 | -1, way: 1 |
   return { x: at.x, y: Math.max(land.height(at.x, at.z), at.y - 0.6), z: at.z, heading: p.heading + (way > 0 ? Math.PI : 0) };
 }
 
-function arrows(land: Land, night: NightLights): InstancedMesh[] {
+function arrows(land: Land, night: NightLights, loose: Loose[]): InstancedMesh[] {
   const [left, right]: [SignSpot[], SignSpot[]] = [[], []];
   for (const road of land.roads) {
     if (road.kind === 'street' || road.kind === 'dirt' || road.kind === 'runway') continue;
@@ -90,11 +91,17 @@ function arrows(land: Land, night: NightLights): InstancedMesh[] {
     });
     return placed(board, sheet(picture, night), spots);
   });
-  return [...faces, placed(post, zinc(night), [...left, ...right])];
+  const posts = placed(post, zinc(night), [...left, ...right]);
+  [left, right].forEach((spots, k) =>
+    spots.forEach(({ x, y, z, heading }, index) => {
+      loose.push({ thing: { x, y, z, heading: heading + Math.PI, size: [0.72, 1.55, 0.1], mass: 12, holds: 2.5, stuff: 'steel', feet: [0] }, parts: [{ mesh: faces[k]!, index }, { mesh: posts, index: index + k * left.length }] });
+    }),
+  );
+  return [...faces, posts];
 }
 
 /** Green signs with the name of a side road and which way it goes. */
-function names(land: Land, night: NightLights): Mesh[] {
+function names(land: Land, night: NightLights, loose: Loose[]): InstancedMesh[] {
   const signs: { spot: SignSpot; name: string; left: boolean }[] = [];
   for (const road of land.roads) {
     if (road.kind === 'street' && !road.record.name.startsWith('Harbor')) continue;
@@ -144,35 +151,26 @@ function names(land: Land, night: NightLights): Mesh[] {
   });
   picture.anisotropy = 8;
 
-  // All boards in one shape, each with its own row of the picture.
+  // Each board shows its own row of the picture, as far as its name reaches.
   const { tall, high } = BOARD;
-  const positions: number[] = [];
-  const uvs: number[] = [];
-  const normals: number[] = [];
-  const index: number[] = [];
+  const card = new PlaneGeometry(1, tall).translate(0, high + tall / 2, 0);
+  const cells = new Float32Array(signs.length * 2);
   const posts: SignSpot[] = [];
+  const halves = signs.map((_, i) => (shares[i]! * tall * ROW.wide) / ROW.tall / 2);
   signs.forEach(({ spot }, i) => {
-    const share = shares[i]!;
-    const half = (share * tall * ROW.wide) / ROW.tall / 2;
+    cells.set([shares[i]!, signs.length - 1 - i], i * 2);
     const [sin, cos] = [Math.sin(spot.heading), Math.cos(spot.heading)];
-    const first = positions.length / 3;
-    for (const [a, b] of [[-1, 0], [1, 0], [1, 1], [-1, 1]] as const) {
-      // A board looks along -Z at heading zero, so its right as seen by a reader runs the other way.
-      positions.push(spot.x - cos * a * half, spot.y + high + b * tall, spot.z + sin * a * half);
-      normals.push(-sin, 0, -cos);
-      uvs.push(a < 0 ? 0 : share, 1 - (i + 1 - b) / signs.length);
-    }
-    index.push(first, first + 1, first + 2, first, first + 2, first + 3);
-    for (const a of [-0.7, 0.7]) posts.push({ ...spot, x: spot.x - cos * a * half + sin * 0.06, z: spot.z + sin * a * half + cos * 0.06 });
+    for (const a of [-0.7, 0.7]) posts.push({ ...spot, x: spot.x - cos * a * halves[i]! + sin * 0.06, z: spot.z + sin * a * halves[i]! + cos * 0.06 });
   });
-  const boards = new BufferGeometry();
-  boards.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
-  boards.setAttribute('normal', new BufferAttribute(new Float32Array(normals), 3));
-  boards.setAttribute('uv', new BufferAttribute(new Float32Array(uvs), 2));
-  boards.setIndex(index);
-  const mesh = new Mesh(boards, sheet(picture, night));
-  mesh.frustumCulled = false;
-  return [mesh, placed(new BoxGeometry(0.07, high + tall + 0.7, 0.07).translate(0, (high + tall - 0.7) / 2, 0), zinc(night), posts)];
+  card.setAttribute('cell', new InstancedBufferAttribute(cells, 2));
+  const cell = varying(attribute<'vec2'>('cell', 'vec2'));
+  const boards = placed(card, sheet(picture, night, vec2(uv().x.mul(cell.x), uv().y.add(cell.y).div(signs.length)) as unknown as Node<'vec2'>), signs.map(({ spot }) => spot), halves.map((half) => half * 2));
+  const poles = placed(new BoxGeometry(0.07, high + tall + 0.7, 0.07).translate(0, (high + tall - 0.7) / 2, 0), zinc(night), posts);
+  signs.forEach(({ spot: { x, y, z, heading } }, index) => {
+    const half = halves[index]!;
+    loose.push({ thing: { x, y, z, heading: heading + Math.PI, size: [half * 2, high + tall, 0.1], mass: 75, holds: 9, stuff: 'steel', feet: [-0.7 * half, 0.7 * half] }, parts: [{ mesh: boards, index }, { mesh: poles, index: index * 2 }, { mesh: poles, index: index * 2 + 1 }] });
+  });
+  return [boards, poles];
 }
 
 export function drawn(width: number, height: number, draw: (pen: CanvasRenderingContext2D) => void): CanvasTexture {
@@ -185,9 +183,9 @@ export function drawn(width: number, height: number, draw: (pen: CanvasRendering
 }
 
 /** Sheeting that throws headlights straight back. */
-export function sheet(picture: CanvasTexture, night: NightLights): MeshStandardNodeMaterial {
+export function sheet(picture: CanvasTexture, night: NightLights, at?: Node<'vec2'>): MeshStandardNodeMaterial {
   const material = new MeshStandardNodeMaterial({ roughness: 0.55 });
-  const color = texture(picture).rgb.mul(vec3(0.8)).toVar();
+  const color = texture(picture, at).rgb.mul(vec3(0.8)).toVar();
   material.colorNode = color;
   const light = night.shine(vec3(1) as never, { toCar: THROWN_BACK });
   material.emissiveNode = color.mul(min(light, vec3(GLARE)));
@@ -200,11 +198,12 @@ export function zinc(night: NightLights): MeshStandardNodeMaterial {
   return material;
 }
 
-export function placed(geometry: BufferGeometry, material: MeshStandardNodeMaterial, spots: SignSpot[]): InstancedMesh {
+/** Copies of a shape, one for each spot. `wide` stretches them across. */
+export function placed(geometry: BufferGeometry, material: MeshStandardNodeMaterial, spots: SignSpot[], wide?: readonly number[]): InstancedMesh {
   const mesh = new InstancedMesh(geometry, material, spots.length);
-  const [matrix, turn, one, at] = [new Matrix4(), new Quaternion(), new Vector3(1, 1, 1), new Vector3()];
+  const [matrix, turn, size, at] = [new Matrix4(), new Quaternion(), new Vector3(1, 1, 1), new Vector3()];
   // Shapes are drawn looking along +Z, and a heading of zero looks along -Z.
-  spots.forEach(({ x, y, z, heading }, i) => mesh.setMatrixAt(i, matrix.compose(at.set(x, y, z), turn.setFromAxisAngle(UP, heading + Math.PI), one)));
+  spots.forEach(({ x, y, z, heading }, i) => mesh.setMatrixAt(i, matrix.compose(at.set(x, y, z), turn.setFromAxisAngle(UP, heading + Math.PI), size.setX(wide?.[i] ?? 1))));
   mesh.frustumCulled = false;
   mesh.receiveShadow = true;
   return mesh;

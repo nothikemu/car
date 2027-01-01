@@ -29,6 +29,10 @@ export interface Stranger {
   /** Turn signals, 0 or 1 at this moment. */
   left: number;
   right: number;
+  /** Who is at the wheel: 0 for nobody, 1 for the one everybody knows, or any other number. */
+  who?: number;
+  /** Whether its engine is off, and its lamps with it. */
+  off?: boolean;
 }
 
 /** Up to these distances a car is drawn in its finer models, and at all, in meters. */
@@ -91,12 +95,13 @@ class Crowd {
     this.mesh.visible = false;
   }
 
-  add({ elements: m }: Matrix4, { model, paint, flakes, stripe, number, pose, left, right }: Stranger, lights: number): void {
+  add({ elements: m }: Matrix4, { model, paint, flakes, stripe, number, pose, left, right, who = 1, off }: Stranger, lights: number): void {
     if (this.count >= this.most) return;
     const { array } = this.cars;
     let k = this.count++ * STRIDE;
     for (let row = 0; row < 3; row++) for (let column = 0; column < 4; column++) array[k++] = m[column * 4 + row]!;
-    for (const value of [...paint, flakes, ...stripe, number, pose.brake, left, right, lights, ...(NUMBERS[model] ?? NOWHERE), ...ROOMS[model]]) array[k++] = value;
+    for (const value of [...paint, flakes, ...stripe, number, pose.brake, left, right, off ? -1 : lights, ...(NUMBERS[model] ?? NOWHERE), ...ROOMS[model]]) array[k++] = value;
+    array[k - 1]! += who * 2;
   }
 
   send(): void {
@@ -153,7 +158,7 @@ export class FleetView {
       if (level < 2) shadow.add(this.car, stranger, 0);
       this.addWheels(stranger, model, wheel[level]!);
       if (away < 260) this.addShade(stranger, model, at);
-      if (lights > 0) this.glows.add(this.car, model, pose.brake, eye, origin);
+      if (lights > 0 && !stranger.off) this.glows.add(this.car, model, pose.brake, eye, origin);
     }
     for (const { body, wheel, shadow } of Object.values(this.crowds)) for (const crowd of [...body, ...wheel, shadow]) crowd.send();
     this.shades.send();

@@ -6,6 +6,7 @@ import { STAGE, stationOf, type OnAir } from './radio';
 import type { CarSpec, VoiceSpec } from '../sim/car-spec';
 import type { VehicleState } from '../sim/vehicle-state';
 import type { Land } from '../world/island/land';
+import type { Knock } from '../world/breakables';
 import type { Bolt } from '../world/weather';
 import { silence } from './engine-voice';
 import { Mixer, type Volumes } from './mixer';
@@ -251,6 +252,11 @@ export class Sound {
   /** The people around have seen something worth a shout. */
   cheer(): void {
     this.gathering?.cheer();
+  }
+
+  /** Something was knocked over. */
+  knock({ x, z, stuff, hard }: Knock): void {
+    if (this.playing) this.gathering?.knock(x, z, stuff, hard);
   }
 
   bang(x: number, y: number, z: number): void {

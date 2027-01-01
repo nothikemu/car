@@ -1,5 +1,6 @@
 import type { Stranger } from '../../render/fleet-view';
 import type { Commuter } from './commuter';
+import type { Parked } from './parked';
 import type { Traffic, Wreck } from './traffic';
 
 /** Colors that people buy cars in, most of them without much color, as shares of light. The last number is how metallic. */
@@ -15,7 +16,7 @@ const BLINK = 1.45;
 
 /** The cars of the traffic as the picture needs them. Keeps one entry for each, so that nothing is made anew every frame. */
 export class TrafficDress {
-  private readonly known = new Map<Commuter | Wreck, Stranger>();
+  private readonly known = new Map<Commuter | Wreck | Parked, Stranger>();
   private time = 0;
 
   constructor(private readonly traffic: Traffic) {}
@@ -25,6 +26,7 @@ export class TrafficDress {
     this.time += dt;
     const on = (this.time * BLINK) % 1 < 0.5 ? 1 : 0;
     const { cars, wrecks, looks } = this.traffic;
+    this.standing(out);
     for (const car of cars) {
       const one = this.of(car, car.model, looks.get(car) ?? 0);
       one.left = car.signal < 0 ? on : 0;
@@ -37,10 +39,15 @@ export class TrafficDress {
       one.left = one.right = wreck.age > 1.5 ? on : 0;
       out.push(one);
     }
-    if (this.known.size > 120) {
-      const here = new Set<unknown>([...cars, ...wrecks]);
+    if (this.known.size > 400) {
+      const here = new Set<unknown>([...cars, ...wrecks, ...this.traffic.parked]);
       for (const car of this.known.keys()) if (!here.has(car)) this.known.delete(car);
     }
+  }
+
+  /** Adds the parked ones, which also stand there in a film. */
+  standing(out: Stranger[]): void {
+    for (const one of this.traffic.parked) out.push(this.of(one, one.model, one.look));
   }
 
   /** How one of them is painted, for a film. */
@@ -48,12 +55,14 @@ export class TrafficDress {
     return this.of(car, car.model, this.traffic.looks.get(car) ?? 0);
   }
 
-  private of(car: Commuter | Wreck, model: Commuter['model'], look: number): Stranger {
+  private of(car: Commuter | Wreck | Parked, model: Commuter['model'], look: number): Stranger {
     let one = this.known.get(car);
     if (!one) {
       const paints = model === 'van' || model === 'truck' ? WORK : PAINTS;
       const [r, g, b, flakes] = paints[look % paints.length]!;
-      one = { model, paint: [r, g, b], flakes, stripe: [0, 0, 0], number: 0, pose: car.pose, left: 0, right: 0, going: 'velocity' in car ? car.velocity : car.chassis.body.velocity };
+      // Nobody sits in a parked car, also not after something ran into it.
+      const empty = 'empty' in car ? car.empty : 'look' in car;
+      one = { model, paint: [r, g, b], flakes, stripe: [0, 0, 0], number: 0, pose: car.pose, left: 0, right: 0, going: 'velocity' in car ? car.velocity : car.chassis.body.velocity, who: empty ? 0 : 1 + (look % 9), off: empty };
       this.known.set(car, one);
     }
     return one;

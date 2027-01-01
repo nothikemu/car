@@ -95,6 +95,11 @@ export class Skills {
     } else if (chain.state !== 'none') this.reset();
   }
 
+  /** Something got in the way and is not there anymore. Heavier things are worth more. */
+  wreck(mass: number): void {
+    this.add('Wreckage', 30 + Math.min(mass, 200) * 0.9);
+  }
+
   /** Credits the chain is worth. */
   get worth(): number {
     return Math.round((this.chain.points * this.chain.times) / RATE);

@@ -1,4 +1,4 @@
-/** Shared by capture.mjs and play.mjs: serves the build in dist/ and opens it in Chromium. */
+/** Shared by capture.mjs and play.mjs: serves the build in dist/, or in the folder that DIST names, and opens it in Chromium. */
 import { createReadStream, existsSync, mkdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
@@ -7,7 +7,7 @@ import { extname, join, resolve } from 'node:path';
 // Playwright is not a project dependency, because only these two checks use it. Install it where Node can find it.
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-const root = resolve(import.meta.dirname, '../../dist');
+const root = process.env.DIST ? resolve(process.env.DIST) : resolve(import.meta.dirname, '../../dist');
 export const out = resolve(import.meta.dirname, 'out');
 
 const TYPES = {
@@ -18,6 +18,7 @@ const TYPES = {
   '.png': 'image/png',
   '.woff2': 'font/woff2',
   '.glb': 'model/gltf-binary',
+  '.mp3': 'audio/mpeg',
 };
 
 /** Chromium draws WebGL in software without help. For WebGPU it needs a software Vulkan driver, here Mesa's. */

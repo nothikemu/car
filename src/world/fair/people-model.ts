@@ -27,6 +27,8 @@ export interface Body {
   coarse: BufferGeometry;
   /** Right, up and back of the right shoulder, in meters. The left one is its mirror image. */
   shoulder: readonly [number, number, number];
+  /** Height compared to the first kind. */
+  tall: number;
 }
 
 /** Unpacks what models/people.py made. Each point says what it is: skin, top, legs, shoes or hair, times 4, plus 1 for the left arm and 2 for the right. */
@@ -47,7 +49,7 @@ export async function loadPeople(): Promise<Record<Kind, Body>> {
     geometry.setAttribute('what', new BufferAttribute(Float32Array.from(new Uint8Array(buffer, start + one.what, vertices)), 1));
     geometry.setIndex(new BufferAttribute(new Uint16Array(buffer, start + one.index, triangles * 3).slice(), 1));
     const [x, y, z] = header.shoulder;
-    out[kind] = Object.assign(out[kind] ?? { shoulder: [x * shoulders, y * tall, z] }, { [level]: geometry }) as Body;
+    out[kind] = Object.assign(out[kind] ?? { shoulder: [x * shoulders, y * tall, z], tall }, { [level]: geometry }) as Body;
   }
   return out;
 }

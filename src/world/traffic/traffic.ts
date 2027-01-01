@@ -8,6 +8,7 @@ import type { Land } from '../island/land';
 import type { Road } from '../island/road';
 import { Commuter, type Mover } from './commuter';
 import { Network, USE } from './network';
+import { parkedCars, type Parked, type Standing } from './parked';
 
 /** Drivers think and move this often, in physics steps. */
 const EVERY = 10;
@@ -26,6 +27,9 @@ const SQUARE = 256;
 const TOUCHING = 11;
 /** An accident is cleared when the player is this far away, or out of sight behind for so many seconds. */
 const CLEARED = 240;
+/** Parked cars this near are in the picture, and come back to their place once the player is this far from it. */
+const STANDING = 210;
+const BACK = 170;
 /** Shares of the vehicles on the road. */
 const MIX: Record<EverydayModel, number> = { hatch: 0.28, sedan: 0.24, suv: 0.22, van: 0.09, pickup: 0.11, truck: 0.06 };
 
@@ -46,6 +50,8 @@ export interface Wreck extends Mover {
   look: number;
   /** Seconds since it was hit. */
   age: number;
+  /** Whether it stood there without a driver. */
+  empty: boolean;
   readonly position: Vec3;
   readonly orientation: Quat;
   readonly slope: Vec3;
@@ -59,6 +65,11 @@ export class Traffic {
   readonly wrecks: Wreck[] = [];
   /** Which paint each car has: any number, for whoever draws them. */
   readonly looks = new Map<Commuter, number>();
+  /** Every car that stands in town, and those of them that are near and still where their owners left them. */
+  private lot: Parked[] = [];
+  parked: Parked[] = [];
+  /** Those that were run into, until the player is far away. */
+  private moved = new Map<Parked, Wreck>();
   /** Told when a car with real physics hits traffic: how hard, in m/s. */
   onHit: ((car: RoadCar, speed: number) => void) | null = null;
 
@@ -67,7 +78,7 @@ export class Traffic {
   private readonly specs: Record<EverydayModel, CarSpec>;
   private readonly movers: Mover[] = [];
   private readonly strangers = new Map<RoadCar, Mover>();
-  private close: { car: RoadCar; commuter: Commuter }[] = [];
+  private close: { car: RoadCar; commuter: Commuter | Parked }[] = [];
   private count = 0;
   private on = false;
   private fresh = true;
@@ -94,6 +105,12 @@ export class Traffic {
     }
   }
 
+  /** Fills the town with parked cars. `posts` are poles that nobody parks on. */
+  park(posts: readonly { x: number; z: number }[]): void {
+    this.lot = parkedCars(this.land, this.specs, posts);
+    this.fresh = true;
+  }
+
   /** With traffic or without. Without, the roads are empty at once. With it, cars come from afar. */
   set active(yes: boolean) {
     if (yes === this.on) return;
@@ -108,18 +125,19 @@ export class Traffic {
 
   /** Empties the roads. They fill up again at once around the player, wherever that is now. */
   clear(): void {
-    this.cars.length = this.wrecks.length = this.close.length = 0;
+    this.cars.length = this.wrecks.length = this.close.length = this.parked.length = 0;
     this.looks.clear();
+    this.moved.clear();
     this.fresh = true;
   }
 
   /** Who is on the road and what they do, for the tape. Accidents since then never happened. */
-  save(): { cars: { car: Commuter; look: number; saved: object }[]; wrecks: Wreck[] } {
-    return { cars: this.cars.map((car) => ({ car, look: this.looks.get(car) ?? 0, saved: car.save() })), wrecks: [...this.wrecks] };
+  save(): { cars: { car: Commuter; look: number; saved: object }[]; wrecks: Wreck[]; moved: Map<Parked, Wreck> } {
+    return { cars: this.cars.map((car) => ({ car, look: this.looks.get(car) ?? 0, saved: car.save() })), wrecks: [...this.wrecks], moved: new Map(this.moved) };
   }
 
   load(moment: unknown): void {
-    const { cars, wrecks } = moment as ReturnType<Traffic['save']>;
+    const { cars, wrecks, moved } = moment as ReturnType<Traffic['save']>;
     this.cars.length = this.wrecks.length = this.close.length = 0;
     this.looks.clear();
     for (const { car, look, saved } of cars) {
@@ -128,6 +146,7 @@ export class Traffic {
       this.looks.set(car, look);
     }
     this.wrecks.push(...wrecks);
+    this.moved = new Map(moved);
   }
 
   private key(x: number, z: number): number {
@@ -153,7 +172,7 @@ export class Traffic {
       for (const other of this.wrecks) if (other !== wreck) collide(wreck.chassis, other.chassis);
     }
     for (const { car, commuter } of this.close) {
-      if (!this.cars.includes(commuter) || !this.touches(car, commuter, (this.count % EVERY) * dt)) continue;
+      if (!(this.isParked(commuter) ? this.parked.includes(commuter) : this.cars.includes(commuter)) || !this.touches(car, commuter, (this.count % EVERY) * dt)) continue;
       const wreck = this.crash(commuter, (this.count % EVERY) * dt);
       this.onHit?.(car, Math.max(collide(car.vehicle.chassis, wreck.chassis), 0));
     }
@@ -171,7 +190,7 @@ export class Traffic {
     this.close = [];
     for (const car of cars) {
       const { position: p } = car.vehicle.state;
-      for (const commuter of this.cars) {
+      for (const commuter of [...this.cars, ...this.parked]) {
         const reach = TOUCHING + commuter.halfLength;
         if (Math.abs(commuter.position.x - p.x) < reach && Math.abs(commuter.position.z - p.z) < reach) this.close.push({ car, commuter });
       }
@@ -220,6 +239,9 @@ export class Traffic {
       if (age > 6 && away(p.x, p.z) > CLEARED) this.wrecks.splice(i, 1);
     }
 
+    for (const [one, wreck] of this.moved) if (!this.wrecks.includes(wreck) && away(one.position.x, one.position.z) > BACK) this.moved.delete(one);
+    this.parked = this.lot.filter((one) => !this.moved.has(one) && away(one.position.x, one.position.z) < STANDING);
+
     const free: Slot[] = [];
     let belongs = 0;
     const [i0, j0] = [Math.floor(at.x / SQUARE), Math.floor(at.z / SQUARE)];
@@ -260,7 +282,7 @@ export class Traffic {
   }
 
   /** Whether a car with real physics overlaps one of the traffic, `later` seconds after the last tick. */
-  private touches(car: RoadCar, commuter: Commuter, later: number): boolean {
+  private touches(car: RoadCar, commuter: Standing, later: number): boolean {
     const a = car.vehicle.chassis;
     const { size } = car.vehicle.car;
     const { position: p, velocity: v, heading } = commuter;
@@ -282,8 +304,12 @@ export class Traffic {
     return true;
   }
 
+  private isParked(one: Commuter | Parked): one is Parked {
+    return 'look' in one;
+  }
+
   /** Hands a vehicle over to the physics, moving as it did. Its driver brakes. */
-  private crash(commuter: Commuter, later: number): Wreck {
+  private crash(commuter: Commuter | Parked, later: number): Wreck {
     const { position: p, velocity: v, heading, speed, model } = commuter;
     const chassis = new Chassis(this.specs[model], this.land);
     chassis.place(p.x + v.x * later, p.z + v.z * later, heading, speed);
@@ -293,14 +319,19 @@ export class Traffic {
     const slope = { ...commuter.slope };
     const wheels = commuter.wheels.map((wheel) => ({ ...wheel }));
     const wreck: Wreck = {
-      chassis, model, look: this.looks.get(commuter) ?? 0, age: 0,
+      chassis, model, look: this.isParked(commuter) ? commuter.look : (this.looks.get(commuter) ?? 0), age: 0, empty: this.isParked(commuter),
       road: commuter.road, s: commuter.s, lateral: commuter.lateral, along: speed * commuter.way,
       halfLength: commuter.halfLength, halfWidth: commuter.halfWidth,
       position, orientation, slope, wheels, pose: { position, orientation, slope, wheels, brake: 1 },
     };
     this.wrecks.push(wreck);
-    this.looks.delete(commuter);
-    this.cars.splice(this.cars.indexOf(commuter), 1);
+    if (this.isParked(commuter)) {
+      this.moved.set(commuter, wreck);
+      this.parked.splice(this.parked.indexOf(commuter), 1);
+    } else {
+      this.looks.delete(commuter);
+      this.cars.splice(this.cars.indexOf(commuter), 1);
+    }
     // Old accidents make room for new ones.
     if (this.wrecks.length > 8) this.wrecks.shift();
     return wreck;

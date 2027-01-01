@@ -65,7 +65,7 @@ The owner asked on 2026-12-31 to finish all of them without stopping in between.
 
 - [x] Own key bindings, rumble, steering wheels, full screen, horn
 - [x] Radio with four stations, music and crowd at the festival
-- [ ] People and parked cars in town
+- [x] People and parked cars in town, a market and a cafe, and things that fly when a car hits them
 - [ ] Settings for the picture, faster loading, less work per frame
 - [ ] Everything that still looks fake on the lists of the older reports
 - [ ] Last report, page
@@ -74,5 +74,5 @@ The owner asked on 2026-12-31 to finish all of them without stopping in between.
 
 Milestones 5 to 8 are finished and on the private page, reports in [05-sound.md](../../milestones/05-sound.md),
 [06-garage.md](../../milestones/06-garage.md), [07-weather.md](../../milestones/07-weather.md) and
-[08-spectacle.md](../../milestones/08-spectacle.md). Milestone 9 is under way: controls and radio are done, life in town comes
-next, then the picture (reflections of the land, blurred spokes, name tags), loading and speed, and the last report.
+[08-spectacle.md](../../milestones/08-spectacle.md). Milestone 9 is under way: controls, radio and life in
+town are done, next comes the picture (reflections of the land, blurred spokes, name tags), loading and speed, and the last report.

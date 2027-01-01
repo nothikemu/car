@@ -1,4 +1,5 @@
-"""What a festival sounds like apart from the music: people who talk, cheer and clap, and fireworks.
+"""What the town and the festival sound like apart from the music: people who talk, cheer and clap, fireworks, and things that
+a car knocks over.
 
     python models/music/crowd.py
 
@@ -150,8 +151,62 @@ def firework():
     return (out + wet / np.abs(wet).max() * 0.55) * np.clip((length - t) / 0.8, 0, 1)[:, None]
 
 
+def modes(t, pitches, lasts, louds):
+    """Something stiff that was struck: a few tones of its own, each dying at its own pace."""
+    return sum(np.sin(TAU * f * t + i) * np.exp(-t / last) * loud for i, (f, last, loud) in enumerate(zip(pitches, lasts, louds)))
+
+
+def falls(length, strikes, seed):
+    """One strike after another. `strikes` are (when, how loud, what it sounds like from its start)."""
+    n = count(length)
+    out = np.zeros((n, 2))
+    rng = np.random.default_rng(seed)
+    for at, loud, sound in strikes:
+        i = count(at)
+        x = spread(sound, rng.uniform(-0.35, 0.35))
+        end = min(i + len(x), n)
+        out[i:end] += x[: end - i] * loud
+    wet = rooms(out, hall(0.7, 4200, 0.006, seed), (150, 9000))
+    out = out + wet / max(np.abs(wet).max(), 1e-9) * np.abs(out).max() * 0.16
+    return out * np.clip((length - seconds(n)) / 0.15, 0, 1)[:, None]
+
+
+def clatter():
+    """A wooden chair that is hit and tumbles over stone."""
+    rng = np.random.default_rng(11)
+    strikes = []
+    for k, at in enumerate((0, 0.045, 0.1, 0.27, 0.34, 0.52, 0.6, 0.78, 0.93, 1.12)):
+        t = seconds(count(0.25))
+        f = rng.uniform(0.8, 1.35)
+        knock = modes(t, np.array([310, 560, 940, 1480, 2350, 3600]) * f, (0.035, 0.03, 0.022, 0.016, 0.011, 0.007), (1, 0.9, 0.8, 0.6, 0.5, 0.35))
+        knock += band(rng.normal(size=len(t)), 1700 * f, 0.9) * np.exp(-t / 0.007) * 1.4
+        strikes.append((at + rng.uniform(0, 0.02), (1 if k < 2 else 0.62 * 0.82**k) * rng.uniform(0.7, 1), knock))
+    return falls(1.5, strikes, 71)
+
+
+def clang():
+    """A steel post that is torn off, rings, and comes down."""
+    rng = np.random.default_rng(12)
+    strikes = []
+    for at, loud, high_ in ((0, 1, 1), (0.012, 0.5, 1.02), (0.95, 0.62, 0.98), (1.16, 0.3, 1.01), (1.3, 0.16, 0.99)):
+        t = seconds(count(1.5))
+        ring = modes(t, np.array([174, 443, 861, 1408, 2093, 2905, 3840, 5160]) * high_, (0.5, 0.42, 0.34, 0.27, 0.2, 0.14, 0.1, 0.06), (0.5, 0.8, 1, 0.8, 0.7, 0.5, 0.4, 0.3))
+        thud = low(rng.normal(size=len(t)), 900) * np.exp(-t / 0.03) * 5 + band(rng.normal(size=len(t)), 2600, 0.7) * np.exp(-t / 0.01) * 2.4
+        strikes.append((at, loud, ring * 0.6 + thud))
+    return falls(2.4, strikes, 73)
+
+
+def flop():
+    """An umbrella or an awning that folds up: cloth, and the wooden pole in it."""
+    rng = np.random.default_rng(13)
+    t = seconds(count(0.5))
+    cloth = lambda f, last: band(rng.normal(size=len(t)), f * np.exp(-t * 2), 0.8) * np.clip(t / 0.012, 0, 1) * np.exp(-t / last)
+    pole = modes(t, (240, 610, 1130, 1900), (0.05, 0.035, 0.025, 0.015), (1, 0.7, 0.5, 0.3))
+    return falls(1.1, [(0, 1, cloth(700, 0.06) * 2 + pole * 0.7), (0.06, 0.7, cloth(1500, 0.09) * 1.5), (0.33, 0.6, cloth(500, 0.07) * 2), (0.5, 0.5, pole), (0.62, 0.3, cloth(900, 0.06) + pole * 0.5)], 75)
+
+
 def main():
-    for name, make, lufs in (("crowd", talk, -20), ("cheer", cheer, -14), ("firework", firework, -14)):
+    for name, make, lufs in (("crowd", talk, -20), ("cheer", cheer, -14), ("firework", firework, -14), ("clatter", clatter, -16), ("clang", clang, -16), ("flop", flop, -18)):
         x = high(make(), 30)
         x = limit(x * 10 ** ((lufs - loudness(x)) / 20), -1.5)
         path = songs.write(name, x, "-b:a 112k")

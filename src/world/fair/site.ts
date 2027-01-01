@@ -1,8 +1,8 @@
 import type { Obstacle } from '../../sim/ground';
 import type { Land } from '../island/land';
 
-/** How somebody spends the day: standing around, dancing with both arms up, clapping, or filming with a phone. */
-export const MOODS = { idle: 0, dance: 1, clap: 2, film: 3 } as const;
+/** How somebody spends the day: standing around, dancing with both arms up, clapping, filming with a phone, walking, or sitting on a chair. */
+export const MOODS = { idle: 0, dance: 1, clap: 2, film: 3, walk: 4, sit: 5 } as const;
 export type Mood = keyof typeof MOODS;
 
 export interface Person {
@@ -11,6 +11,12 @@ export interface Person {
   z: number;
   heading: number;
   mood: Mood;
+  /** From 0 to 1: those with a high one are only out on a fine day. */
+  rank?: number;
+  /** The way to a wall close by that nobody can jump through. */
+  wall?: { x: number; z: number };
+  /** Moves on by so many seconds, for those who are on their way somewhere. */
+  step?(dt: number): void;
 }
 
 /** A barrier of the kind that holds back a crowd: its middle on the ground, and the way it faces. */

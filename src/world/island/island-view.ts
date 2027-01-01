@@ -10,6 +10,7 @@ import { Forest } from './forest';
 import { ForestView } from './forest-view';
 import { BEDS } from './grass';
 import { GrassView } from './grass-view';
+import type { Loose } from '../breakables';
 import { Lamps } from './lamps';
 import { createLampsView } from './lamps-view';
 import { Lot } from '../fair/site';
@@ -27,6 +28,8 @@ const BUDGET = 3;
 export class IslandView {
   readonly group = new Group();
   readonly lamps: Lamps;
+  /** Posts and signs that a car can knock over. */
+  readonly loose: Loose[] = [];
   readonly sea: SeaView;
   private readonly patches: LandView;
   readonly roads: RoadsView;
@@ -52,7 +55,7 @@ export class IslandView {
     this.trees = new ForestView(this.forest, assets.trees, { color: assets.treeColor, cards: assets.treeCards, normals: assets.treeNormals, noise: assets.noise }, night);
     this.town = new TownView(land, assets.noise, night);
     this.grass = BEDS.map((beds) => new GrassView(land, beds, maps, night));
-    this.group.add(this.patches.group, this.roads.group, this.trees.group, this.town.group, ...this.grass.map(({ mesh }) => mesh), createLampsView(this.lamps, night), createSignsView(land, night));
+    this.group.add(this.patches.group, this.roads.group, this.trees.group, this.town.group, ...this.grass.map(({ mesh }) => mesh), createLampsView(this.lamps, night, this.loose), createSignsView(land, night, this.loose));
   }
 
   /** Lets the trees and the sea feel the wind, in m/s. */

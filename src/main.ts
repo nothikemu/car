@@ -169,6 +169,7 @@ async function start(): Promise<void> {
   const raceHud = new RaceHud({ again: () => festival.race && startRace(festival.race.spec.id), replay: openReplay, done: leaveRace });
   const festival = new Festival(drive, scene, raceHud, career, () => settings);
   scene.openFair(festival.venues);
+  drive.traffic.park(scene.poles);
   const scoreHud = new ScoreHud();
   const sound = new Sound(land, first.engine.voice);
   const cast = new Cast();
@@ -275,6 +276,7 @@ async function start(): Promise<void> {
     skills.reset();
     challenges.reset();
     hud.moved();
+    scene.things.reset();
     recorder.start(drive.cars);
   }
 
@@ -768,12 +770,14 @@ async function start(): Promise<void> {
     const rewinding = passed > 0 && !parked && !benchmark.running && (!festival.race || festival.racing) && (down('rewind') || player.pad.holds(PAD.down));
     if (rewinding) {
       drive.rewind(passed * REWIND);
+      scene.things.rewind(passed * REWIND);
       recorder.rewind(passed * REWIND);
       skills.reset();
       challenges.reset();
       view.snap(drive.state);
       hinted = HINTS;
     } else {
+      scene.things.step(passed, [...drive.cars.map(({ vehicle }) => vehicle.chassis), ...drive.traffic.wrecks.map(({ chassis }) => chassis)], drive.state.position);
       drive.advance(passed, inputs);
       if (drive.stuck && !benchmark.running) backToRoad();
       view.update(passed, drive.state);
@@ -834,6 +838,10 @@ async function start(): Promise<void> {
     });
 
     for (const { x, y, z } of scene.bangs()) sound.bang(x, y, z);
+    for (const knock of scene.knocks()) {
+      sound.knock(knock);
+      if (knock.by === drive.vehicle.chassis && watching && !festival.race) skills.wreck(knock.mass);
+    }
     scene.dance(passed, sound.beat);
     const { radio } = sound;
     scene.setRadio(radio && { station: radio.station.name, dial: radio.station.dial, song: radio.song.name, share: radio.at / radio.song.long });
@@ -841,8 +849,10 @@ async function start(): Promise<void> {
 
     others.length = 0;
     others.push(...scene.parked);
-    if (film) others.push(...film.rivals, ...film.passers.filter((_, i) => film!.wakes[i]!.here));
-    else {
+    if (film) {
+      others.push(...film.rivals, ...film.passers.filter((_, i) => film!.wakes[i]!.here));
+      trafficDress.standing(others);
+    } else {
       others.push(...festival.rivals);
       trafficDress.collect(passed, others);
     }

@@ -11,6 +11,11 @@ import { IslandView } from '../world/island/island-view';
 import { LAMP_LIGHT, passingLight } from '../world/island/lamps';
 import type { Land } from '../world/island/land';
 import type { Murmur, StageSpot } from '../audio/gathering';
+import { Breakables, type Knock } from '../world/breakables';
+import { PropsView } from '../world/town/props-view';
+import { quay } from '../world/town/quay';
+import { walks } from '../world/town/sidewalks';
+import { chats, strollers } from '../world/town/walkers';
 import type { Screens } from './cockpit/screens';
 import { FairView } from '../world/fair/fair-view';
 import { Site } from '../world/fair/site';
@@ -91,6 +96,9 @@ export class GameScene {
   private readonly effects: WheelEffects;
   private readonly sparks = new Sparks();
   private fair: FairView | null = null;
+  /** Everything that a car can knock over, and the picture of it. */
+  readonly things: Breakables;
+  private readonly props: PropsView;
   private readonly people: Assets['people'];
   /** Whoever moves, so that people can get out of the way. */
   private movers: readonly { position: Vec3; velocity: Vec3 }[] = [];
@@ -145,6 +153,14 @@ export class GameScene {
 
     this.island = new IslandView(land, assets, maps, this.night);
     this.world.add(this.island.group);
+    this.things = new Breakables(land);
+    this.props = new PropsView(this.things, this.night);
+    for (const { thing, parts } of this.island.loose) {
+      const prop = this.things.add(thing);
+      for (const { mesh, index } of parts) this.props.bind(prop, mesh, index);
+    }
+    land.solid.push(this.things.solid);
+    this.world.add(this.props.group);
     this.fleet = new FleetView(assets.fleet, assets.undercarOcclusion, this.night);
     this.rain = new RainView(land, this.night);
     this.puffs = new Puffs(this.night, assets.smoke);
@@ -265,6 +281,27 @@ export class GameScene {
     this.night.headlights.value = on ? 1 : 0;
   }
 
+  /** Brings the town to life: a market and a cafe on the square, and people everywhere. */
+  private openTown(): void {
+    const { land } = this;
+    let state = 99;
+    const random = () => ((state = (state * 48271) % 2147483647), state / 2147483647);
+    const { things, people } = quay(land);
+    this.props.furnish(things);
+    const paths = walks(land);
+    this.fair!.invite([...people, ...strollers(paths, random), ...chats(paths, random)]);
+  }
+
+  /** Poles and signs, which nobody parks on. */
+  get poles(): readonly { x: number; z: number }[] {
+    return this.island.loose.map(({ thing }) => thing);
+  }
+
+  /** What was knocked over since somebody asked last. */
+  knocks(): Knock[] {
+    return this.things.knocks.splice(0);
+  }
+
   /** Sets up the festival, and people at the start lines of the races. */
   openFair(lines: Parameters<typeof spectators>[1]): void {
     const { land } = this;
@@ -275,6 +312,7 @@ export class GameScene {
     land.solid.push((x, z, radius, out) => {
       for (const one of solid) if (one.kind === 'wall' && reaches(one, x, z, radius)) out.push(one);
     });
+    this.openTown();
   }
 
   /** What there is to hear of the festival and of the people around a place. */
@@ -397,6 +435,9 @@ export class GameScene {
     this.rain.update(this.passed, this.weather.now.rain, this.weather.now.wind, eye, origin, inside ? this.cabinInside.copy(this.cockpit.root.matrixWorld).invert() : null);
     const since = this.passed;
     this.passed = 0;
+    // At night and in the rain hardly anybody is out.
+    if (this.fair) this.fair.lively = (1 - 0.5 * this.darkness) * (1 - 0.85 * this.weather.now.rain);
+    this.props.update(since, eye);
     this.fair?.update(since, eye, this.movers, this.weather.now, this.darkness, origin);
     this.fleet.update(this.others, { x: ex + origin.x, y: ey, z: ez + origin.z }, origin, lamps);
     if (lamps > 0) this.night.setStrangers(this.beamsNear(state));
@@ -475,7 +516,8 @@ export class GameScene {
   private beamsNear({ position }: VehicleState): { at: Vector3; ahead: Vector3; strength: number }[] {
     const { origin } = this;
     const out: { at: Vector3; ahead: Vector3; strength: number; away: number }[] = [];
-    for (const { pose } of this.others) {
+    for (const { pose, off } of this.others) {
+      if (off) continue;
       const { position: p, orientation: q } = pose;
       const away = Math.hypot(p.x - position.x, p.z - position.z);
       if (away > BEAMS_REACH) continue;

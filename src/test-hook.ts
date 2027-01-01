@@ -37,6 +37,7 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
   const look = { left: false, right: false };
   /** One frame of everything but the picture. */
   const tick = (inputs: DriverInputs) => {
+    scene.things.step(1 / 60, [...drive.cars.map(({ vehicle }) => vehicle.chassis), ...drive.traffic.wrecks.map(({ chassis }) => chassis)], drive.state.position);
     drive.advance(1 / 60, inputs);
     view.update(1 / 60, drive.state);
     driver.update(1 / 60, drive.state, look);
@@ -138,7 +139,8 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
     /** Lets the roads around the car fill up, and runs everyone for a while with the car standing still or on autopilot. */
     traffic(seconds: number, auto = false) {
       drive.traffic.active = true;
-      drive.traffic.clear();
+      // Zero seconds only bring the picture up to date.
+      if (seconds > 0) drive.traffic.clear();
       const dress = new TrafficDress(drive.traffic);
       const others: Stranger[] = [];
       const hit = drive.land.nearestRoad(drive.state.position.x, drive.state.position.z);

@@ -1,11 +1,12 @@
 import { AdditiveBlending, CanvasTexture, ConeGeometry, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3, type Node, type Object3D } from 'three/webgpu';
-import { abs, attribute, cameraPosition, cos, float, floor, fract, instanceIndex, max, mix, positionLocal, positionWorld, sin, smoothstep, step, texture, uniform, uv, varying, vec2, vec3 } from 'three/tsl';
+import { abs, cameraPosition, cos, float, floor, fract, instanceIndex, max, mix, positionWorld, sin, smoothstep, step, texture, uniform, uv, vec2, vec3 } from 'three/tsl';
 import { quatFromHeading, type Vec3 } from '../../core/math';
 import type { ModelName } from '../../render/fleet-model';
 import type { Stranger } from '../../render/fleet-view';
 import { createVehicleState } from '../../sim/vehicle-state';
 import type { NightLights } from '../../render/night';
 import type { Murmur, StageSpot } from '../../audio/gathering';
+import { createClothMaterial } from './cloth';
 import { Crowd } from './crowd';
 import { Kit, type Finish, type Triple } from './kit';
 import type { Body, Kind } from './people-model';
@@ -68,7 +69,7 @@ export class FairView {
     const still = new Group();
     still.position.set(site.x, site.y, site.z);
     still.rotation.y = site.heading;
-    const cloth = this.createMaterial();
+    const cloth = createClothMaterial(this.time, night);
     const kit = new Kit();
     this.gate(kit);
     this.tents(kit);
@@ -123,21 +124,8 @@ export class FairView {
         const q = corners[(k + 1) % 4]!;
         site.solid.push({ kind: 'wall', ax: p.x, az: p.z, bx: q.x, bz: q.z, bottom: at.y - 1, top: at.y + 1.3 });
       });
-      return { model, paint: [...paint], flakes: i % 2 ? 0.5 : 0.1, stripe: [...stripe], number, pose, left: 0, right: 0 };
+      return { model, paint: [...paint], flakes: i % 2 ? 0.5 : 0.1, stripe: [...stripe], number, pose, left: 0, right: 0, who: 0, off: true };
     });
-  }
-
-  /** Painted steel, wood and cloth. Wind moves the cloth. */
-  private createMaterial(): MeshStandardNodeMaterial {
-    const more = attribute<'vec2'>('more', 'vec2');
-    const tint = varying(attribute<'vec3'>('tint', 'vec3')) as unknown as Vec3Node;
-    const material = new MeshStandardNodeMaterial({ roughness: 0.72, side: DoubleSide });
-    const p = positionLocal;
-    const wave = sin(this.time.mul(4.1).sub(p.x.mul(1.7)).add(p.y.mul(1.3)).add(p.z.mul(0.9)));
-    material.positionNode = p.add(vec3(wave.mul(0.11), wave.mul(0.03), sin(this.time.mul(3.3).add(p.y.mul(2.1)).add(p.x)).mul(0.13)).mul(more.y));
-    material.colorNode = tint;
-    material.emissiveNode = this.night.shine(tint, { toCar: 0.25 }).add(tint.mul(varying(more.x)).mul(this.night.on));
-    return material;
   }
 
   /** Where the fireworks go up: behind the stage. */
@@ -427,6 +415,16 @@ export class FairView {
   dance(dt: number, beats: number | null): void {
     const { beat } = this.crowd;
     beat.value = (beats ?? beat.value + dt * 2.03) % 1024;
+  }
+
+  /** More people, somewhere else. */
+  invite(people: readonly Person[]): void {
+    this.crowd.add(people, 9);
+  }
+
+  /** How many of those who come and go are out, 0 to 1. */
+  set lively(share: number) {
+    this.crowd.lively = share;
   }
 
   murmur(here: { x: number; z: number }): Murmur {
