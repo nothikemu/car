@@ -32,7 +32,8 @@ Stopping from 60 mph and getting there, in the Shrike:
 | Slick | 83 ft, 2.8 s | 169 ft, 7.2 s |
 | Gravel | 98 ft, 3.5 s | 127 ft, 5.0 s |
 
-- Six races at the hard level in the worst storm: HARD_RAIN
+- Six races at the hard level on soaked roads with full puddles: no crash in five of them, two in the Cinder Rally, where one
+  rival had to be put back on the track. Lap times are 15 to 20% longer than in the dry.
 - The ground gets 240 times as much light at noon as at night. The exposure of the picture makes up for a factor of 6, as eyes
   do.
 - Dry weather skips all rain shaders, and under a closed sky no shadow maps are drawn.

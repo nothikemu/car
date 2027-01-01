@@ -19,5 +19,14 @@ const LIVERIES: readonly Paint[] = [
 
 /** The car of a rival as the picture needs it. */
 export function dress(car: RoadCar, index: number, model: CarId = 'coupe'): Stranger {
-  return { model, ...LIVERIES[index % LIVERIES.length]!, pose: car.state, left: 0, right: 0 };
+  return {
+    model,
+    ...LIVERIES[index % LIVERIES.length]!,
+    pose: car.state,
+    get going() {
+      return car.vehicle.chassis.body.velocity;
+    },
+    left: 0,
+    right: 0,
+  };
 }

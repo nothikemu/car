@@ -1,5 +1,6 @@
 import { clamp, type Vec3 } from '../core/math';
 import type { CarSpec } from './car-spec';
+import { Damage } from './damage';
 import { createGroundPoint, type Ground, type Obstacle } from './ground';
 import type { RigidBody } from './rigid-body';
 
@@ -17,6 +18,8 @@ const SKIN_GRIP = 0.45;
 const SKIN_MOST = 60_000;
 /** Speed into something, in m/s, that counts as a hit of full strength. */
 const HARD = 14;
+/** Posts thinner than this are made of metal, in meters. */
+const POLE = 0.15;
 
 /** Points of the body that can touch the ground: right, up and back from the middle of the car on the ground. */
 function skin({ size, wheelbase }: CarSpec): Vec3[] {
@@ -35,6 +38,7 @@ export class Crash {
   hit = 0;
   /** How hard the body scrapes along something, 0 to 1. Gone in a tenth of a second. */
   rub = 0;
+  readonly damage: Damage;
   private readonly near: Obstacle[] = [];
   private readonly points: { at: Vec3; ground: ReturnType<typeof createGroundPoint>; x: number; z: number; close: boolean }[];
 
@@ -44,6 +48,7 @@ export class Crash {
     private readonly body: RigidBody,
     private readonly middle: { y: number; z: number },
   ) {
+    this.damage = new Damage(body, middle);
     this.points = skin(car).map((at) => ({ at, ground: createGroundPoint(), x: 0, z: 0, close: false }));
   }
 
@@ -58,6 +63,7 @@ export class Crash {
     const { body, near } = this;
     this.hit *= Math.exp(-dt / 0.16);
     this.rub *= Math.exp(-dt / 0.045);
+    this.damage.step(dt);
     if (count % LOOK_EVERY === 0) {
       near.length = 0;
       this.ground.obstacles(body.position.x, body.position.z, NEARBY, near);
@@ -93,6 +99,7 @@ export class Crash {
       body.push(p, nx * press - sx * drag, ny * press - sy * drag, nz * press - sz * drag);
       this.rub = Math.max(this.rub, clamp((Math.hypot(sx, sy, sz) - 1) / 18, 0, 1) * clamp(press / 9000, 0, 1));
       if (into > 1.5) this.hit = Math.max(this.hit, clamp((into - 1) / HARD, 0, 1));
+      if (press > 2500) this.damage.touch({ x: p.x, y: p.y, z: p.z, nx, ny, nz, into: Math.max(into, 0), vx: sx, vy: sy, vz: sz, hard: point.ground.surface.loose === 0 });
     }
   }
 
@@ -124,7 +131,8 @@ export class Crash {
       deep = radius - far;
       [dx, dz] = [dx / far, dz / far];
     }
-    this.bounce(ox + rx * cx + bx * cz, oz + rz * cx + bz * cz, dx * rx + dz * bx, dx * rz + dz * bz, deep);
+    // Trees are thicker than poles and posts.
+    this.bounce(ox + rx * cx + bx * cz, oz + rz * cx + bz * cz, dx * rx + dz * bx, dx * rz + dz * bz, deep, radius < POLE);
   }
 
   private meetWall({ ax, az, bx: ex, bz: ez }: Extract<Obstacle, { kind: 'wall' }>): void {
@@ -140,7 +148,7 @@ export class Crash {
       const [x, z] = [ox + rx * cx + bx * cz, oz + rz * cx + bz * cz];
       const along = (x - ax) * tx + (z - az) * tz;
       const deep = -((x - ax) * nx + (z - az) * nz);
-      if (deep > 0 && deep < 1.6 && along > 0 && along < length) this.bounce(x, z, nx, nz, deep);
+      if (deep > 0 && deep < 1.6 && along > 0 && along < length) this.bounce(x, z, nx, nz, deep, true);
     }
     // Its ends can poke into the car's sides.
     this.meetPost(ax, az, 0.06);
@@ -148,7 +156,7 @@ export class Crash {
   }
 
   /** Stops the car from going any farther in at a point seen from above. `nx`, `nz` leads out of the obstacle. */
-  private bounce(x: number, z: number, nx: number, nz: number, deep: number): void {
+  private bounce(x: number, z: number, nx: number, nz: number, deep: number, hard: boolean): void {
     const { body } = this;
     const at = { x, y: body.position.y - 0.04, z };
     body.position.x += nx * deep * 0.4;
@@ -163,6 +171,7 @@ export class Crash {
     body.knock(at, nx * knock + tx * scrape, 0, nz * knock + tz * scrape);
     this.rub = Math.max(this.rub, clamp((Math.abs(along) - 1) / 18, 0, 1));
     this.hit = Math.max(this.hit, clamp((into - 0.6) / HARD, 0, 1));
+    this.damage.touch({ ...at, nx, ny: 0, nz, into, vx: tx * along, vy: 0, vz: tz * along, hard });
   }
 }
 

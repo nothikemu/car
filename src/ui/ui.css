@@ -1212,3 +1212,117 @@ button:focus-visible {
     font-size: 25px;
   }
 }
+
+/* Replays: one line along the bottom, like a sign over a highway. */
+
+#replay {
+  right: 28px;
+  left: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  width: auto;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 18px 22px;
+}
+
+#replay.covered {
+  display: none;
+}
+
+#replay .line {
+  display: flex;
+  flex: 1 1 260px;
+  align-items: center;
+  gap: 14px;
+}
+
+#replay .line input {
+  flex: 1;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--line);
+}
+
+#replay .line input:focus-visible {
+  outline: 3px solid var(--warning);
+  outline-offset: 3px;
+}
+
+#replay-clock {
+  min-width: 92px;
+  font-variant-numeric: tabular-nums;
+}
+
+#replay .pick {
+  margin: 0;
+}
+
+/* Photos: a brown sign for a viewpoint, and the print on its own. */
+
+.photographing :is(#hud, #race, #lights, #notice, #score, #outcome, #hint, #offer, #street, #readout, #menu-button) {
+  display: none !important;
+}
+
+#photo {
+  width: min(404px, calc(100vw - 32px));
+}
+
+#photo .slides {
+  gap: 7px 16px;
+}
+
+#photo .slides span {
+  display: grid;
+  grid-template-columns: 1fr 74px;
+  align-items: center;
+  gap: 12px;
+}
+
+#photo output {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+#photo-help {
+  margin: 14px 0 16px;
+  font-size: 14px;
+}
+
+#print {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.72);
+}
+
+#print figure {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  margin: 0;
+  max-height: 100vh;
+  padding: 24px;
+}
+
+/* A white border, as around a print. */
+#print img {
+  max-width: min(100%, 1500px);
+  max-height: calc(100vh - 262px);
+  border: 10px solid var(--paint);
+  background: var(--paint);
+}
+
+#print figcaption {
+  position: static;
+  width: min(560px, calc(100vw - 48px));
+}
+
+#print a.main {
+  text-decoration: none;
+}

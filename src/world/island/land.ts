@@ -51,6 +51,8 @@ export function isSquare({ record, count }: Road, s: number): boolean {
 /** The island as something to stand on: its land, cut and filled along the roads, and the roads themselves. */
 export class Land implements Ground {
   readonly moisture = new Moisture();
+  /** What people made of a place: 0 if they left it alone, 1 for a mown lawn without trees, 2 for a floor where nothing grows. */
+  tended: (x: number, z: number) => 0 | 1 | 2 = () => 0;
   readonly roads: Road[];
   /** Solid things other than the ground, from whoever put them there. */
   readonly solid: ((x: number, z: number, radius: number, out: Obstacle[]) => void)[] = [];

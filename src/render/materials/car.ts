@@ -1,6 +1,8 @@
 import { CanvasTexture, Color, FrontSide, MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, SRGBColorSpace, Vector4, type Material, type Node, type Texture } from 'three/webgpu';
-import { abs, attribute, cameraPosition, clamp, dFdx, dFdy, dot, float, floor, Fn, fract, fwidth, If, max, mix, modelWorldMatrixInverse, normalGeometry, normalView, normalWorldGeometry, positionGeometry, positionView, positionViewDirection, positionWorld, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, attribute, cameraPosition, clamp, dFdx, dFdy, dot, float, floor, Fn, fract, fwidth, If, max, mix, modelWorldMatrixInverse, mx_noise_float, normalGeometry, normalView, normalWorldGeometry, output, positionGeometry, positionView, positionViewDirection, positionWorld, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { COLORS, FINISHES, RIMS, type Look } from '../../garage/paint';
+import type { DentedBody } from '../dents';
+import { MOVES } from '../motion-blur';
 import type { NightLights } from '../night';
 import { throughGlass } from './through-glass';
 import { beads, wetness } from './wet';
@@ -29,6 +31,8 @@ export interface CarMaterials {
   /** By the names used in models/coupe.py and models/bodywork.py. */
   byName: Record<string, Material>;
   setBrake(amount: number): void;
+  /** How dirty the car is, 0 to 1, and with what. */
+  setDirt(amount: number, color: readonly [number, number, number]): void;
   /** Height of the road under the car. */
   setGround(height: number): void;
   /** Paints the car. */
@@ -38,10 +42,14 @@ export interface CarMaterials {
 }
 
 /** The model file only carries names. How each part looks is decided here. */
-export function createCarMaterials(night: NightLights): CarMaterials {
+export function createCarMaterials(night: NightLights, body: DentedBody): CarMaterials {
   const brake = uniform(0);
+  const dirt = { amount: uniform(0), color: uniform(rgb(0.2, 0.16, 0.11)) };
+  /** Left in the first place, right in the second. */
+  const bySide = (left: FloatNode, right: FloatNode) => positionGeometry.x.lessThan(0).select(left, right) as unknown as FloatNode;
+  const lamps = body.lamps as unknown as Node<'vec4'>;
   const taillight = new MeshPhysicalNodeMaterial({ color: rgb(0.35, 0.006, 0.004), roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.05 });
-  taillight.emissiveNode = brake.mul(BRAKE_GLOW).add(TAIL_GLOW).mul(uniform(rgb(1, 0.012, 0.006)));
+  taillight.emissiveNode = brake.mul(BRAKE_GLOW).add(TAIL_GLOW).mul(uniform(rgb(1, 0.012, 0.006))).mul(bySide(lamps.z as unknown as FloatNode, lamps.w as unknown as FloatNode));
 
   // Baked per vertex by models/cars.py: the share of open sky each point can see.
   const openSky = attribute<'float'>('sky', 'float');
@@ -49,7 +57,7 @@ export function createCarMaterials(night: NightLights): CarMaterials {
   const ground = uniform(0);
   const underArch = mix(1, 0.3, smoothstep(0.28, 0.66, positionWorld.y.sub(ground)));
 
-  const paint = createPaint();
+  const paint = createPaint(body.scratched);
   const rim = { color: uniform(rgb(0.07, 0.072, 0.077)), metal: uniform(0.9), rough: uniform(0.34) };
   const accent = uniform(rgb(0.52, 0.035, 0.012));
   const tinted = (color: unknown, material: MeshStandardNodeMaterial): MeshStandardNodeMaterial => Object.assign(material, { colorNode: color });
@@ -83,13 +91,16 @@ export function createCarMaterials(night: NightLights): CarMaterials {
   plate.colorNode = texture(paintPlate(), uv()).rgb;
 
   const onWheels = new Set(['tire', 'rim', 'brake']);
+  const dusty = new Set(['paint', 'trim', 'tire', 'rim', 'glass', 'plate', 'carbon', 'accent', 'chrome', 'exhaust']);
+  const clean = new Set(['glass']);
   for (const [name, material] of Object.entries(byName)) {
     material.aoNode = onWheels.has(name) ? openSky.mul(underArch) : openSky;
     // Let the outside of the body cast the shadow. By default the inside does, and light leaks in under thin edges.
     material.shadowSide = FrontSide;
     if (material === taillight) continue;
     const { r, g, b } = material.color;
-    const color = (material.colorNode ?? vec3(r, g, b)) as Vec3Node;
+    let color = (material.colorNode ?? vec3(r, g, b)) as Vec3Node;
+    if (dusty.has(name)) color = soil(material, color, dirt, onWheels.has(name) ? 0.8 : clean.has(name) ? -0.45 : 0);
     const metal = (material.metalnessNode ?? float(material.metalness)) as FloatNode;
     const matte = night.shine(color.mul(metal.mul(0.8).oneMinus()).mul(openSky) as Vec3Node, { toCar: 0 });
     material.emissiveNode = LACQUERED.has(name) ? matte.add(night.glints(normalWorldGeometry as Vec3Node).mul(openSky)) : matte;
@@ -103,17 +114,26 @@ export function createCarMaterials(night: NightLights): CarMaterials {
   glass.emissiveNode = (glass.emissiveNode as Vec3Node).add(throughGlass(positionGeometry, positionGeometry.sub(eye) as unknown as Vec3Node, room as unknown as Node<'vec4'>));
 
   const lit = night.on.mul(night.headlights);
+  const front = bySide(lamps.x as unknown as FloatNode, lamps.y as unknown as FloatNode);
   const facing = clamp(dot(normalView, positionViewDirection), 0, 1);
   const { headlight, strip } = byName as Record<'headlight' | 'strip', MeshPhysicalNodeMaterial>;
-  headlight.emissiveNode = (headlight.emissiveNode as Vec3Node).add(vec3(0.94, 0.97, 1).mul(lit.mul(facing.mul(facing)).mul(LAMP_GLOW)));
-  strip.emissiveNode = vec3(0.92, 0.96, 1).mul(mix(STRIP_GLOW.day, STRIP_GLOW.night, night.on));
+  headlight.emissiveNode = (headlight.emissiveNode as Vec3Node).add(vec3(0.94, 0.97, 1).mul(lit.mul(facing.mul(facing)).mul(LAMP_GLOW).mul(front)));
+  strip.emissiveNode = vec3(0.92, 0.96, 1).mul(mix(STRIP_GLOW.day, STRIP_GLOW.night, night.on)).mul(front);
 
   // Clear covers over the lamps: nothing but what they mirror, most of it at a low angle.
   const lens = new MeshPhysicalNodeMaterial({ color: rgb(0.02, 0.02, 0.02), roughness: 0.02, transparent: true, depthWrite: false });
   lens.opacityNode = facing.oneMinus().pow(4).mul(0.8).add(0.07);
 
+  for (const material of [...Object.values(byName), lens]) material.positionNode = body.bend();
+  // The camera moves along with the car, so it must not smear with the road.
+  for (const material of Object.values(byName)) material.outputNode = vec4(output.rgb, MOVES);
+
   return {
     byName: { ...byName, lens },
+    setDirt(amount, [r, g, b]) {
+      dirt.amount.value = amount;
+      dirt.color.value.setRGB(r, g, b);
+    },
     setBrake: (amount) => void (brake.value = amount),
     setGround: (height) => void (ground.value = height),
     setRoom: (values) => void room.value.set(...values),
@@ -128,8 +148,29 @@ export function createCarMaterials(night: NightLights): CarMaterials {
   };
 }
 
-/** Lacquer over a color, over metal flakes if the finish has any. */
-function createPaint(): { material: MeshPhysicalNodeMaterial; set(look: Look): void } {
+/** Dust and mud from below, thickest behind the wheels and along the sills. `more` is how much quicker a part gets dirty. */
+function soil(material: MeshStandardNodeMaterial, color: Vec3Node, { amount, color: soilColor }: { amount: FloatNode; color: unknown }, more: number): Vec3Node {
+  const cover = Fn(() => {
+    const out = float(0).toVar();
+    If(amount.greaterThan(0.01), () => {
+      const p = positionGeometry;
+      const splashes = mx_noise_float(p.mul(vec3(9, 11, 5))).mul(0.5).add(mx_noise_float(p.mul(vec3(31, 37, 23))).mul(0.3));
+      const low = smoothstep(1.05, 0.1, p.y).mul(0.75).add(0.16).add(more);
+      out.assign(smoothstep(0.18, 0.62, amount.mul(low).mul(1.25).add(splashes.mul(0.32).mul(amount.sqrt()))).mul(0.92));
+    });
+    return out;
+  })().toVar() as unknown as FloatNode;
+  const wasRough = (material.roughnessNode ?? float(material.roughness)) as FloatNode;
+  material.roughnessNode = mix(wasRough, float(0.94), cover);
+  material.metalnessNode = mix((material.metalnessNode ?? float(material.metalness)) as FloatNode, float(0), cover);
+  if (material instanceof MeshPhysicalNodeMaterial && (material.clearcoat > 0 || material.clearcoatNode)) material.clearcoatNode = mix((material.clearcoatNode ?? float(material.clearcoat)) as FloatNode, float(0), cover);
+  const dirty = mix(color, soilColor as Vec3Node, cover) as unknown as Vec3Node;
+  material.colorNode = dirty;
+  return dirty;
+}
+
+/** Lacquer over a color, over metal flakes if the finish has any. `scratched` is the share of it that is gone. */
+function createPaint(scratched: FloatNode): { material: MeshPhysicalNodeMaterial; set(look: Look): void } {
   const color = uniform(new Color());
   const angled = uniform(new Color());
   const stripe = uniform(new Color());
@@ -142,10 +183,22 @@ function createPaint(): { material: MeshPhysicalNodeMaterial; set(look: Look): v
   const along = smoothstep(edge.negate(), edge, side.sub(STRIPE.from)).mul(smoothstep(edge, edge.negate(), side.sub(STRIPE.to)));
   const upward = smoothstep(0.25, 0.4, max(normalGeometry.y, abs(normalGeometry.z).mul(0.8)));
   const turned = mix(color, angled, facing.oneMinus().pow(1.6).mul(shift)) as unknown as Vec3Node;
-  material.colorNode = mix(turned, stripe, along.mul(upward).mul(striped));
-  material.metalnessNode = metal;
-  material.roughnessNode = rough;
-  material.clearcoatNode = coat;
+  // Scratches run along the car. Under the paint there is primer, and under that metal.
+  const bare = Fn(() => {
+    const out = vec2(0).toVar();
+    If(scratched.greaterThan(0.01), () => {
+      const p = positionGeometry;
+      const lines = mx_noise_float(p.mul(vec3(40, 240, 2.6))).add(mx_noise_float(p.mul(vec3(12, 75, 1.3))).mul(0.8)).add(mx_noise_float(p.mul(vec3(300, 420, 12))).mul(0.45));
+      const worn = smoothstep(0.08, 0.42, lines.mul(0.75).add(scratched.mul(1.25)).sub(0.42));
+      out.assign(vec2(worn, smoothstep(0.55, 0.95, worn.mul(scratched.add(0.35)))));
+    });
+    return out;
+  })().toVar();
+  const lacquer = mix(turned, stripe, along.mul(upward).mul(striped));
+  material.colorNode = mix(mix(lacquer, vec3(0.2, 0.195, 0.19), bare.x), vec3(0.42, 0.42, 0.43), bare.y);
+  material.metalnessNode = mix(mix(metal, float(0), bare.x), float(0.85), bare.y);
+  material.roughnessNode = mix(rough, mix(float(0.72), float(0.42), bare.y), bare.x);
+  material.clearcoatNode = coat.mul(bare.x.oneMinus());
 
   // Every flake lies a little differently, so each catches the sun from another side. From afar they melt into a sheen.
   const cell = positionGeometry.mul(FLAKES).toVar();

@@ -48,7 +48,8 @@ export function plantBed(land: Land, { size: bed, tufts, scale }: Beds, i: numbe
     if (crop === 3) continue;
     const y = land.height(x, z);
     const { clear } = land;
-    if (y < 1.9 || clear < 0.05) continue;
+    const tended = land.tended(x, z);
+    if (y < 1.9 || clear < 0.05 || tended === 2) continue;
     const woods = crop ? 0 : readMap(land.data.woods, x, z);
     const lush = readMap(land.data.lush, x, z);
     const { heights, n: across, cell: step } = land.data.land;
@@ -75,7 +76,7 @@ export function plantBed(land: Land, { size: bed, tufts, scale }: Beds, i: numbe
       if (chance < 0.02 + 0.05 * lush) kind = PLANT.flower;
     }
     // Mown beside the road, longer farther out.
-    size *= (0.62 + 0.38 * smoothstep(0.3, 5, clear)) * scale;
+    size *= (0.62 + 0.38 * smoothstep(0.3, 5, clear)) * scale * (tended ? 0.5 : 1);
     const turn = roll(7) * Math.PI * 2;
     out.set([x, y - 0.03, z, size, Math.sin(turn), Math.cos(turn), kind, roll(8)], start + count * STRIDE);
     count++;

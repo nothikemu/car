@@ -3,9 +3,11 @@ import { loadCar, type CarKit } from './car-model';
 import type { CockpitTextures } from './cockpit/materials';
 import { unpackFleet, type FleetModels } from './fleet-model';
 import { unpackHands, type HandsModel } from './cockpit/hands-model';
+import { bytesOf } from './inline';
 import { unpackCockpit, type CockpitModel } from './cockpit/model';
 import { unpackIsland, type IslandData } from '../world/island/data';
 import { unpackTrees, type TreeModels } from '../world/island/trees-model';
+import { loadPeople, type Body, type Kind } from '../world/fair/people-model';
 import type { Pattern } from '../world/puddles';
 
 export interface Assets {
@@ -26,6 +28,8 @@ export interface Assets {
   clouds: Texture & { pixels?: Pattern };
   /** The numbers of `noise`, for the tires: puddles stand where it is high. */
   hollows: Pattern;
+  /** Shapes of smoke and dust. */
+  smoke: Texture;
   undercarOcclusion: Texture;
   /** The car that the cabin was built into. The others come when someone wants to see them, see car-model.ts. */
   coupe: CarKit;
@@ -34,42 +38,38 @@ export interface Assets {
   cockpit: CockpitModel;
   hands: HandsModel;
   cockpitTextures: CockpitTextures;
+  people: Record<Kind, Body>;
 }
 
 /**
  * The models travel inside the build as text. Some hosts refuse to serve files like .glb, and separate chunks still load
  * alongside the textures.
  */
-function decode(address: string): Uint8Array<ArrayBuffer> {
-  const text = atob(address.slice(address.indexOf(',') + 1));
-  return Uint8Array.from(text, (character) => character.charCodeAt(0));
-}
-
 async function loadCockpit(): Promise<CockpitModel> {
   const { default: address } = await import('../../models/cockpit.bin?inline');
-  return unpackCockpit(decode(address));
+  return unpackCockpit(bytesOf(address));
 }
 
 const COCKPIT_GRAINS = ['leather', 'suede', 'carbon', 'brushed', 'plastic', 'weave', 'carpet', 'seam', 'glove', 'wear'] as const satisfies readonly (keyof CockpitTextures)[];
 
 async function loadHands(): Promise<HandsModel> {
   const { default: address } = await import('../../models/hands.bin?inline');
-  return unpackHands(decode(address));
+  return unpackHands(bytesOf(address));
 }
 
 async function loadIsland(): Promise<IslandData> {
   const { default: address } = await import('../../models/island.bin?inline');
-  return unpackIsland(decode(address));
+  return unpackIsland(bytesOf(address));
 }
 
 async function loadTrees(): Promise<TreeModels> {
   const { default: address } = await import('../../models/trees.bin?inline');
-  return unpackTrees(decode(address));
+  return unpackTrees(bytesOf(address));
 }
 
 async function loadFleet(): Promise<FleetModels> {
   const { default: address } = await import('../../models/fleet.bin?inline');
-  return unpackFleet(decode(address));
+  return unpackFleet(bytesOf(address));
 }
 
 /** Square pictures on top of each other in one file, as layers of one texture. */
@@ -143,14 +143,14 @@ export async function loadAssets(maxAnisotropy: number, onProgress: (share: numb
   };
 
   let arrived = 0;
-  const total = 28;
+  const total = 30;
   const count = <T>(part: Promise<T>): Promise<T> =>
     part.then((value) => {
       onProgress(++arrived / total);
       return value;
     });
 
-  const [asphaltColor, asphaltDetail, landColor, landShape, water, island, treeColor, treeCards, treeNormals, trees, noise, clouds, hollows, undercarOcclusion, coupe, fleet, cockpit, hands, ...grains] = await Promise.all([
+  const [asphaltColor, asphaltDetail, landColor, landShape, water, island, treeColor, treeCards, treeNormals, trees, noise, clouds, hollows, smoke, undercarOcclusion, coupe, fleet, cockpit, hands, people, ...grains] = await Promise.all([
     count(surface('asphalt_color.webp', true)),
     count(surface('asphalt_detail.webp', false)),
     count(loadLayers('land_color.webp', true, maxAnisotropy)),
@@ -165,13 +165,15 @@ export async function loadAssets(maxAnisotropy: number, onProgress: (share: numb
     count(surface('noise.webp', false, 2)),
     count(loadClouds()),
     count(numbers('noise.webp')),
+    count(surface('smoke.webp', false, 1)),
     count(surface('undercar_ao.png', false, 1)),
     count(loadCar('coupe')),
     count(loadFleet()),
     count(loadCockpit()),
     count(loadHands()),
+    count(loadPeople()),
     ...COCKPIT_GRAINS.map((name) => count(packed(name))),
   ]);
   const cockpitTextures = Object.fromEntries(COCKPIT_GRAINS.map((name, i) => [name, grains[i]])) as unknown as CockpitTextures;
-  return { asphaltColor, asphaltDetail, landColor, landShape, water, island, treeColor, treeCards, treeNormals, trees, noise, clouds, hollows, undercarOcclusion, coupe, fleet, cockpit, hands, cockpitTextures };
+  return { asphaltColor, asphaltDetail, landColor, landShape, water, island, treeColor, treeCards, treeNormals, trees, noise, clouds, hollows, smoke, undercarOcclusion, coupe, fleet, cockpit, hands, people, cockpitTextures };
 }

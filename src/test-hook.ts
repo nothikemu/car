@@ -17,6 +17,9 @@ import { RACES } from './race/events';
 import { dress } from './race/liveries';
 import { Race } from './race/race';
 import { RaceView } from './render/race-view';
+import { push } from './render/film';
+import { PhotoCamera, type PhotoSettings } from './render/photo-camera';
+import { createGroundPoint } from './sim/ground';
 import { HOURS, type DayPart } from './world/sun';
 import { SKIES, Weather, type Sky } from './world/weather';
 import { createVehicleState } from './sim/vehicle-state';
@@ -38,7 +41,7 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
     view.update(1 / 60, drive.state);
     driver.update(1 / 60, drive.state, look);
     scene.advance(1 / 60, drive.state);
-    scene.stir(1 / 60, drive.cars.map(({ vehicle }) => vehicle.chassis), drive.traffic.cars);
+    scene.stir(1 / 60, drive.me, drive.cars.map(({ vehicle }) => vehicle.chassis), drive.traffic.cars);
   };
   const weather = new Weather();
   let controls = new DriverControls(coupe);
@@ -69,6 +72,27 @@ export function createTestHook(graphics: Graphics, drive: Drive, view: ChaseCame
     },
     backend: graphics.backend,
     renderer: graphics.renderer,
+    /** Takes a photo out of a few exposures, and returns it as a picture in base64. */
+    async photo(settings: Partial<PhotoSettings> = {}, { exposures = 24, turn = [0, 0], zoom = 0, walk = [0, 0, 0] }: { exposures?: number; turn?: [number, number]; zoom?: number; walk?: [number, number, number] } = {}) {
+      const { size } = drive.vehicle.car;
+      const photographer = new PhotoCamera((x, z, near) => drive.land.at(x, z, near, createGroundPoint()).height);
+      photographer.reset(size);
+      photographer.set(settings);
+      photographer.turn(...turn);
+      photographer.zoom(zoom);
+      photographer.walk(...walk);
+      push.value = 2 ** photographer.settings.light;
+      scene.darkroom.restart();
+      for (let i = 0; i < exposures; i++) {
+        photographer.update(drive.state, size);
+        if (i === 0) scene.island.settle(photographer.position);
+        scene.expose(drive.me, photographer);
+        if (i < exposures - 1) await nextFrame();
+      }
+      const picture = await scene.darkroom.enlarge();
+      push.value = 1;
+      return picture.toDataURL('image/png').split(',')[1];
+    },
     scene,
     get state() {
       return drive.state;

@@ -23,8 +23,9 @@ export class RaceHud {
   private rows: { row: HTMLElement; name: HTMLElement; gap: HTMLElement }[] = [];
   private listed = 0;
 
-  constructor(actions: { again(): void; done(): void }) {
+  constructor(actions: { again(): void; replay(): void; done(): void }) {
     byId('race-again').addEventListener('click', actions.again);
+    byId('race-replay').addEventListener('click', actions.replay);
     byId('race-done').addEventListener('click', actions.done);
     this.rows = [0, 1, 2].map(() => {
       const [row, name, gap] = [document.createElement('li'), document.createElement('span'), document.createElement('b')];
@@ -37,6 +38,11 @@ export class RaceHud {
   /** Whether the results are up. */
   get visible(): boolean {
     return !this.results.hidden;
+  }
+
+  /** Takes the results down for a while. */
+  putAside(): void {
+    this.results.hidden = true;
   }
 
   begin(race: Race): void {

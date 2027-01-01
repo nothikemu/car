@@ -2,7 +2,7 @@
  * Plays the built game with real key presses and clicks, and checks that it does what it is told.
  *
  *     npm run build
- *     node tests/visual/play.mjs [drive|cockpit|garage|map|race|roam|gamepad|benchmark|sound|plainsound ...]
+ *     node tests/visual/play.mjs [drive|cockpit|garage|map|race|roam|photo|replay|gamepad|benchmark|sound|plainsound ...]
  *
  * Without a graphics card a frame takes a good part of a second, and the game never runs more than a tenth of a second per
  * frame. So the page draws its picture small, and each part still needs about a minute. Two at a time are faster.
@@ -114,7 +114,7 @@ async function cockpit(page, url) {
   await page.locator('#seat-height').fill('0.03');
   assert.match(await page.locator('#menu').innerText(), /E shifts up, Q down/);
   assert.match(await page.locator('#menu').innerText(), /Easy on the gas/);
-  const wanted = { hour: 22.5, passing: true, sky: 'rain', changing: false, inside: true, gearbox: 'manual', help: 'none', level: 'medium', line: true, traffic: true, detail: 'auto', seat: { height: 0.03, reach: 0, fov: 0 }, readout: false, volume: { all: 0.8, engine: 0.9, around: 0.9 } };
+  const wanted = { hour: 22.5, passing: true, sky: 'rain', changing: false, inside: true, gearbox: 'manual', help: 'none', level: 'medium', line: true, traffic: true, detail: 'auto', seat: { height: 0.03, reach: 0, fov: 0 }, readout: false, blur: true, volume: { all: 0.8, engine: 0.9, around: 0.9 } };
   assert.deepEqual(await settings(page), wanted);
   assert.deepEqual(await page.evaluate(() => [drivingSim.weather.sky, drivingSim.weather.wet]), ['rain', 1]);
   assert.deepEqual(await page.evaluate(() => ({ ...drivingSim.drive.vehicle.aids })), { antiLock: false, traction: false, stability: false });
@@ -265,6 +265,16 @@ async function race(page, url) {
   assert.match(result, /(You won|Finished \d(st|nd|rd|th))[\s\S]*Harbor Circuit[\s\S]*You[\s\S]*2:[\s\S]*credits earned/);
   step(`the results are up: ${result.split('\n')[0]}`);
 
+  await page.locator('#race-replay').click();
+  await page.locator('#replay').waitFor({ state: 'visible' });
+  assert.equal(await page.locator('#race-result').isVisible(), false);
+  const cast = await page.evaluate(() => ({ cars: drivingSim.film().replay.cars.length, seconds: drivingSim.film().replay.length, field: drivingSim.festival.race.runners.length }));
+  assert.equal(cast.cars, cast.field);
+  assert.ok(cast.seconds > 3, `${cast.seconds} s on film`);
+  await page.keyboard.press('Escape');
+  await page.locator('#race-result').waitFor({ state: 'visible', timeout: 60000 });
+  step('the race can be watched again, and its results come back');
+
   await page.locator('#race-done').click();
   await page.locator('#race-result').waitFor({ state: 'hidden' });
   assert.equal(await page.evaluate(() => drivingSim.drive.cars.length), 1);
@@ -288,6 +298,8 @@ async function roam(page, url) {
   step('the menu clears the roads');
 
   // Through the speed trap on the highway.
+  const credits = () => page.evaluate(() => drivingSim.career.progress.credits);
+  const before = await credits();
   await page.evaluate(() => {
     const { drive } = drivingSim;
     const road = drive.land.road('Valley Highway');
@@ -295,7 +307,7 @@ async function roam(page, url) {
   });
   await page.locator('#outcome').waitFor({ state: 'visible', timeout: 60000 });
   assert.match(await page.locator('#outcome').innerText(), /Valley straight\s+14\d mph, your best\s+★☆☆/);
-  assert.equal(await page.evaluate(() => drivingSim.career.progress.credits), 500);
+  assert.equal(await credits(), before + 500);
   step('the speed trap measures, gives a star and pays for it');
 
   const far = await state(page);
@@ -313,6 +325,110 @@ async function roam(page, url) {
   await page.getByRole('button', { name: 'South hairpins', exact: true }).first().click();
   assert.match(await page.locator('#map-facts').innerText(), /Not tried yet/);
   step('the map knows the best results');
+}
+
+async function photo(page, url) {
+  await open(page, url);
+  await page.locator('#drive').click();
+  await page.keyboard.press('KeyC');
+  await until(page, 's.running');
+  await page.keyboard.press('KeyP');
+  await page.locator('#photo').waitFor({ state: 'visible' });
+  assert.equal(await page.locator('#hud').isVisible(), false);
+  const trip = (await state(page)).trip;
+  // A few exposures of a small picture will do here.
+  await page.evaluate(() => {
+    drivingSim.scene.darkroom.exposures = 4;
+    drivingSim.shot.pixels = 320 * 180;
+  });
+  await page.waitForFunction('drivingSim.scene.darkroom.taken >= 2', null, { timeout: 90000 });
+  step('P stops the world and starts a photo');
+
+  await page.locator('#photo-lens').fill('4.44');
+  assert.equal(await page.locator('output[for="photo-lens"]').innerText(), '85 mm');
+  await page.locator('#photo-aperture').fill('0.49');
+  assert.equal(await page.locator('output[for="photo-aperture"]').innerText(), 'f/1.4');
+  await page.locator('#photo-film').getByText('Silver', { exact: true }).click();
+  await page.waitForFunction('drivingSim.scene.darkroom.done', null, { timeout: 120000 });
+  step('lens, aperture and film can be set, and the picture starts over');
+
+  await page.keyboard.press('KeyH');
+  assert.equal(await page.locator('#photo').isVisible(), false);
+  await page.keyboard.press('KeyH');
+  await page.locator('#photo-take').click();
+  await page.locator('#print').waitFor({ state: 'visible', timeout: 120000 });
+  const size = await page.evaluate(async () => {
+    const image = document.querySelector('#print-picture');
+    await image.decode();
+    const canvas = Object.assign(document.createElement('canvas'), { width: image.naturalWidth, height: image.naturalHeight });
+    const pen = canvas.getContext('2d');
+    pen.drawImage(image, 0, 0);
+    const { data } = pen.getImageData(0, 0, canvas.width, canvas.height);
+    let [low, high, colored] = [255, 0, 0];
+    for (let i = 0; i < data.length; i += 4) {
+      low = Math.min(low, data[i]);
+      high = Math.max(high, data[i]);
+      colored = Math.max(colored, Math.abs(data[i] - data[i + 2]));
+    }
+    return { width: canvas.width, low, high, colored };
+  });
+  assert.ok(size.width >= 300 && size.high - size.low > 100, `a picture with something on it: ${JSON.stringify(size)}`);
+  assert.ok(size.colored < 12, `in black and white: ${size.colored}`);
+  step('the print is a real picture, in black and white');
+
+  await page.locator('#print-close').click();
+  await page.locator('#print').waitFor({ state: 'hidden' });
+  assert.equal((await state(page)).trip, trip);
+  await page.keyboard.down('KeyW');
+  await until(page, 's.speed > 1');
+  await page.keyboard.up('KeyW');
+  step('and the drive goes on where it stopped');
+}
+
+async function replay(page, url) {
+  await open(page, url);
+  await page.locator('#drive').click();
+  await page.keyboard.press('KeyC');
+  await page.keyboard.down('KeyW');
+  await until(page, 's.speed > 9');
+  await page.keyboard.up('KeyW');
+  await page.waitForFunction('drivingSim.recorder.length > 3', null, { timeout: 90000 });
+  await page.locator('#menu-button').click();
+  await page.locator('#menu-replay').click();
+  await page.locator('#replay').waitFor({ state: 'visible' });
+  const there = await state(page);
+  await page.waitForFunction('drivingSim.film().replay.time > 0.5 && drivingSim.film().replay.me.state.speed > 1', null, { timeout: 90000 });
+  assert.equal((await state(page)).trip, there.trip);
+  step('the menu plays back the last minute, while the real car waits');
+
+  for (const camera of ['Behind', 'Inside', 'Around']) {
+    await page.locator('#replay').getByText(camera, { exact: true }).click();
+    await page.waitForFunction(`drivingSim.tape.camera === '${camera.toLowerCase()}'`);
+  }
+  await page.locator('#replay').getByText('Slow', { exact: true }).click();
+  assert.equal(await page.evaluate(() => drivingSim.tape.speed), 0.2);
+  await page.locator('#replay-play').click();
+  const time = () => page.evaluate(() => drivingSim.film().replay.time);
+  const paused = await time();
+  await page.waitForTimeout(1500);
+  assert.equal(await time(), paused);
+  await page.locator('#replay-time').fill('1');
+  assert.ok(Math.abs((await time()) - 1) < 0.02);
+  step('cameras, slow motion, pause and jumps work');
+
+  await page.locator('#replay-photo').click();
+  await page.locator('#photo').waitFor({ state: 'visible' });
+  assert.equal(await page.locator('#replay').isVisible(), false);
+  await page.locator('#photo-close').click();
+  await page.locator('#replay').waitFor({ state: 'visible' });
+  step('a photo out of the replay, and back');
+
+  await page.keyboard.press('Escape');
+  await page.locator('#replay').waitFor({ state: 'hidden' });
+  await page.locator('#menu-button').waitFor({ state: 'visible' });
+  const back = await state(page);
+  assert.ok(Math.hypot(back.position.x - there.position.x, back.position.z - there.position.z) < 30);
+  step('Esc leads back to the road');
 }
 
 async function gamepad(page, url) {
@@ -443,7 +559,7 @@ async function plainsound(page, url) {
   step('plays without a thread of its own too');
 }
 
-const parts = { drive, cockpit, garage, map, race, roam, gamepad, benchmark, sound, plainsound };
+const parts = { drive, cockpit, garage, map, race, roam, photo, replay, gamepad, benchmark, sound, plainsound };
 const wanted = process.argv.slice(2);
 for (const name of wanted.length ? wanted : Object.keys(parts)) {
   const { page, url, errors, close } = await openGame({ width: 1100, height: 620 });

@@ -112,8 +112,9 @@ export class Vehicle {
     this.report();
   }
 
-  /** A sound, running engine with fuel in the tank. */
+  /** A sound, running engine with fuel in the tank, and a body as new. */
   repair(): void {
+    this.chassis.crash.damage.reset();
     this.engine.health = 1;
     this.heat.refill();
     if (!this.engine.running) {

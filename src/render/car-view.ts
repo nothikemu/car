@@ -7,7 +7,9 @@ import type { Look } from '../garage/paint';
 import type { VehicleState } from '../sim/vehicle-state';
 import type { Texture } from 'three/webgpu';
 import type { CarModel } from './car-model';
+import type { Damage } from '../sim/damage';
 import { SHADE_LAYER } from './cockpit/light';
+import { DentedBody } from './dents';
 import type { MirrorPane } from './cockpit/model';
 import { createCarMaterials, createOcclusionMaterial } from './materials/car';
 import type { NightLights } from './night';
@@ -34,9 +36,19 @@ export class CarView {
   private readonly materials;
   private wheels: { spinning: Object3D; fixed: Object3D; height: number }[] = [];
   private inside = false;
+  /** Dents and broken lamps. */
+  readonly body = new DentedBody();
+  /** Ends of the exhaust pipes, in the car's frame. */
+  pipes: readonly [number, number, number][] = [];
+  /** How dirty it is, 0 to 1. */
+  dirt = 0;
+  private readonly soil: [number, number, number] = [0.2, 0.16, 0.11];
 
-  constructor(occlusion: Texture, night: NightLights) {
-    this.materials = createCarMaterials(night);
+  constructor(
+    occlusion: Texture,
+    private readonly night: NightLights,
+  ) {
+    this.materials = createCarMaterials(night, this.body);
     this.shade = new Mesh(new PlaneGeometry(OCCLUSION.width, OCCLUSION.length).rotateX(-Math.PI / 2), createOcclusionMaterial(occlusion));
     this.shade.renderOrder = 1;
     this.root.name = 'car';
@@ -44,9 +56,12 @@ export class CarView {
   }
 
   /** Shows a car. `own` is the one that the cabin was built into, whose doors and mirrors fit it from the inside too. */
-  show(model: CarModel, { spec, room }: Offer, own: boolean): void {
+  show(model: CarModel, { spec, room, lamps }: Offer, own: boolean): void {
     const { outside, materials } = this;
     materials.setRoom(room);
+    this.body.fit(spec.size, lamps);
+    this.pipes = pipesOf(model);
+    this.dirt = 0;
     outside.clear();
     this.hidden = [];
     const nodes = new Map<string, Group>();
@@ -83,6 +98,25 @@ export class CarView {
 
   paint(look: Look): void {
     this.materials.setLook(look);
+  }
+
+  /** Shows what happened to the body. */
+  bend(damage: Pick<Damage, 'blows' | 'count'>): void {
+    this.body.update(damage);
+    const { x, y } = this.body.lamps.value;
+    this.night.sides.set(x, y);
+  }
+
+  /** Loose ground makes it dirty, mud more than dust, and rain washes it. `color` is the ground's. */
+  soilWith(dt: number, { speed, loose, wet, rain, color }: { speed: number; loose: number; wet: number; rain: number; color: readonly [number, number, number] | null }): void {
+    if (color && loose > 0) {
+      const gain = (Math.min(Math.abs(speed), 30) / 30) * loose * (0.014 + 0.03 * wet) * dt;
+      this.dirt = Math.min(this.dirt + gain, 1);
+      // Mud is darker than the dust it dries to.
+      color.forEach((c, i) => (this.soil[i]! += (c * (0.62 - 0.3 * wet) - this.soil[i]!) * Math.min(dt * 0.2, 1)));
+    }
+    this.dirt = Math.max(this.dirt - rain * dt * 0.012 * (1 + Math.min(Math.abs(speed), 30) / 15), 0);
+    this.materials.setDirt(this.dirt, this.soil);
   }
 
   /** From outside the windows are dark glass. From inside the cockpit brings its own. */
@@ -124,6 +158,24 @@ export class CarView {
       spinning.position.y = fixed.position.y = height + wheel.travel;
     });
   }
+}
+
+/** Finds the ends of the exhaust pipes: the rearmost points of everything made of it, gathered around their middles. */
+export function pipesOf(model: CarModel): [number, number, number][] {
+  const ends: { x: number; y: number; z: number; n: number }[] = [];
+  for (const { material, geometry } of model) {
+    if (material !== 'exhaust') continue;
+    const at = geometry.getAttribute('position');
+    let last = -Infinity;
+    for (let i = 0; i < at.count; i++) last = Math.max(last, at.getZ(i));
+    for (let i = 0; i < at.count; i++) {
+      if (at.getZ(i) < last - 0.025) continue;
+      const near = ends.find(({ x, y, n }) => Math.hypot(x / n - at.getX(i), y / n - at.getY(i)) < 0.075);
+      if (near) [near.x, near.y, near.n] = [near.x + at.getX(i), near.y + at.getY(i), near.n + 1];
+      else ends.push({ x: at.getX(i), y: at.getY(i), z: last, n: 1 });
+    }
+  }
+  return ends.map(({ x, y, z, n }) => [x / n, y / n, z]);
 }
 
 /** The shell that the cabin was built into, seen by nothing but the cabin's own sun. It shades the cabin in whatever car it sits. */

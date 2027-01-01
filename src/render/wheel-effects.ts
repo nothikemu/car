@@ -33,7 +33,7 @@ export interface Passerby {
 }
 
 /** Dust by what the wheels roll on. */
-const DUST: Partial<Record<SurfaceName, { color: readonly [number, number, number]; clod: readonly [number, number, number] }>> = {
+export const DUST: Partial<Record<SurfaceName, { color: readonly [number, number, number]; clod: readonly [number, number, number] }>> = {
   gravel: { color: [0.45, 0.42, 0.37], clod: [0.2, 0.185, 0.16] },
   dirt: { color: [0.37, 0.29, 0.21], clod: [0.13, 0.1, 0.075] },
   sand: { color: [0.58, 0.5, 0.38], clod: [0.42, 0.35, 0.26] },
@@ -169,7 +169,7 @@ export class WheelEffects {
       for (let n = this.due(car, 12 + i, Math.min(burns * 2.3, 46) * share, dt); n > 0; n--) {
         const thick = smoothstep(0, 11, burns);
         const puff = from(0.2, 0.2, 0.25 + random() * 0.5, 0.55);
-        Object.assign(puff, { life: 1.5 + random() * 1.3 + thick * 1.5, size: 0.34 + random() * 0.2, grow: 1.7 + random() * 1.4 + thick * 1.7, drag: 2.3, lift: 0.85, color: SMOKE, density: 0.13 + 0.27 * thick });
+        Object.assign(puff, { life: 1.5 + random() * 1.3 + thick * 1.5, size: 0.34 + random() * 0.2, grow: 1.7 + random() * 1.4 + thick * 1.7, drag: 2.3, lift: 0.85, color: SMOKE, density: 0.11 + 0.22 * thick });
         this.add(puff);
       }
 

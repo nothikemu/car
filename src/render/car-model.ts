@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry } from 'three/webgpu';
 import type { CarId } from '../garage/catalog';
 import type { CockpitPart } from './cockpit/model';
+import { bytesOf } from './inline';
 import { unpackWheels, type Wheels } from './cockpit/wheels-model';
 
 type Triple = [number, number, number];
@@ -93,11 +94,9 @@ const FILES: Record<CarId, () => Promise<{ default: string }>> = {
 const known = new Map<CarId, Promise<CarKit>>();
 let wheels: Promise<Wheels> | null = null;
 
-const decode = (address: string) => Uint8Array.from(atob(address.slice(address.indexOf(',') + 1)), (character) => character.charCodeAt(0));
-
 async function fetchCar(id: CarId): Promise<CarKit> {
-  if (id !== 'coupe') wheels ??= import('../../models/wheels.bin?inline').then(({ default: address }) => unpackWheels(decode(address)));
-  const [outside, all] = await Promise.all([FILES[id]().then(({ default: address }) => unpackCar(decode(address))), wheels]);
+  if (id !== 'coupe') wheels ??= import('../../models/wheels.bin?inline').then(({ default: address }) => unpackWheels(bytesOf(address)));
+  const [outside, all] = await Promise.all([FILES[id]().then(({ default: address }) => unpackCar(bytesOf(address))), wheels]);
   return { outside, wheel: all?.[id] ?? null };
 }
 

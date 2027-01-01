@@ -26,11 +26,13 @@ export interface Settings {
   /** Meters up and back from where the seat stands, and degrees wider than usual. */
   seat: { height: number; reach: number; fov: number };
   readout: boolean;
+  /** Whether the world smears as it rushes past. */
+  blur: boolean;
   /** Loudness of everything, of the player's own engine, and of all the rest, 0 to 1. */
   volume: { all: number; engine: number; around: number };
 }
 
-export const defaultSettings = (): Settings => ({ hour: HOURS.afternoon, passing: false, sky: 'fair', changing: false, inside: true, gearbox: 'automatic', help: 'full', level: 'medium', line: true, traffic: true, detail: 'auto', seat: { height: 0, reach: 0, fov: 0 }, readout: false, volume: { all: 0.8, engine: 0.9, around: 0.9 } });
+export const defaultSettings = (): Settings => ({ hour: HOURS.afternoon, passing: false, sky: 'fair', changing: false, inside: true, gearbox: 'automatic', help: 'full', level: 'medium', line: true, traffic: true, detail: 'auto', seat: { height: 0, reach: 0, fov: 0 }, readout: false, blur: true, volume: { all: 0.8, engine: 0.9, around: 0.9 } });
 
 interface MenuActions {
   /** A setting has changed. */
@@ -39,6 +41,8 @@ interface MenuActions {
   backToRoad(): void;
   map(): void;
   garage(): void;
+  photo(): void;
+  replay(): void;
   benchmark(): void;
   giveUp(): void;
 }
@@ -49,6 +53,7 @@ export class Menu {
   private readonly seat = { height: byId<HTMLInputElement>('seat-height'), reach: byId<HTMLInputElement>('seat-reach'), fov: byId<HTMLInputElement>('seat-fov') };
   private readonly volume = { all: byId<HTMLInputElement>('volume-all'), engine: byId<HTMLInputElement>('volume-engine'), around: byId<HTMLInputElement>('volume-around') };
   private readonly readout = byId<HTMLInputElement>('show-readout');
+  private readonly blur = byId<HTMLInputElement>('motion-blur');
   private readonly line = byId<HTMLInputElement>('show-line');
   private readonly traffic = byId<HTMLInputElement>('with-traffic');
   private readonly passing = byId<HTMLInputElement>('time-passes');
@@ -56,7 +61,7 @@ export class Menu {
 
   constructor(
     private readonly settings: Settings,
-    { change, close, backToRoad, map, garage, benchmark, giveUp }: MenuActions,
+    { change, close, backToRoad, map, garage, photo, replay, benchmark, giveUp }: MenuActions,
   ) {
     this.sign.addEventListener('input', () => {
       this.read();
@@ -67,6 +72,8 @@ export class Menu {
     byId('menu-road').addEventListener('click', backToRoad);
     byId('menu-map').addEventListener('click', map);
     byId('menu-garage').addEventListener('click', garage);
+    byId('menu-photo').addEventListener('click', photo);
+    byId('menu-replay').addEventListener('click', replay);
     byId('menu-measure').addEventListener('click', benchmark);
     byId('menu-give-up').addEventListener('click', giveUp);
   }
@@ -105,6 +112,7 @@ export class Menu {
     for (const name of ['height', 'reach', 'fov'] as const) this.seat[name].value = String(settings.seat[name]);
     for (const name of ['all', 'engine', 'around'] as const) this.volume[name].value = String(settings.volume[name]);
     this.readout.checked = settings.readout;
+    this.blur.checked = settings.blur;
     for (const name of ['gearbox', 'help'] as const) {
       for (const text of this.sign.querySelectorAll<HTMLElement>(`[data-${name}]`)) text.hidden = text.dataset[name] !== settings[name];
     }
@@ -127,6 +135,7 @@ export class Menu {
     for (const name of ['height', 'reach', 'fov'] as const) settings.seat[name] = Number(this.seat[name].value);
     for (const name of ['all', 'engine', 'around'] as const) settings.volume[name] = Number(this.volume[name].value);
     settings.readout = this.readout.checked;
+    settings.blur = this.blur.checked;
   }
 
   private pick(name: string, value: string): void {

@@ -1,13 +1,18 @@
 import { Color, Group, Matrix4, PerspectiveCamera, Quaternion, RenderPipeline, Scene, Vector3, type Node, type Object3D, type RenderTarget } from 'three/webgpu';
 import { pass, pmremTexture, uniform, vec4 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
-import { smoothstep } from '../core/math';
+import { smoothstep, type Vec3 } from '../core/math';
+import type { RoadCar } from '../core/road-car';
 import type { CarSpec } from '../sim/car-spec';
 import type { Chassis } from '../sim/chassis';
+import { createGroundPoint } from '../sim/ground';
 import type { VehicleState } from '../sim/vehicle-state';
 import { IslandView } from '../world/island/island-view';
 import { LAMP_LIGHT, passingLight } from '../world/island/lamps';
 import type { Land } from '../world/island/land';
+import { FairView } from '../world/fair/fair-view';
+import { Site } from '../world/fair/site';
+import { spectators } from '../world/fair/spectators';
 import { createLandMaps, MountainShade } from '../world/island/maps';
 import { daylightAt, type Daylight } from '../world/daylight';
 import { Sky } from '../world/sky';
@@ -19,9 +24,15 @@ import type { CarKit } from './car-model';
 import { offerOf, type Offer } from '../garage/catalog';
 import type { Look } from '../garage/paint';
 import { outsideLight } from './materials/through-glass';
+import { Darkroom } from './darkroom';
+import { PhotoCamera } from './photo-camera';
 import { Puffs } from './puffs';
+import type { Director } from './tv-director';
 import { RainView } from './rain-view';
-import { WheelEffects, type Passerby } from './wheel-effects';
+import { BodyEffects } from './body-effects';
+import { SkidMarks } from './skid-marks';
+import { Sparks } from './sparks';
+import { DUST, WheelEffects, type Passerby } from './wheel-effects';
 import { puddles, rainfall, rainTime, wetness } from './materials/wet';
 import type { ShowCamera } from './show-camera';
 import { fitFov, type ChaseCamera } from './chase-camera';
@@ -32,11 +43,14 @@ import { DETAILS, type Detail } from './picture-scale';
 import { develop, exposure } from './film';
 import { FleetView, type Stranger } from './fleet-view';
 import { sunThrough } from './materials/trees';
+import { MotionBlur } from './motion-blur';
 import { LAMPS, LAMPS_REACH, LAMP_COLOR, NightLights } from './night';
 import { resizePicture, type Graphics } from './renderer';
 import { WorldOrigin } from './world-origin';
 import { NEAR_LAYER } from './world-place';
 
+/** How far the camera sees, in meters. */
+export const SIGHT = 30000;
 /** Share of light that spills, how far, and the brightness it starts from. White paint in the sun is about 3. */
 const GLARE = 0.11;
 const GLARE_SPREAD = 0.62;
@@ -44,6 +58,8 @@ const GLARE_SPREAD = 0.62;
 const GLARE_FROM = 1.45;
 /** Nothing spills more than something this many times as bright as that would. */
 const MOST_GLARE = 2.1;
+/** Radius of a wheel in meters, for how far it turns while a shutter is open. */
+const WHEEL = 0.34;
 /** Light weaker than this throws no shadows that anyone would see. */
 const FAINT = 0.004;
 /** Headlights of other cars light the road up to this far from the player, in meters. */
@@ -55,7 +71,7 @@ const OUTSIDE = { sky: 0.12, total: 0.018, tint: [0.94, 1.01, 1.08] } as const;
 /** Everything that is drawn. Takes the car's state and a camera pose, both in world meters. */
 export class GameScene {
   private readonly scene = new Scene();
-  private readonly camera = new PerspectiveCamera(50, 1, 0.05, 30000);
+  private readonly camera = new PerspectiveCamera(50, 1, 0.05, SIGHT);
   private readonly origin = new WorldOrigin();
   /** Holds everything that stands still in the world. Moves opposite to the origin. */
   private readonly world = new Group();
@@ -71,6 +87,13 @@ export class GameScene {
   private readonly rain: RainView;
   private readonly puffs: Puffs;
   private readonly effects: WheelEffects;
+  private readonly sparks = new Sparks();
+  private fair: FairView | null = null;
+  private readonly people: Assets['people'];
+  /** Whoever moves, so that people can get out of the way. */
+  private movers: readonly { position: Vec3; velocity: Vec3 }[] = [];
+  private readonly skids = new SkidMarks();
+  private readonly bumps: BodyEffects;
   /** Share of the sun that mountains, clouds and trees leave at the car. */
   private sunny = 1;
   private readonly cabinSpray = { amount: 0 };
@@ -82,15 +105,23 @@ export class GameScene {
   /** Seconds since the last picture. */
   private passed = 0;
   private readonly pipeline: RenderPipeline;
+  /** The same picture before it is developed, for photos. */
+  private readonly raw: RenderPipeline;
+  readonly darkroom: Darkroom;
+  readonly motion = new MotionBlur();
+  /** Where the origin was for the last picture. */
+  private readonly lastOrigin = { x: 0, z: 0 };
+  private lastView: object | null = null;
   private readonly toSun = new Vector3();
   private readonly sunlight = new Color();
 
   constructor(
     private readonly graphics: Graphics,
     assets: Assets,
-    land: Land,
+    private readonly land: Land,
   ) {
     const { renderer } = graphics;
+    this.people = assets.people;
     this.sky = new Sky(renderer, assets.clouds);
     this.sky.set(this.light, this.weather);
     this.sky.advance(0, this.light, this.weather, true);
@@ -114,9 +145,10 @@ export class GameScene {
     this.world.add(this.island.group);
     this.fleet = new FleetView(assets.fleet, assets.undercarOcclusion, this.night);
     this.rain = new RainView(land, this.night);
-    this.puffs = new Puffs(this.night, assets.clouds);
+    this.puffs = new Puffs(this.night, assets.smoke);
     this.effects = new WheelEffects(this.puffs.add);
-    this.world.add(this.puffs.mesh);
+    this.bumps = new BodyEffects(this.sparks.add, this.puffs.add);
+    this.world.add(this.skids.mesh, this.puffs.mesh, this.sparks.mesh);
     this.scene.add(this.rain.group, this.fleet.group, this.world, this.island.sea.mesh, this.car.root, this.car.shade, this.sky.dome, this.sky.sun, this.sky.sun.target);
     // The same texture all day long. Only what is drawn in it changes.
     this.scene.environmentNode = pmremTexture(this.sky.environment);
@@ -125,11 +157,17 @@ export class GameScene {
     this.pipeline = new RenderPipeline(renderer);
     this.pipeline.outputColorTransform = false;
     // Bright things spill light over the picture inside any lens, and inside an eye.
-    const seen = pass(this.scene, this.camera, { samples: 4 }).getTextureNode('output');
+    const world = pass(this.scene, this.camera, { samples: 4 });
+    const seen = world.getTextureNode('output');
     // The sky around the sun is so bright that its spill would lie over everything like milk.
     const dazzling = vec4(seen.rgb.min(this.glareFrom.mul(MOST_GLARE)), 1);
     const spill = bloom(dazzling as never, GLARE, GLARE_SPREAD, this.glareFrom as never);
-    this.pipeline.outputNode = develop(vec4(seen.rgb.add(spill.rgb), 1));
+    const light = vec4(seen.rgb.add(spill.rgb), 1);
+    this.pipeline.outputNode = develop(vec4(this.motion.apply(seen, world.getTextureNode('depth')).rgb.add(spill.rgb), 1));
+    this.raw = new RenderPipeline(renderer);
+    this.raw.outputColorTransform = false;
+    this.raw.outputNode = light;
+    this.darkroom = new Darkroom(renderer);
     this.setMoment(HOURS.afternoon, this.weather, true);
   }
 
@@ -139,9 +177,9 @@ export class GameScene {
   }
 
   /** Fits the picture to an area of the page. `scale` below 1 draws fewer pixels and stretches them. */
-  resize(width: number, height: number, scale = 1): void {
+  resize(width: number, height: number, scale = 1, pixels?: number): void {
     if (width === 0 || height === 0) return;
-    resizePicture(this.graphics.renderer, width, height, scale);
+    resizePicture(this.graphics.renderer, width, height, scale, pixels);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.sky.shadows.updateFrustums();
@@ -225,6 +263,25 @@ export class GameScene {
     this.night.headlights.value = on ? 1 : 0;
   }
 
+  /** Sets up the festival, and people at the start lines of the races. */
+  openFair(lines: Parameters<typeof spectators>[1]): void {
+    const { land } = this;
+    const others = spectators(land, lines);
+    this.fair = new FairView(new Site(land), others, this.people, this.night);
+    this.world.add(this.fair.group);
+    const solid = [...this.fair.site.solid, ...others.solid];
+    land.solid.push((x, z, radius, out) => {
+      for (const one of solid) if (one.kind === 'wall' && reaches(one, x, z, radius)) out.push(one);
+    });
+  }
+
+  /** Cars on show at the festival, if it is near enough to see them. */
+  get parked(): readonly Stranger[] {
+    const { fair, camera, origin } = this;
+    if (!fair) return [];
+    return Math.hypot(camera.position.x + origin.x - fair.site.x, camera.position.z + origin.z - fair.site.z) < 700 ? fair.parked : [];
+  }
+
   /** Adds things that stand still, in world meters. */
   addToWorld(...things: Object3D[]): void {
     this.world.add(...things);
@@ -236,20 +293,39 @@ export class GameScene {
     const { rain, wind } = this.weather.now;
     this.cockpit.setRain(dt, Math.min(rain + this.cabinSpray.amount * 0.8, 1), this.weather.wet, state.speed);
     this.puffs.advance(dt, wind);
+    this.sparks.advance(dt);
     this.sky.advance(dt, this.light, this.weather);
     this.mountains.update(dt, this.light.from);
     rainTime.value = (rainTime.value + dt) % 3600;
     this.passed += dt;
   }
 
-  /** Lets wheels throw up smoke, dust and spray. `cars` are those with real physics, the player's first. */
-  stir(dt: number, cars: readonly Chassis[], traffic: readonly Passerby[]): void {
+  /**
+   * Lets wheels throw up smoke, dust and spray and leave their marks, metal spark and bend, and exhausts burn. `cars` are
+   * those with real physics, the player's first.
+   */
+  stir(dt: number, { vehicle }: RoadCar, cars: readonly Chassis[], traffic: readonly Passerby[]): void {
     const { wet } = this.weather;
     const [me] = cars as [Chassis];
     this.effects.update(dt, cars, traffic, wet, me.body.position);
+    this.skids.update(dt, cars, wet);
+    for (const car of cars) this.bumps.contacts(car);
+    const { state, car } = vehicle;
+    this.bumps.exhaust(dt, me, this.car.pipes, { throttle: state.throttle, rpm: state.rpm, redline: car.engine.redlineRpm, pops: car.engine.voice.pops, shifting: state.shift.active, running: state.running });
+    this.car.bend(me.crash.damage);
+    const under = me.wheels.find(({ surface, load }) => load > 0 && surface.loose > 0)?.surface;
+    const dust = under && DUST[under.name as keyof typeof DUST];
+    this.car.soilWith(dt, { speed: state.speed, loose: under?.loose ?? 0, wet, rain: this.weather.now.rain, color: dust?.color ?? null });
     const { back } = me.body;
     const around = [...cars.slice(1).map(({ body }) => body), ...traffic];
+    this.movers = [me.body, ...around];
     this.cabinSpray.amount = this.effects.spray(me.body.position, Math.atan2(back.x, back.z), around, wet);
+  }
+
+  /** Clears the air and the road of smoke and marks, for a jump in time. */
+  sweep(): void {
+    this.puffs.clear();
+    this.skids.clear();
   }
 
   /** Makes the land around the car at once, for when it was put somewhere. */
@@ -257,7 +333,7 @@ export class GameScene {
     this.island.settle({ ...state.position, y: state.position.y + 1 });
   }
 
-  render(state: VehicleState, view: ChaseCamera | DriverCamera | ShowCamera, target: RenderTarget | null = null): void {
+  render(state: VehicleState, view: ChaseCamera | DriverCamera | ShowCamera | PhotoCamera | Director, target: RenderTarget | null = null, pipeline = this.pipeline): void {
     const { origin, camera } = this;
     origin.update(state.position.x, state.position.z);
     this.world.position.set(-origin.x, 0, -origin.z);
@@ -285,6 +361,7 @@ export class GameScene {
     } else {
       camera.position.set(view.position.x - origin.x, view.position.y, view.position.z - origin.z);
       camera.lookAt(view.target.x - origin.x, view.target.y, view.target.z - origin.z);
+      if (view instanceof PhotoCamera && pipeline === this.raw) this.aimPhoto(view);
     }
     const fov = fitFov(view.fov, camera.aspect);
     if (camera.fov !== fov) {
@@ -296,15 +373,80 @@ export class GameScene {
     this.island.update({ x: ex + origin.x, y: ey, z: ez + origin.z }, origin, this.passed, camera);
     const eye = { x: ex + origin.x, y: ey, z: ez + origin.z };
     this.rain.update(this.passed, this.weather.now.rain, this.weather.now.wind, eye, origin, inside ? this.cabinInside.copy(this.cockpit.root.matrixWorld).invert() : null);
+    const since = this.passed;
     this.passed = 0;
+    this.fair?.update(since, eye, this.movers, this.weather.now, this.darkness, origin);
     this.fleet.update(this.others, { x: ex + origin.x, y: ey, z: ez + origin.z }, origin, lamps);
     if (lamps > 0) this.night.setStrangers(this.beamsNear(state));
 
     const { renderer } = this.graphics;
     renderer.setRenderTarget(target);
-    this.pipeline.render();
+    if (view !== this.lastView) this.motion.cut();
+    this.lastView = view;
+    this.motion.update(camera, since, origin.x - this.lastOrigin.x, origin.z - this.lastOrigin.z);
+    Object.assign(this.lastOrigin, { x: origin.x, z: origin.z });
+    pipeline.render();
     renderer.setRenderTarget(null);
     if (inside) this.drawMirror(view);
+  }
+
+  /** Tips the camera, and moves it over the opening of its lens without moving what is in focus. */
+  private aimPhoto(photo: PhotoCamera): void {
+    const { camera, darkroom } = this;
+    camera.rotateZ(photo.roll);
+    const { lensX, lensY, pixelX, pixelY } = darkroom.next;
+    const [x, y] = [lensX * photo.opening, lensY * photo.opening];
+    camera.translateX(x);
+    camera.translateY(y);
+    const { width, height } = darkroom.tray;
+    const half = Math.tan((fitFov(photo.fov, camera.aspect) * Math.PI) / 360) * photo.focus;
+    camera.setViewOffset(width, height, pixelX - (x * width) / (2 * half * camera.aspect), pixelY + (y * height) / (2 * half), width, height);
+  }
+
+  /** How far away something in the picture is, in meters along the way the camera looks. `x` and `y` run from -1 to 1. */
+  distanceAt(x: number, y: number, cars: readonly { position: Readonly<Vec3>; halfLength: number }[]): number {
+    const { camera, origin } = this;
+    const from = { x: camera.position.x + origin.x, y: camera.position.y, z: camera.position.z + origin.z };
+    const way = new Vector3(x, y, 0.5).unproject(camera).sub(camera.position).normalize();
+    const ahead = camera.getWorldDirection(new Vector3());
+    let nearest = Infinity;
+    for (const { position: p, halfLength } of cars) {
+      // A car as a few balls in a row would be closer, but this is for a lens, not for a crash.
+      const to = new Vector3(p.x - from.x, p.y + 0.6 - from.y, p.z - from.z);
+      const along = to.dot(way);
+      const radius = halfLength * 0.62;
+      const miss = to.lengthSq() - along * along;
+      if (along > 0 && miss < radius * radius) nearest = Math.min(nearest, along - Math.sqrt(radius * radius - miss) * 0.8);
+    }
+    const spot = createGroundPoint();
+    for (let t = 0.3; t < Math.min(nearest, 6000); t *= 1.02) {
+      const at = { x: from.x + way.x * t, y: from.y + way.y * t, z: from.z + way.z * t };
+      if (at.y > Math.max(this.land.at(at.x, at.z, at.y + 0.5, spot).height, 0)) continue;
+      nearest = t;
+      break;
+    }
+    return Math.min(nearest, 6000) * way.dot(ahead);
+  }
+
+  /**
+   * Takes one exposure of a photo and shows what there is so far. The world stands still, but for the moment that the shutter
+   * is open everything goes on: cars roll, and the camera moves along with the player's. Call once per browser frame.
+   */
+  expose(car: RoadCar, photo: PhotoCamera): void {
+    const { darkroom, others, camera } = this;
+    darkroom.prepare();
+    if (!darkroom.done) {
+      const late = darkroom.next.time * photo.settings.shutter;
+      const { state } = car;
+      const going = car.vehicle.chassis.body.velocity;
+      const undo = [shift(state, going, late), ...others.map(({ pose, going: away }) => shift(pose, away, late))];
+      for (const at of [photo.position, photo.target]) Object.assign(at, { x: at.x + going.x * late, y: at.y + going.y * late, z: at.z + going.z * late });
+      this.render(state, photo, darkroom.tray, this.raw);
+      for (const back of undo) back();
+      camera.clearViewOffset();
+      darkroom.collect();
+    }
+    darkroom.develop();
   }
 
   /** The other cars whose headlights matter most here: near ones, and those that shine this way. */
@@ -332,6 +474,8 @@ export class GameScene {
     puffs.sun.value.copy(sky.sun.color).multiplyScalar((sky.sun.intensity * this.sunny) / Math.PI);
     puffs.toSun.value.copy(sky.sun.position).normalize();
     puffs.flush(origin.x, origin.z);
+    this.sparks.flush(origin.x, origin.z);
+    this.skids.flush();
   }
 
   /** Finds the one light that shines straight into the cabin: the sun or the moon, or the street lamp being passed if that is stronger. */
@@ -365,4 +509,26 @@ export class GameScene {
     const { x, y, z } = view.position;
     this.cockpit.mirrors.update(this.scene, this.cockpit.root, new Vector3(x, y, z), this.camera, shadows, now);
   }
+}
+
+/** Moves a car on by a moment, wheels and all. Returns what puts it back. */
+function shift({ position: p, wheels }: Pick<VehicleState, 'position'> & { wheels: readonly { spin: number }[] }, going: Readonly<Vec3> | undefined, seconds: number): () => void {
+  const { x, y, z } = p;
+  const spins = wheels.map(({ spin }) => spin);
+  if (going && seconds !== 0) {
+    Object.assign(p, { x: x + going.x * seconds, y: y + going.y * seconds, z: z + going.z * seconds });
+    const turned = (Math.hypot(going.x, going.z) * seconds) / WHEEL;
+    for (const wheel of wheels) wheel.spin += turned;
+  }
+  return () => {
+    Object.assign(p, { x, y, z });
+    wheels.forEach((wheel, i) => (wheel.spin = spins[i]!));
+  };
+}
+
+/** Whether a wall comes within `radius` of a place. */
+function reaches({ ax, az, bx, bz }: { ax: number; az: number; bx: number; bz: number }, x: number, z: number, radius: number): boolean {
+  const [dx, dz] = [bx - ax, bz - az];
+  const t = Math.min(Math.max(((x - ax) * dx + (z - az) * dz) / Math.max(dx * dx + dz * dz, 1e-6), 0), 1);
+  return Math.hypot(ax + dx * t - x, az + dz * t - z) < radius;
 }

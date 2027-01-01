@@ -30,7 +30,8 @@ export class Puffs {
 
   constructor(
     private readonly night: NightLights,
-    private readonly noise: Texture,
+    /** Three shapes of smoke, from models/smoke_texture.py. */
+    private readonly shapes: Texture,
   ) {
     const card = new PlaneGeometry(1, 1);
     const geometry = new InstancedBufferGeometry();
@@ -71,15 +72,16 @@ export class Puffs {
     const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
     material.positionNode = center.add(right.mul(turned.x).mul(size)).add(up.mul(turned.y).mul(size));
 
-    // A ball of lumps that wears away from its edges.
+    // One of three wisps of smoke, which wears away from its thin parts.
     const [at, spun] = [uv().mul(2).sub(1), varying(turned.mul(2))];
     const round = clamp(dot(at, at).oneMinus(), 0, 1);
     const [when, chance] = [varying(t), varying(luck)];
     const small = varying(step(shape.y, 0.001));
-    const where = uv().mul(0.2).add(vec2(chance.mul(7.3), chance.mul(3.7)));
-    const lumps = texture(this.noise, where).g.mul(0.6).add(texture(this.noise, where.mul(2.3)).r.mul(0.4));
-    const worn = when.mul(0.42);
-    const puffy = smoothstep(worn, worn.add(0.5), round.mul(lumps.mul(1.15).add(0.42)));
+    const wisps = texture(this.shapes, uv());
+    const pick = fract(chance.mul(17.3)).mul(3);
+    const thick = pick.lessThan(1).select(wisps.r, pick.lessThan(2).select(wisps.g, wisps.b));
+    const worn = when.mul(0.24);
+    const puffy = smoothstep(worn, worn.add(0.72), thick).mul(1.7);
     const body = mix(puffy, smoothstep(0, 0.3, round), small);
     // Drops and smoke are thick from the start. Mist only shows once it has spread.
     const misty = varying(step(shape.w, 0).mul(step(-5, shape.w)));

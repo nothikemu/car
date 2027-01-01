@@ -17,8 +17,9 @@ export function stick(value: number): number {
 export class GamepadInput {
   private readonly presses = new Map<number, () => void>();
   private readonly held = new Set<number>();
-  /** The right stick, for looking around. */
+  /** The right stick, for looking around, and the left one, for walking with a camera. */
   readonly look = { x: 0, y: 0 };
+  readonly move = { x: 0, y: 0 };
 
   constructor(private readonly pads: () => (Gamepad | null)[] = () => [...(navigator.getGamepads?.() ?? [])]) {}
 
@@ -37,7 +38,7 @@ export class GamepadInput {
     const pad = this.pads().find((p) => p?.connected && p.mapping === 'standard');
     if (!pad) {
       this.held.clear();
-      this.look.x = this.look.y = 0;
+      this.look.x = this.look.y = this.move.x = this.move.y = 0;
       return false;
     }
     for (const [button, action] of this.presses) {
@@ -48,6 +49,8 @@ export class GamepadInput {
     }
     this.look.x = stick(pad.axes[2] ?? 0);
     this.look.y = stick(pad.axes[3] ?? 0);
+    this.move.x = stick(pad.axes[0] ?? 0);
+    this.move.y = stick(pad.axes[1] ?? 0);
 
     const steer = stick(pad.axes[0] ?? 0);
     const [throttle, brake] = [pad.buttons[PAD.gas]?.value ?? 0, pad.buttons[PAD.brake]?.value ?? 0];

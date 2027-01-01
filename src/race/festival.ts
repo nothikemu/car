@@ -26,6 +26,9 @@ export interface Venue {
   x: number;
   z: number;
   heading: number;
+  /** From the middle of the road to the ends of its flat strip. */
+  left: number;
+  right: number;
   /** Meters from the start to the finish of one round. */
   length: number;
   /** The way of the race on the map. */
@@ -67,7 +70,7 @@ export class Festival {
         path.lineTo(p.x, p.z);
       }
       if (route.closed) path.closePath();
-      return { spec, x: crossing.x, z: crossing.z, heading: crossing.heading, length: route.length - at, path };
+      return { spec, ...crossing, length: route.length - at, path };
     });
     this.solid = (x, z, radius, out) => {
       for (const leg of [...legs, ...(this.view?.solid ?? [])]) if (leg.kind === 'post' && Math.hypot(leg.x - x, leg.z - z) < radius + leg.radius) out.push(leg);

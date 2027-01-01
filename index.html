@@ -5,7 +5,7 @@
     <title>Driving sim</title>
     <meta
       name="claude:search"
-      content="A driving game in the browser: six cars on Vesper Island, from a hot hatch to a desert truck and a V10 exotic, with a coast road, mountain passes, a harbor town, forests and dirt tracks, at any hour and in any weather, from the driver's seat or from behind. A garage to buy, paint, upgrade and set up cars, eight races against rivals that fit yours, traffic, drift zones, speed traps, credits and a rewind, with wet roads, puddles, wipers and thunder, and sound made from the physics. Drive with W, A, S, D or a gamepad, pull the handbrake with Space, find everything else on the map and in one menu, or run the built-in benchmark, which drives itself and reports the frame rate."
+      content="A driving game in the browser: six cars on Vesper Island, from a hot hatch to a desert truck and a V10 exotic, with a coast road, mountain passes, a harbor town, forests and dirt tracks, at any hour and in any weather, from the driver's seat or from behind. A garage to buy, paint, upgrade and set up cars, eight races against rivals that fit yours, traffic, drift zones, speed traps, credits and a rewind, with wet roads, puddles, wipers and thunder, a photo mode, replays with TV cameras, a festival with fireworks, and sound made from the physics. Drive with W, A, S, D or a gamepad, pull the handbrake with Space, find everything else on the map and in one menu, or run the built-in benchmark, which drives itself and reports the frame rate."
     />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#0a3d31" />
@@ -81,6 +81,7 @@
       <p id="race-best">Your best time here.</p>
       <p id="race-prize"></p>
       <div class="actions">
+        <button id="race-replay">Watch the replay</button>
         <button id="race-done" class="main">Drive on</button>
         <button id="race-again">Race again</button>
       </div>
@@ -247,6 +248,7 @@
             <label for="volume-around">Everything else</label>
             <input id="volume-around" type="range" min="0" max="1" step="0.05" />
           </div>
+          <label class="check"><input id="motion-blur" type="checkbox" /><span>Motion blur</span></label>
           <label class="check"><input id="show-readout" type="checkbox" /><span>Show frame rate and engine figures</span></label>
         </div>
       </div>
@@ -254,10 +256,66 @@
         <button id="menu-close" class="main">Drive on</button>
         <button id="menu-map">Map</button>
         <button id="menu-garage">Garage</button>
+        <button id="menu-photo">Photo</button>
+        <button id="menu-replay">Replay</button>
         <button id="menu-road">Back to the road</button>
         <button id="menu-give-up" hidden>Give up the race</button>
         <button id="menu-measure">Run benchmark</button>
       </div>
+    </section>
+
+    <section id="replay" class="sign attraction" aria-label="Replay" hidden>
+      <button id="replay-play" class="main">Pause</button>
+      <label class="line"><span id="replay-clock"></span><input id="replay-time" type="range" min="0" max="1" step="0.01" aria-label="Time of the replay" /></label>
+      <div class="pick small" role="radiogroup" aria-label="Speed">
+        <label><input type="radio" name="replay-speed" value="0.2" /><span>Slow</span></label>
+        <label><input type="radio" name="replay-speed" value="0.5" /><span>Half</span></label>
+        <label><input type="radio" name="replay-speed" value="1" checked /><span>Real</span></label>
+      </div>
+      <div id="replay-cameras" class="pick small" role="radiogroup" aria-label="Camera"></div>
+      <button id="replay-photo">Photo</button>
+      <button id="replay-close">Done</button>
+    </section>
+
+    <section id="photo" class="sign attraction" role="dialog" aria-labelledby="photo-title" hidden>
+      <h2 id="photo-title">Photo</h2>
+      <div class="slides">
+        <label for="photo-lens">Lens</label>
+        <span><input id="photo-lens" type="range" min="2.77" max="5.3" step="0.01" /><output for="photo-lens"></output></span>
+        <label for="photo-aperture">Aperture</label>
+        <span><input id="photo-aperture" type="range" min="0.33" max="4" step="0.01" /><output for="photo-aperture"></output></span>
+        <label for="photo-focus">Focus</label>
+        <span><input id="photo-focus" type="range" min="-0.7" max="5.5" step="0.01" /><output for="photo-focus"></output></span>
+        <label for="photo-shutter">Shutter</label>
+        <span><input id="photo-shutter" type="range" min="-7" max="-2" step="0.1" /><output for="photo-shutter"></output></span>
+        <label for="photo-light">Brightness</label>
+        <span><input id="photo-light" type="range" min="-2.5" max="2.5" step="0.1" /><output for="photo-light"></output></span>
+        <label for="photo-tilt">Tilt</label>
+        <span><input id="photo-tilt" type="range" min="-25" max="25" step="0.5" /><output for="photo-tilt"></output></span>
+        <label for="photo-hour">Time</label>
+        <span><input id="photo-hour" type="range" min="5.5" max="23" step="0.05" /><output for="photo-hour"></output></span>
+      </div>
+      <div id="photo-film" class="pick small" role="radiogroup" aria-label="Film"></div>
+      <p id="photo-help">Drag to turn, scroll to get closer. <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> walk, <kbd>E</kbd> and <kbd>Q</kbd> go up and down. Click something to focus on it. <kbd>H</kbd> hides this sign.</p>
+      <div class="actions">
+        <button id="photo-take" class="main">Take the picture</button>
+        <button id="photo-close">Drive on</button>
+      </div>
+    </section>
+
+    <section id="print" role="dialog" aria-labelledby="print-title" hidden>
+      <figure>
+        <img id="print-picture" alt="The photo you took" />
+        <figcaption class="sign attraction">
+          <h2 id="print-title">Your photo</h2>
+          <p>If nothing happens when you save it, press the picture for a while, or click it with the right button, and save it from there.</p>
+          <div class="actions">
+            <a id="print-save" class="main" download="vesper.png">Save it</a>
+            <button id="print-again">Take another</button>
+            <button id="print-close">Drive on</button>
+          </div>
+        </figcaption>
+      </figure>
     </section>
 
     <section id="result" class="sign service" aria-labelledby="result-title" hidden>

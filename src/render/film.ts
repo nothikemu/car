@@ -1,4 +1,4 @@
-import type { Node } from 'three/webgpu';
+import { Color, type Node } from 'three/webgpu';
 import { Fn, clamp, dot, hash, log2, mat3, max, mix, pow, sRGBTransferOETF, screenCoordinate, screenUV, smoothstep, time, uniform, vec3, vec4 } from 'three/tsl';
 
 /**
@@ -9,8 +9,25 @@ import { Fn, clamp, dot, hash, log2, mat3, max, mix, pow, sRGBTransferOETF, scre
 /** How long the film is exposed. world/daylight.ts says how long for each moment: 0.42 brings asphalt in the afternoon sun to a middle gray. */
 export const exposure = uniform(0.42);
 
-const CONTRAST = 1.22;
-const SATURATION = 1.28;
+/** Stops brighter or darker than that, as a factor. */
+export const push = uniform(1);
+
+/** Kinds of film for the photo mode: contrast, strength of colors, a tint, and how much the darkest parts fade to gray. */
+export const FILMS = {
+  natural: { name: 'Natural', contrast: 1.22, saturation: 1.28, tint: [1, 1, 1], fade: 0 },
+  warm: { name: 'Warm', contrast: 1.2, saturation: 1.24, tint: [1.07, 1, 0.86], fade: 0.01 },
+  cold: { name: 'Cold', contrast: 1.26, saturation: 1.08, tint: [0.9, 1, 1.13], fade: 0.008 },
+  faded: { name: 'Faded', contrast: 1.02, saturation: 0.86, tint: [1.03, 1, 0.95], fade: 0.055 },
+  silver: { name: 'Silver', contrast: 1.42, saturation: 0, tint: [1, 1, 1], fade: 0.006 },
+} as const;
+export type Film = keyof typeof FILMS;
+const look = { contrast: uniform(1.22), saturation: uniform(1.28), tint: uniform(new Color(1, 1, 1)), fade: uniform(0) };
+
+export function loadFilm(film: Film): void {
+  const { contrast, saturation, tint, fade } = FILMS[film];
+  [look.contrast.value, look.saturation.value, look.fade.value] = [contrast, saturation, fade];
+  look.tint.value.setRGB(...(tint as unknown as [number, number, number]));
+}
 
 /** A lens passes less light toward the corners of the picture. This is the share left there. */
 const CORNER_LIGHT = 0.66;
@@ -43,7 +60,7 @@ const curve = (x: Node<'vec3'>) => {
 export const develop = /*@__PURE__*/ Fn(([light]: [Node<'vec4'>]) => {
   const fromMiddle = screenUV.sub(0.5).length();
   const falloff = mix(1, CORNER_LIGHT, smoothstep(0.32, 0.74, fromMiddle));
-  const exposed = INTO_FILM.mul(max(light.rgb.mul(falloff).mul(exposure), vec3(1e-10)));
+  const exposed = INTO_FILM.mul(max(light.rgb.mul(falloff).mul(exposure).mul(push), vec3(1e-10)));
   const toned = curve(clamp(log2(exposed).sub(DARKEST).div(BRIGHTEST - DARKEST), 0, 1));
 
   // A new pattern every frame, as each frame of film has its own.
@@ -51,11 +68,11 @@ export const develop = /*@__PURE__*/ Fn(([light]: [Node<'vec4'>]) => {
   const speck = hash(pixel.add(time.mul(60).floor().mod(251).mul(7919))).sub(0.5);
   const grain = speck.mul(GRAIN).mul(toned.g.mul(toned.g.oneMinus()).mul(3).add(0.12));
 
-  const contrasted = pow(max(toned.add(grain), vec3(0)), vec3(CONTRAST));
+  const contrasted = pow(max(toned.add(grain), vec3(0)), vec3(look.contrast));
   const brightness: Node<'float'> = dot(contrasted, vec3(0.2126, 0.7152, 0.0722));
-  const graded = OUT_OF_FILM.mul(mix(vec3(brightness), contrasted, SATURATION));
+  const graded = OUT_OF_FILM.mul(mix(vec3(brightness), contrasted, look.saturation));
 
   // The curve's output is display values for a 2.2 gamma screen. Turn them back to light, then encode for sRGB.
-  const display = pow(max(graded, vec3(0)), vec3(2.2));
+  const display = mix(pow(max(graded, vec3(0)), vec3(2.2)).mul(look.tint), vec3(0.34, 0.35, 0.37), look.fade);
   return vec4(sRGBTransferOETF(clamp(display, 0, 1)) as Node<'vec3'>, 1);
 });

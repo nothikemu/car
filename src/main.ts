@@ -22,6 +22,16 @@ import { PictureScale } from './render/picture-scale';
 import { GraphicsUnavailableError, createGraphics, drawnSize, graphicsCardName, timeOnGpu } from './render/renderer';
 import { GameScene } from './render/scene';
 import { ShowCamera } from './render/show-camera';
+import { loadFilm, push } from './render/film';
+import { PhotoCamera } from './render/photo-camera';
+import { PhotoScreen } from './ui/photo-screen';
+import { ReplayBar } from './ui/replay-bar';
+import { Recorder, Replay } from './core/replay';
+import { Director } from './render/tv-director';
+import type { Passerby } from './render/wheel-effects';
+import type { Ear } from './audio/neighbors';
+import type { Obstacle } from './sim/ground';
+import type { Commuter } from './world/traffic/commuter';
 import { Benchmark } from './ui/benchmark';
 import { Career, clockTime, newProgress } from './race/career';
 import { Challenges } from './race/challenges';
@@ -60,6 +70,17 @@ const SHOW_OFF = [[0.16, 0], [0.34, 0.75], [0.85, 0], [1.06, 0.85], [1.7, 0], [2
 
 /** How much faster than life the day goes by, if it does: once around in 48 minutes. */
 const DAY_SPEED = 30;
+
+/** Seconds of a race and of free driving that stay on film. */
+const RACE_FILM = 600;
+const ROAD_FILM = 90;
+/** What the renderer keeps of a car on film. */
+type Dressed = Omit<Stranger, 'pose' | 'going'>;
+const NOBODY = { cars: [] } as unknown as Drive['traffic'];
+
+/** Most pixels of a photo, about 3200 by 1800, and how fast one walks with the camera, in m/s. */
+const PHOTO_PIXELS = 5.8e6;
+const WALK = 2.6;
 
 /** The longest frame the car, camera and controls react to. After a stall they carry on instead of catching up. */
 const LONGEST_FRAME = 0.1;
@@ -130,14 +151,15 @@ async function start(): Promise<void> {
   const keyboard = new Keyboard(window);
   const player = new PlayerInput(keyboard);
   const controls = new DriverControls(first);
-  const menu = new Menu(settings, { change: changed, close: closeMenu, backToRoad, map: openMap, garage: openGarage, benchmark: startBenchmark, giveUp });
+  const menu = new Menu(settings, { change: changed, close: closeMenu, backToRoad, map: openMap, garage: openGarage, photo: () => (menu.hide(), openPhoto()), replay: () => (menu.hide(), openReplay()), benchmark: startBenchmark, giveUp });
   const paper = new PaperMap(land);
   const map = new MapScreen(paper, { go: goTo, close: closeMap });
   const hud = new Hud(paper, land, first);
   const show = new ShowCamera((x, z, near) => land.at(x, z, near, spot).height);
   const yard = new GarageScreen(garage, () => career.credits, { show: (offer, car) => void standThere(offer.id, car), painted: (look) => scene.paint(look), changed: rebuilt, rev: () => void (revving = 0), close: () => void closeGarage() });
-  const raceHud = new RaceHud({ again: () => festival.race && startRace(festival.race.spec.id), done: leaveRace });
+  const raceHud = new RaceHud({ again: () => festival.race && startRace(festival.race.spec.id), replay: openReplay, done: leaveRace });
   const festival = new Festival(drive, scene, raceHud, career, () => settings);
+  scene.openFair(festival.venues);
   const scoreHud = new ScoreHud();
   const sound = new Sound(land, first.engine.voice);
   const cast = new Cast();
@@ -155,15 +177,31 @@ async function start(): Promise<void> {
   const trafficDress = new TrafficDress(drive.traffic);
   const others: Stranger[] = [];
   scene.others = others;
-  /** Nothing moves while the player reads. */
-  const reading = () => menu.visible || map.visible || yard.visible;
+  const photographer = new PhotoCamera((x, z, near) => land.at(x, z, near, spot).height);
+  const photo = new PhotoScreen(photographer, { film: loadFilm, hour: turnBack, take: takePhoto, close: closePhoto });
+  /** The hour in a photo, what it was made for, whether it is being taken in full size, and how large that is. */
+  const shot = { hour: 12, of: '', taking: false, pixels: PHOTO_PIXELS };
+  /** Nothing moves while the player reads, or while somebody takes a photo. */
+  const reading = () => menu.visible || map.visible || yard.visible || photo.visible || tape.visible;
+
+  const recorder = new Recorder<Dressed | null, Dressed>(
+    (_car, i) => festival.rivals[i - 1] ?? null,
+    (passer) => trafficDress.look(passer as Commuter),
+  );
+  const tape = new ReplayBar({ seek: jumpTo, camera: () => cutTo(), photo: openPhoto, close: closeReplay });
+  /** The film that plays, with everything there is to see in it, or null. */
+  let film: { replay: Replay<Dressed | null, Dressed>; director: Director; rivals: Stranger[]; passers: Stranger[]; wakes: (Passerby & { here: boolean })[] } | null = null;
+  recorder.start(drive.cars);
+  /** The car to look at: the player's, or its double in a film. */
+  const star = () => film?.replay.me ?? drive.me;
+
   const signUp = () => startSign.visible || resultSign.visible || raceHud.visible;
 
   const weather = new Weather(settings.sky, Date.now() % 1e6);
   /** What the scene was last lit for. */
   let [lit, shownSky] = [-1, weather.sky];
   /** The hour it is, for the eye: paint wants daylight, and some races have an hour of their own. */
-  const clock = () => (yard.visible ? HOURS.afternoon : (festival.hour ?? settings.hour));
+  const clock = () => (yard.visible ? HOURS.afternoon : photo.visible ? shot.hour : (festival.hour ?? settings.hour));
 
   /** Makes the game match the settings, whoever changed them. */
   function apply(): void {
@@ -181,6 +219,7 @@ async function start(): Promise<void> {
     controls.helping = settings.help !== 'none';
     driver.sit(settings.seat);
     overlay.toggle(settings.readout);
+    scene.motion.wanted = settings.blur;
     sound.set(settings.volume);
     // Races have the roads to themselves, and measurements must be the same every time.
     drive.traffic.active = settings.traffic && !festival.race && !benchmark.running;
@@ -222,6 +261,7 @@ async function start(): Promise<void> {
     skills.reset();
     challenges.reset();
     hud.moved();
+    recorder.start(drive.cars);
   }
 
   function openMap(): void {
@@ -231,6 +271,160 @@ async function start(): Promise<void> {
     menu.hide();
     menuButton.hidden = true;
     map.open(stops(), drive.state, career.progress.credits);
+  }
+
+  /** Plays back the last race, or the last minute and a half on the road. */
+  function openReplay(): void {
+    if (benchmark.running || film || recorder.length < 2) return;
+    const replay = new Replay(recorder.develop(), land);
+    const obstacles: Obstacle[] = [];
+    const free = (x: number, z: number) => {
+      obstacles.length = 0;
+      land.obstacles(x, z, 2.5, obstacles);
+      return obstacles.length === 0;
+    };
+    const director = new Director(replay.length, (time, out) => replay.placeAt(time, out), (x, z, near) => land.at(x, z, near, spot).height, free);
+    film = {
+      replay, director,
+      rivals: replay.cars.slice(1).map((car, i) => ({ ...replay.recording.cars[i + 1]!.look!, pose: car.state, going: car.vehicle.chassis.body.velocity })),
+      passers: replay.passers.map((ghost) => ({ ...ghost.look, pose: ghost, going: ghost.velocity, left: 0, right: 0 })),
+      wakes: replay.passers.map((ghost) => Object.assign(ghost, { halfWidth: 0.9, halfLength: 2.2, unpaved: false })),
+    };
+    startSign.hide();
+    raceHud.putAside();
+    menuButton.hidden = true;
+    document.body.classList.add('photographing');
+    scene.sweep();
+    tape.open(replay.length);
+    cutTo();
+  }
+
+  function closeReplay(): void {
+    if (!film) return;
+    film = null;
+    tape.hide();
+    document.body.classList.remove('photographing');
+    scene.sweep();
+    view.snap(drive.state);
+    driver.snap();
+    scene.arrive(drive.state);
+    // After a race its results come back by themselves.
+    if (!festival.race) takeTheWheel();
+  }
+
+  function jumpTo(time: number): void {
+    if (!film) return;
+    film.replay.seek(time);
+    for (const { vehicle } of film.replay.cars) vehicle.chassis.crash.damage.touches.length = 0;
+    scene.sweep();
+    cutTo();
+  }
+
+  /** Every camera starts anew. */
+  function cutTo(): void {
+    if (!film) return;
+    view.snap(film.replay.me.state);
+    driver.snap();
+    photographer.reset(film.replay.me.vehicle.car.size);
+  }
+
+  /** Moves the film on, and everything in it that has a life of its own. */
+  function roll(seconds: number): void {
+    const { replay, director, wakes } = film!;
+    const passed = tape.playing && !photo.visible ? seconds * tape.speed : 0;
+    if (passed > 0) {
+      replay.seek(replay.time + passed);
+      if (replay.time >= replay.length) tape.play(false);
+    }
+    const { me } = replay;
+    const { state } = me;
+    view.update(passed, state);
+    driver.update(passed, state, { left: false, right: false });
+    director.update(passed, replay.time, { position: state.position, heading: headingOf(state.orientation), speed: state.speed });
+    if (tape.camera === 'around' && !photo.visible) photographer.update(state, me.vehicle.car.size);
+    scene.advance(passed, state);
+    scene.stir(passed, me, replay.cars.map(({ vehicle }) => vehicle.chassis), wakes.filter(({ here }) => here));
+    tape.show(replay.time, replay.length);
+  }
+
+  /** Who listens to the film, unless it is the driver or whoever follows them. */
+  function listener(dt: number): Ear | undefined {
+    if (!film || tape.camera === 'inside' || tape.camera === 'behind') return undefined;
+    const { position: at, target } = tape.camera === 'tv' ? film.director : photographer;
+    const moved = { x: at.x - heard.x, z: at.z - heard.z };
+    // A cut is not a journey.
+    const still = Math.hypot(moved.x, moved.z) > 8 || dt <= 0;
+    Object.assign(heard, { x: at.x, z: at.z });
+    return { position: at, heading: Math.atan2(at.x - target.x, at.z - target.z), vx: still ? 0 : moved.x / dt, vz: still ? 0 : moved.z / dt };
+  }
+  const heard = { x: 0, z: 0 };
+
+  function openPhoto(): void {
+    if (benchmark.running || photo.visible || (!film && (reading() || signUp()))) return;
+    tape.cover(true);
+    menuButton.hidden = true;
+    shot.hour = clock();
+    shot.taking = false;
+    document.body.classList.add('photographing');
+    photographer.reset(star().vehicle.car.size);
+    photo.open(shot.hour);
+    scene.darkroom.restart();
+  }
+
+  function closePhoto(): void {
+    if (!photo.visible) return;
+    photo.hide();
+    tape.cover(false);
+    loadFilm('natural');
+    push.value = 1;
+    shot.taking = false;
+    apply();
+    if (film) return;
+    document.body.classList.remove('photographing');
+    takeTheWheel();
+  }
+
+  /** Another hour, for the photo only. */
+  function turnBack(hour: number): void {
+    shot.hour = lit = hour;
+    scene.setMoment(hour, weather, true);
+    photographer.version++;
+  }
+
+  function takePhoto(): void {
+    shot.taking = true;
+    scene.resize(canvas.clientWidth, canvas.clientHeight, 1, shot.pixels);
+    scene.darkroom.restart();
+  }
+
+  /** One exposure after the other, until the picture is done. A change starts it over. */
+  function develop(seconds: number): void {
+    const { darkroom } = scene;
+    if (photo.printed) return;
+    const [right, up, ahead] = [Number(keyboard.isDown('KeyD')) - Number(keyboard.isDown('KeyA')), Number(keyboard.isDown('KeyE')) - Number(keyboard.isDown('KeyQ')), Number(keyboard.isDown('KeyW')) - Number(keyboard.isDown('KeyS'))];
+    const { look, move } = player.pad;
+    if (!shot.taking) {
+      const pace = WALK * seconds;
+      photographer.walk((right + move.x) * pace, up * pace, (ahead - move.y) * pace);
+      if (look.x || look.y) photographer.turn(look.x * 14, look.y * 9);
+    }
+    photographer.update(star().state, star().vehicle.car.size);
+    push.value = 2 ** photographer.settings.light;
+    const now = `${photographer.version}`;
+    if (now !== shot.of) darkroom.restart();
+    shot.of = now;
+    scene.expose(star(), photographer);
+    photo.show();
+    if (!shot.taking) return;
+    photo.progress(darkroom.taken / darkroom.exposures);
+    if (!darkroom.done) return;
+    shot.taking = false;
+    void darkroom.enlarge().then((print) =>
+      print.toBlob((picture) => {
+        if (picture && photo.visible) photo.finish(picture);
+        fit();
+      }),
+    );
   }
 
   /** Where the car was before it came to the garage. */
@@ -353,6 +547,7 @@ async function start(): Promise<void> {
   /** Puts the results away, or the race, and lets the player roam. */
   function leaveRace(): void {
     festival.leave();
+    recorder.start(drive.cars);
     hud.race = null;
     apply();
     takeTheWheel();
@@ -381,6 +576,8 @@ async function start(): Promise<void> {
     if (benchmark.running) stopBenchmark();
     else if (raceHud.visible) leaveRace();
     else if (yard.visible) void closeGarage();
+    else if (photo.visible) closePhoto();
+    else if (film) closeReplay();
     else if (map.visible) closeMap();
     else if (menu.visible) closeMenu();
     else openMenu();
@@ -392,8 +589,8 @@ async function start(): Promise<void> {
   // On signs the cross moves between buttons, A presses and B goes back.
   const onSign = (action: () => void) => () => void ((signUp() || reading()) && action());
   player.pad.onPress(PAD.a, onSign(() => (document.activeElement as HTMLElement | null)?.click()));
-  player.pad.onPress(PAD.b, () => (yard.visible ? void closeGarage() : map.visible ? closeMap() : menu.visible ? closeMenu() : free(accept)()));
-  player.pad.onPress(PAD.up, onSign(() => moveFocus(-1)));
+  player.pad.onPress(PAD.b, () => (photo.visible ? closePhoto() : yard.visible ? void closeGarage() : map.visible ? closeMap() : menu.visible ? closeMenu() : free(accept)()));
+  player.pad.onPress(PAD.up, () => (signUp() || reading() ? moveFocus(-1) : openPhoto()));
   player.pad.onPress(PAD.down, onSign(() => moveFocus(1)));
 
   /** Keys for driving are dead while the menu is open, and while a measurement runs that they would spoil. */
@@ -410,6 +607,8 @@ async function start(): Promise<void> {
     changed();
   });
   onPress('KeyR', backToRoad);
+  keyboard.onPress('KeyP', () => (photo.visible ? closePhoto() : openPhoto()));
+  keyboard.onPress('KeyH', () => photo.toggle());
   const accept = () => void (festival.offer && !signUp() && startRace(festival.offer.id));
   onPress('Enter', accept);
   player.pad.onPress(PAD.y, free(goInOrOut));
@@ -426,13 +625,33 @@ async function start(): Promise<void> {
     });
   }
 
-  canvas.addEventListener('pointerdown', (event) => canvas.setPointerCapture(event.pointerId));
+  /** Where the pointer went down, to tell a click from a drag. */
+  let pressed = { x: 0, y: 0 };
+  canvas.addEventListener('pointerdown', (event) => {
+    canvas.setPointerCapture(event.pointerId);
+    pressed = { x: event.clientX, y: event.clientY };
+  });
+  canvas.addEventListener('pointerup', (event) => {
+    if (!photo.visible || shot.taking || Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 5) return;
+    const cars = [{ position: star().state.position, halfLength: star().vehicle.car.size.halfLength }, ...others.map(({ pose }) => ({ position: pose.position, halfLength: 2.3 }))];
+    photographer.focusOn(scene.distanceAt((event.offsetX / canvas.clientWidth) * 2 - 1, 1 - (event.offsetY / canvas.clientHeight) * 2, cars));
+  });
   canvas.addEventListener('pointermove', (event) => {
     if (!canvas.hasPointerCapture(event.pointerId)) return;
-    if (yard.visible) show.turn(event.movementX, event.movementY);
+    if (photo.visible) {
+      if (!shot.taking) photographer.turn(event.movementX, event.movementY);
+    } else if (film && tape.camera === 'around') photographer.turn(event.movementX, event.movementY);
+    else if (yard.visible) show.turn(event.movementX, event.movementY);
     else driver.look(event.movementX, event.movementY);
   });
-  canvas.addEventListener('wheel', (event) => yard.visible && show.zoom(event.deltaY * 0.001), { passive: true });
+  canvas.addEventListener(
+    'wheel',
+    (event) => {
+      if ((photo.visible && !shot.taking) || (film && tape.camera === 'around')) photographer.zoom(event.deltaY * 0.001);
+      else if (yard.visible) show.zoom(event.deltaY * 0.001);
+    },
+    { passive: true },
+  );
   for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) canvas.addEventListener(end, () => driver.letGo());
 
   // Browsers stay silent until the player has done something.
@@ -512,6 +731,7 @@ async function start(): Promise<void> {
     const rewinding = passed > 0 && !parked && !benchmark.running && (!festival.race || festival.racing) && (down('KeyB') || player.pad.holds(PAD.down));
     if (rewinding) {
       drive.rewind(passed * REWIND);
+      recorder.rewind(passed * REWIND);
       skills.reset();
       challenges.reset();
       view.snap(drive.state);
@@ -535,9 +755,11 @@ async function start(): Promise<void> {
     Object.assign(land.moisture, { wet: weather.wet, puddles: weather.puddles });
     lit = clock();
     scene.setMoment(lit, weather);
-    scene.advance(passed, drive.state);
-    if (!rewinding) scene.stir(passed, [...drive.cars.map(({ vehicle }) => vehicle.chassis), ...drive.traffic.wrecks.map(({ chassis }) => chassis)], drive.traffic.cars);
-    if (!benchmark.running && !(startSign.visible || resultSign.visible)) festival.update(passed);
+    if (film) roll(seconds);
+    else scene.advance(passed, drive.state);
+    if (passed > 0 && !rewinding && !parked) recorder.record(passed, drive.traffic.cars, festival.race ? RACE_FILM : ROAD_FILM);
+    if (!rewinding && !film) scene.stir(passed, drive.me, [...drive.cars.map(({ vehicle }) => vehicle.chassis), ...drive.traffic.wrecks.map(({ chassis }) => chassis)], drive.traffic.cars);
+    if (!benchmark.running && !film && !(startSign.visible || resultSign.visible)) festival.update(passed);
     const watching = !parked && !reading() && !benchmark.running;
     if (watching && !(festival.race && !festival.racing)) {
       skills.update(passed, drive.state, drive.traffic.cars);
@@ -551,25 +773,37 @@ async function start(): Promise<void> {
     padLooked = player.pad.look.x !== 0 || player.pad.look.y !== 0;
 
     bells.update(festival.race);
+    const from = listener(seconds);
+    const { state: seenState, vehicle: seen } = star();
     sound.update(seconds, {
-      state: drive.state,
-      spec: drive.vehicle.car,
-      under: drive.vehicle.chassis.wheels.map(({ surface }) => surface.name),
-      inside: settings.inside && !yard.visible,
+      state: seenState,
+      spec: seen.car,
+      under: seen.chassis.wheels.map(({ surface }) => surface.name),
+      inside: film ? tape.camera === 'inside' : settings.inside && !yard.visible,
       night: scene.darkness,
       rain: weather.now.rain,
       wet: weather.wet,
       wind: weather.now.wind,
       bolt: weather.bolt,
       wipers: scene.wipers,
-      others: cast.collect(drive),
-      present: yard.visible && revving < Infinity ? 1 : reading() ? 0 : rewinding ? 0.4 : 1,
+      others: cast.collect(film ? { cars: film.replay.cars, me: from ? null : film.replay.me, traffic: NOBODY } : drive),
+      ...(from && { from }),
+      pace: film ? tape.speed : 1,
+      present: film ? Number(tape.playing && !photo.visible) : yard.visible && revving < Infinity ? 1 : reading() ? 0 : rewinding ? 0.4 : 1,
     });
 
     others.length = 0;
-    others.push(...festival.rivals);
-    trafficDress.collect(passed, others);
-    const draw = () => scene.render(drive.state, yard.visible ? show : settings.inside ? driver : view);
+    others.push(...scene.parked);
+    if (film) others.push(...film.rivals, ...film.passers.filter((_, i) => film!.wakes[i]!.here));
+    else {
+      others.push(...festival.rivals);
+      trafficDress.collect(passed, others);
+    }
+    const camera = () => {
+      if (film) return { tv: film.director, behind: view, inside: driver, around: photographer }[tape.camera];
+      return yard.visible ? show : settings.inside ? driver : view;
+    };
+    const draw = () => (photo.visible ? develop(seconds) : scene.render(star().state, camera()));
     if (overlay.visible || benchmark.running) {
       timeOnGpu(gpuTimer, draw, (ms) => {
         overlay.addGpuTime(ms);
@@ -619,7 +853,7 @@ async function start(): Promise<void> {
   startSign.ready(land.roads.reduce((sum, road) => sum + road.length, 0));
   await renderer.setAnimationLoop(frame);
   // For looking under the hood from the browser's console, and for tests/visual/play.mjs.
-  Object.assign(window, { drivingSim: { state: drive.state, drive, benchmark, driver, picture, settings, festival, career, challenges, skills, sound, garage, yard, weather } });
+  Object.assign(window, { drivingSim: { state: drive.state, drive, benchmark, driver, picture, settings, festival, career, challenges, skills, sound, garage, yard, weather, scene, shot, tape, film: () => film, recorder } });
 }
 
 start().catch((error: unknown) => {

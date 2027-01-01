@@ -12,6 +12,7 @@ import { BEDS } from './grass';
 import { GrassView } from './grass-view';
 import { Lamps } from './lamps';
 import { createLampsView } from './lamps-view';
+import { Lot } from '../fair/site';
 import type { Land } from './land';
 import { LandView } from './land-view';
 import { RoadsView } from './roads-view';
@@ -46,6 +47,7 @@ export class IslandView {
     this.roads = new RoadsView(land, assets, maps, createLandMaterial(maps, night, { patches: false }), night);
     this.lamps = new Lamps(land, this.roads.ribbons.mouths);
     this.sea = new SeaView(assets.water, maps, night);
+    land.tended = new Lot(land).tended;
     this.forest = new Forest(land);
     this.trees = new ForestView(this.forest, assets.trees, { color: assets.treeColor, cards: assets.treeCards, normals: assets.treeNormals, noise: assets.noise }, night);
     this.town = new TownView(land, assets.noise, night);

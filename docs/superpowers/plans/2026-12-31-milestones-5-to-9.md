@@ -53,11 +53,11 @@ The owner asked on 2026-12-31 to finish all of them without stopping in between.
 
 **Done when:** screenshots get shared.
 
-- [ ] Tire smoke, dust, spray, sparks, skid marks
-- [ ] Damage: dents, scratches, lost lights
-- [ ] Motion blur, photo mode, replays
-- [ ] The festival: a site with stage, stands and people
-- [ ] Report, page
+- [x] Tire smoke, dust, spray, sparks, skid marks
+- [x] Damage: dents, scratches, lost lights
+- [x] Motion blur, photo mode, replays
+- [x] The festival: a site with stage, stands and people
+- [x] Report, page
 
 ## 9 Polish
 
@@ -70,6 +70,5 @@ The owner asked on 2026-12-31 to finish all of them without stopping in between.
 
 ## Where this stands
 
-Milestones 5, 6 and 7 are finished, reports in [05-sound.md](../../milestones/05-sound.md),
-[06-garage.md](../../milestones/06-garage.md) and [07-weather.md](../../milestones/07-weather.md). Milestone 8 comes next.
-Smoke, dust and spray already came with the weather (`src/render/wheel-effects.ts`, `src/render/puffs.ts`).
+Milestones 5 to 8 are finished, reports in [05-sound.md](../../milestones/05-sound.md), [06-garage.md](../../milestones/06-garage.md),
+[07-weather.md](../../milestones/07-weather.md) and [08-spectacle.md](../../milestones/08-spectacle.md). Milestone 9 comes next.

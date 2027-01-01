@@ -24,6 +24,8 @@ export interface Stranger {
   stripe: Rgb;
   number: number;
   pose: Pose;
+  /** Where it will be in a moment, for the time a shutter is open. Meters, by seconds. */
+  going?: Readonly<Vec3>;
   /** Turn signals, 0 or 1 at this moment. */
   left: number;
   right: number;

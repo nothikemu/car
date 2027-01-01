@@ -1,4 +1,4 @@
-import { Color, Vector3, Vector4, type Node, type Object3D } from 'three/webgpu';
+import { Color, Vector2, Vector3, Vector4, type Node, type Object3D } from 'three/webgpu';
 import { Fn, If, Loop, abs, cameraPosition, clamp, cross, dot, exp, float, max, min, mix, normalWorld, positionWorld, pow, smoothstep, uniform, uniformArray, vec3 } from 'three/tsl';
 import { LAMP_HEIGHT, LAMP_LIGHT, type Lamp } from '../world/island/lamps';
 import type { WorldOrigin } from './world-origin';
@@ -28,6 +28,9 @@ export class NightLights {
   /** Share of the lamps that burn: 1 at night, 0 by day, and between while it gets dark. */
   readonly on = uniform(0);
   readonly headlights = uniform(1);
+  /** What is left of the car's own two: left and right, 0 for a broken one. */
+  readonly sides = new Vector2(1, 1);
+  private readonly whole = uniform(1);
   /** Middle of the car's headlights, in its own frame. */
   readonly lampsAt = new Vector3(0, 0.64, -2.1);
   private readonly lamps = uniformArray<'vec4'>(Array.from({ length: LAMPS }, () => new Vector4(0, -1000, 0, 0)), 'vec4');
@@ -57,7 +60,10 @@ export class NightLights {
     const { elements } = car.matrixWorld;
     this.right.value.set(elements[0], elements[1], elements[2]);
     this.ahead.value.set(-elements[8], -elements[9], -elements[10]);
-    this.beamFrom.value.copy(this.lampsAt).applyMatrix4(car.matrixWorld);
+    // With one of them broken the light comes from the other's side.
+    const { x: left, y: rightSide } = this.sides;
+    this.whole.value = (left + rightSide) / 2;
+    this.beamFrom.value.copy(this.lampsAt).setX(this.lampsAt.x + (rightSide - left) * 0.6).applyMatrix4(car.matrixWorld);
   }
 
   /** Sets the headlights of other cars, the ones that matter most first. Places are in the renderer's coordinates. */
@@ -108,7 +114,7 @@ export class NightLights {
 
   /** Light from the headlights on a surface that faces them: a hot spot below a sharp edge that kicks up to the right. */
   private beam(): Vec3Node {
-    return this.beamOf(this.beamFrom as unknown as Vec3Node, this.ahead as unknown as Vec3Node, this.right as unknown as Vec3Node).mul(this.headlights) as unknown as Vec3Node;
+    return this.beamOf(this.beamFrom as unknown as Vec3Node, this.ahead as unknown as Vec3Node, this.right as unknown as Vec3Node).mul(this.headlights).mul(this.whole) as unknown as Vec3Node;
   }
 
   private beamOf(source: Vec3Node, ahead: Vec3Node, right: Vec3Node): Vec3Node {

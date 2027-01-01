@@ -190,7 +190,7 @@ class Planter {
     const fall = Math.max(Math.abs(heights[k + 1]! - heights[k]!), Math.abs(heights[k + n]! - heights[k]!)) / cell;
     if (fall > 0.95) return null;
     const y = land.height(x, z);
-    if (land.clear < room) return null;
+    if (land.clear < room || land.tended(x, z) > 0) return null;
     for (const p of this.places) {
       if (Math.abs(p.x - x) > 60 || Math.abs(p.z - z) > 60) continue;
       const [sin, cos] = [Math.sin(p.heading), Math.cos(p.heading)];

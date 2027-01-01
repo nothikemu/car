@@ -240,7 +240,7 @@ export class Water {
       // What lies on this side of the glass is not behind it. There the drop looks the other way, or straight ahead.
       const [first, second] = [picture(screenUV.add(offset), blurred).toVar(), picture(screenUV.sub(offset.mul(0.7)), blurred).toVar()];
       const straight = picture(screenUV, 0).rgb;
-      const open = (seen: Node<'vec4'>) => smoothstep(0.93, 0.995, seen.a);
+      const open = (seen: Node<'vec4'>) => smoothstep(0.3, 0.46, seen.a);
       const behind = mix(mix(straight, second.rgb, open(second as never)), first.rgb, open(first as never));
       // A drop's rim sends the light elsewhere.
       const rim = smoothstep(0.62, 1, length(slope)).mul(drop).mul(0.42).oneMinus();

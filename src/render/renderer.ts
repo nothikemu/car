@@ -49,10 +49,10 @@ export function graphicsCardName(): string {
 
 /**
  * Fits the picture to an area given in page pixels, as sharp as the screen and the pixel budget allow, times `scale` for
- * graphics cards that need a smaller one.
+ * graphics cards that need a smaller one. With `pixels` it has that many, however sharp the screen is.
  */
-export function resizePicture(renderer: WebGPURenderer, width: number, height: number, scale = 1): void {
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, Math.sqrt(MAX_PIXELS / (width * height))) * scale);
+export function resizePicture(renderer: WebGPURenderer, width: number, height: number, scale = 1, pixels?: number): void {
+  renderer.setPixelRatio(pixels ? Math.sqrt(pixels / (width * height)) : Math.min(window.devicePixelRatio, Math.sqrt(MAX_PIXELS / (width * height))) * scale);
   renderer.setSize(width, height, false);
 }
 

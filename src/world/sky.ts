@@ -26,6 +26,8 @@ export const SHADOW_LAYER = 2;
 /** Height of the clouds in meters, and how much land one copy of their map covers. */
 const CLOUD_HEIGHT = 1300;
 export const CLOUD_MAP = 9000;
+/** Radius of the sky in meters. Beyond every mountain, or it would hide them, and within reach of the camera. */
+export const FARTHEST = 24000;
 /** How much of the sun a cloud takes. */
 const CLOUD_SHADE = 0.74;
 /** Changes of the light that are worth drawing the reflected sky again for, and the seconds between two drawings. */
@@ -123,7 +125,7 @@ export class Sky {
     return this.target!.texture;
   }
 
-  private createDome(color: Vec3Node, size = 100): Mesh {
+  private createDome(color: Vec3Node, size = FARTHEST): Mesh {
     const material = new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false });
     material.colorNode = color;
     material.fog = false;

@@ -76,6 +76,10 @@ export function collide(a: Chassis, b: Chassis): number {
   const strength = clamp((into - 0.6) / HARD, 0, 1);
   a.crash.hit = Math.max(a.crash.hit, strength);
   b.crash.hit = Math.max(b.crash.hit, strength);
+  // Each takes half of it, and sees the other slide by.
+  const along = vx * tx + vz * tz;
+  a.crash.damage.touch({ ...at, nx: -nx, ny: 0, nz: -nz, into: into / 2, vx: -tx * along, vy: 0, vz: -tz * along, hard: true });
+  b.crash.damage.touch({ ...at, nx, ny: 0, nz, into: into / 2, vx: tx * along, vy: 0, vz: tz * along, hard: true });
   return into;
 }
 

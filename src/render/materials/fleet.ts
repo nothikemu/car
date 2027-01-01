@@ -1,5 +1,6 @@
 import { CanvasTexture, FrontSide, MeshPhysicalNodeMaterial, SRGBColorSpace, Vector4, type Node } from 'three/webgpu';
-import { Fn, If, abs, attribute, clamp, float, floor, max, mix, mod, normalWorldGeometry, normalize, positionGeometry, positionWorld, cameraPosition, select, smoothstep, step, texture, transformNormalToView, uniformArray, varying, vec2, vec3 } from 'three/tsl';
+import { abs, attribute, cameraPosition, clamp, float, floor, Fn, If, max, mix, mod, normalize, normalWorldGeometry, output, positionGeometry, positionWorld, select, smoothstep, step, texture, transformNormalToView, uniformArray, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { MOVES } from '../motion-blur';
 import type { NightLights } from '../night';
 import { throughGlass } from './through-glass';
 
@@ -116,6 +117,7 @@ export function createFleetMaterial(kinds: readonly string[], night: NightLights
     return seen;
   })() as unknown as Node<'vec3'>;
   material.emissiveNode = glow.add(matte).add(inside).add(night.glints(normalWorldGeometry as Node<'vec3'>).mul(surface.y).mul(sky));
+  material.outputNode = vec4(output.rgb, MOVES);
   return material;
 }
 

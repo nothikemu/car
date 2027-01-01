@@ -16,6 +16,7 @@ export interface Spot {
 /** Places to start from. */
 export const SPOTS: readonly Spot[] = [
   { name: 'Harbor', road: 'Ring Road', at: 640, way: 1, about: 'The promenade in front of the town. A good first drive goes along the coast from here.' },
+  { name: 'Festival', road: 'Runway', at: 0.9, way: -1, about: 'Music, food and a big wheel beside the runway. After dark the sky belongs to the fireworks.' },
   { name: 'Airfield', road: 'Runway', at: 0.985, way: -1, about: 'A mile of runway with nothing in the way. Find out how fast the car goes.' },
   { name: 'Vesper Pass', road: 'Vesper Pass', at: 0.56, way: -1, about: 'The saddle between the volcano and the eastern ridge, with hairpins down both sides.' },
   { name: 'Crater rim', road: 'Crater Road', at: 0.985, way: -1, about: 'The end of the climb, 2,260 ft above the sea. From here it only goes down.' },

@@ -32,6 +32,10 @@ export interface Hearing {
   bolt?: Readonly<Bolt>;
   wipers?: number;
   others: readonly { key: object; source: Source }[];
+  /** Whoever listens from beside the road. Then the player's car is one of the others. */
+  from?: Ear;
+  /** How fast time goes by: in slow motion everything sounds lower. */
+  pace?: number;
   /** How present the world is: 1 while driving, less while time runs backward, 0 behind a menu. */
   present: number;
 }
@@ -108,9 +112,9 @@ export class Listener {
     return here < 0 ? 0 : coming.splice(here, 1)[0]!.away;
   }
 
-  hear(dt: number, { state, spec, under, inside, night, rain, wet, wind, bolt, wipers = 0, others }: Hearing): Score {
-    const { position } = state;
-    const heading = headingOf(state.orientation);
+  hear(dt: number, { state, spec, under, inside, night, rain, wet, wind, bolt, wipers = 0, others, from, pace = 1 }: Hearing): Score {
+    const position = from?.position ?? state.position;
+    const heading = from?.heading ?? headingOf(state.orientation);
     const { place, echoes } = this;
     this.surroundings.at(position.x, position.y, position.z, heading, place, echoes);
     place.night = night;
@@ -120,7 +124,7 @@ export class Listener {
 
     const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
     const behind = inside ? 0 : BEHIND;
-    const ear: Ear = {
+    const ear: Ear = from ?? {
       position: { x: position.x + sin * behind, y: position.y + 1.2, z: position.z + cos * behind },
       heading,
       vx: -sin * state.speed + cos * state.sideways,
@@ -129,17 +133,21 @@ export class Listener {
     const struck = state.hit > this.hit + NEW_HIT ? state.hit : 0;
     this.hit = state.hit;
     const rest = (spec.massKg * 9.81) / 4;
+    const engine = from ? Object.assign(this.engine, silence()) : momentOf(state, spec, this.engine);
+    const road = from ? Object.assign(this.road, standing(), { wind }) : roadOf(state, under, rest, wet, wind, this.road);
+    const neighbors = this.neighbors.listen(ear, others, dt);
+    for (const one of [engine, ...neighbors.map((other) => other.engine)]) [one.rpm, one.axle] = [one.rpm * pace, one.axle * pace];
     return {
       seconds: Math.min(Math.max(dt, 0.008), 0.12),
-      engine: momentOf(state, spec, this.engine),
-      road: roadOf(state, under, rest, wet, wind, this.road),
+      engine,
+      road,
       place,
-      hit: struck,
-      scrape: state.rub,
+      hit: from ? struck * 0.3 : struck,
+      scrape: from ? 0 : state.rub,
       thunder: this.thunder(dt, bolt),
       // From outside nobody hears them.
       wipers: inside ? wipers : 0,
-      others: this.neighbors.listen(ear, others, dt),
+      others: neighbors,
     };
   }
 }

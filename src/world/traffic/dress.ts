@@ -43,12 +43,17 @@ export class TrafficDress {
     }
   }
 
+  /** How one of them is painted, for a film. */
+  look(car: Commuter): Stranger {
+    return this.of(car, car.model, this.traffic.looks.get(car) ?? 0);
+  }
+
   private of(car: Commuter | Wreck, model: Commuter['model'], look: number): Stranger {
     let one = this.known.get(car);
     if (!one) {
       const paints = model === 'van' || model === 'truck' ? WORK : PAINTS;
       const [r, g, b, flakes] = paints[look % paints.length]!;
-      one = { model, paint: [r, g, b], flakes, stripe: [0, 0, 0], number: 0, pose: car.pose, left: 0, right: 0 };
+      one = { model, paint: [r, g, b], flakes, stripe: [0, 0, 0], number: 0, pose: car.pose, left: 0, right: 0, going: 'velocity' in car ? car.velocity : car.chassis.body.velocity };
       this.known.set(car, one);
     }
     return one;
