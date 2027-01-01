@@ -11,6 +11,7 @@ import { IslandView } from '../world/island/island-view';
 import { LAMP_LIGHT, passingLight } from '../world/island/lamps';
 import type { Land } from '../world/island/land';
 import type { Murmur, StageSpot } from '../audio/gathering';
+import { MirroredLand } from './mirrored-land';
 import { Breakables, type Knock } from '../world/breakables';
 import { PropsView } from '../world/town/props-view';
 import { quay } from '../world/town/quay';
@@ -99,6 +100,7 @@ export class GameScene {
   /** Everything that a car can knock over, and the picture of it. */
   readonly things: Breakables;
   private readonly props: PropsView;
+  private readonly mirrored: MirroredLand;
   private readonly people: Assets['people'];
   /** Whoever moves, so that people can get out of the way. */
   private movers: readonly { position: Vec3; velocity: Vec3 }[] = [];
@@ -169,7 +171,8 @@ export class GameScene {
     this.world.add(this.skids.mesh, this.puffs.mesh, this.sparks.mesh);
     this.scene.add(this.rain.group, this.fleet.group, this.world, this.island.sea.mesh, this.car.root, this.car.shade, this.sky.dome, this.sky.sun, this.sky.sun.target);
     // The same texture all day long. Only what is drawn in it changes.
-    this.scene.environmentNode = pmremTexture(this.sky.environment);
+    this.mirrored = new MirroredLand(land, pmremTexture(this.sky.environment), this.night);
+    this.scene.environmentNode = this.mirrored.node;
     this.scene.fogNode = this.sky.haze;
 
     this.pipeline = new RenderPipeline(renderer);
@@ -406,6 +409,8 @@ export class GameScene {
     }
 
     this.sunny = this.sunAt(state.position);
+    const { x: px, y: py, z: pz } = state.position;
+    this.mirrored.update(state.position, origin, this.light, this.mountains.at(px, pz) * this.sky.sunThroughClouds(px, pz, py), this.weather.wet);
     this.lightPuffs();
     const inside = view instanceof DriverCamera;
     this.cockpit.root.visible = inside;

@@ -1,6 +1,6 @@
 import { DoubleSide, MeshStandardNodeMaterial, type Node, type Texture } from 'three/webgpu';
 import { abs, attribute, cameraPosition, clamp, float, floor, fract, fwidth, max, min, mix, normalize, positionWorld, select, sin, smoothstep, step, texture, transformNormalToView, uv, varying, vec2, vec3 } from 'three/tsl';
-import { FLOOR, GROUND_FLOOR, WALL } from '../../world/island/mason';
+import { FLOOR, GROUND_FLOOR, PAINTS, WALL } from '../../world/island/mason';
 import type { NightLights } from '../night';
 import { wetness } from './wet';
 
@@ -23,7 +23,6 @@ const facing = () => varying(attribute<'vec3'>('normal', 'vec3'));
 /** Width, height, seed, and what the wall shows. */
 const about = () => varying(attribute<'vec4'>('data', 'vec4'));
 
-const PLASTER = [[0.52, 0.45, 0.33], [0.54, 0.5, 0.42], [0.5, 0.29, 0.19], [0.48, 0.34, 0.15], [0.53, 0.52, 0.48], [0.33, 0.4, 0.42], [0.52, 0.37, 0.27], [0.4, 0.43, 0.33]] as const;
 const CLOTHS = [[0.5, 0.08, 0.05], [0.08, 0.2, 0.4], [0.55, 0.42, 0.12], [0.6, 0.56, 0.48], [0.1, 0.3, 0.16], [0.35, 0.16, 0.3]] as const;
 const SHUTTER = [[0.04, 0.13, 0.1], [0.05, 0.12, 0.2], [0.2, 0.09, 0.045], [0.34, 0.33, 0.3], [0.09, 0.2, 0.22]] as const;
 
@@ -93,7 +92,9 @@ export function createWallMaterial(noise: Texture, night: NightLights): MeshStan
   const fine = texture(noise, vec2(x, y).div(1.7).add(seed)).g.sub(0.5);
   const streak = texture(noise, vec2(y.div(26), x.div(3.1).add(seed.mul(3)))).b.sub(0.5);
   const foot = smoothstep(0.9, 0.05, y.add(grime));
-  const paint = choose(PLASTER, dice(seed, f(float(11))));
+  // The plan of the house says which paint it has, behind the decimal point of what its walls show.
+  const pot = floor(fract(shows).mul(20).add(0.5)).add(0.5).div(PAINTS.length);
+  const paint = choose(PAINTS, f(pot));
   const plaster = paint.mul(grime.mul(0.34).add(fine.mul(0.14)).add(streak.mul(0.2)).add(1)).mul(foot.mul(0.32).oneMinus());
   const ribs = sin(x.mul((2 * Math.PI) / 0.33));
   const rust = smoothstep(0.12, 0.34, grime.add(streak.mul(0.7)));

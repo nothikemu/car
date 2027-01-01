@@ -6,6 +6,13 @@ export type Triple = readonly [number, number, number];
 /** What a wall shows: nothing, a house's front, a shop's front, the plain side of a house, or sheet metal. */
 export const WALL = { blank: 0, front: 1, shop: 2, side: 3, metal: 4, glass: 5, church: 6 } as const;
 
+/** What the walls of houses are painted with, as shares of light. */
+export const PAINTS = [[0.52, 0.45, 0.33], [0.54, 0.5, 0.42], [0.5, 0.29, 0.19], [0.48, 0.34, 0.15], [0.53, 0.52, 0.48], [0.33, 0.4, 0.42], [0.52, 0.37, 0.27], [0.4, 0.43, 0.33]] as const;
+/** Which of them a house has. `own` is its seed, from 0 to 1. */
+export const paintOf = (own: number): number => Math.floor((Math.sin(own * 127.1 + 3433.4) * 43758.5453 - Math.floor(Math.sin(own * 127.1 + 3433.4) * 43758.5453)) * PAINTS.length);
+/** What a wall shows and its paint travel as one number: the paint in steps of a twentieth. */
+const PAINT_STEP = 0.05;
+
 /** Heights of the ground floor and the floors above, in meters. The shader that draws the windows counts with the same ones. */
 export const GROUND_FLOOR = 3.6;
 export const FLOOR = 3.05;
@@ -43,7 +50,9 @@ const cross = (a: Triple, b: Triple): Triple => [a[1] * b[2] - a[2] * b[1], a[2]
 
 /** Colors of plaster, shutters and awnings, as light they reflect. */
 const PLASTER: readonly Triple[] = [[0.62, 0.55, 0.42], [0.64, 0.6, 0.52], [0.6, 0.38, 0.26], [0.58, 0.43, 0.2], [0.62, 0.62, 0.58], [0.42, 0.5, 0.52], [0.62, 0.47, 0.36], [0.5, 0.54, 0.42], [0.55, 0.32, 0.22], [0.64, 0.57, 0.36]];
-const CLOTH: readonly Triple[] = [[0.42, 0.05, 0.04], [0.05, 0.16, 0.3], [0.06, 0.22, 0.13], [0.5, 0.28, 0.05], [0.5, 0.48, 0.42]];
+export const CLOTH: readonly Triple[] = [[0.42, 0.05, 0.04], [0.05, 0.16, 0.3], [0.06, 0.22, 0.13], [0.5, 0.28, 0.05], [0.5, 0.48, 0.42]];
+/** The cloth of a shop's awning. */
+export const clothOf = (own: number): Triple => CLOTH[Math.floor(own * 97) % CLOTH.length]!;
 const STONE: Triple = [0.42, 0.39, 0.33];
 const IRON: Triple = [0.02, 0.022, 0.024];
 const WHITE: Triple = [0.62, 0.62, 0.6];
@@ -109,7 +118,7 @@ export class Mason {
       [this.at(u0, y0, w0), this.at(u1, y0, w1), this.at(u1, y1, w1), this.at(u0, y1, w0)],
       this.way(out[0], 0, out[1]),
       [[0, y0], [wide, y0], [wide, y1], [0, y1]],
-      [wide, y1, seed, shows],
+      [wide, y1, seed, shows + paintOf(seed) * PAINT_STEP],
     );
   }
 
@@ -178,7 +187,8 @@ export class Mason {
       for (const [u, side] of [[u0, -1], [u1, 1]] as const) {
         const tip = p(u, top - 0.02, middle);
         const deep = w1 - w0;
-        walls.quad([p(u, y - 0.02, w0), p(u, y - 0.02, w1), tip, tip], this.way(side, 0, 0), [[0, 0.2], [deep, 0.2], [deep / 2, rise], [deep / 2, rise]], [deep, 0, seed, WALL.blank]);
+        const own = (this.place.seed % 1000) / 1000;
+        walls.quad([p(u, y - 0.02, w0), p(u, y - 0.02, w1), tip, tip], this.way(side, 0, 0), [[0, 0.2], [deep, 0.2], [deep / 2, rise], [deep / 2, rise]], [deep, 0, own, WALL.blank + paintOf(own) * PAINT_STEP]);
       }
     }
     // The underside of the overhang, dark as it is.
@@ -228,7 +238,7 @@ export class Mason {
 
   private awning(bays: number, own: number): void {
     const { wide } = this.place;
-    const cloth = CLOTH[Math.floor(own * 97) % CLOTH.length]!;
+    const cloth = clothOf(own);
     const { detail } = this.piles;
     const [from, to] = [-wide / 2 + 0.35, wide / 2 - 0.35];
     const stripes = Math.max(4, bays * 5);
